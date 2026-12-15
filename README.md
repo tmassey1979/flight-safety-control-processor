@@ -28,7 +28,7 @@ The K26 is a development platform, not a complete or certified safety solution. 
 
 ## Architecture workstreams
 
-1. Sensor acquisition and data-quality monitoring.
+1. Sensor acquisition, per-source bounded queues, timestamping, and data-quality monitoring.
 2. Aircraft-state estimation interface and confidence reporting.
 3. Non-bypassable command safety governor.
 4. Stability-compute partition (architecture and simulation only).
@@ -57,7 +57,7 @@ The K26 is a development platform, not a complete or certified safety solution. 
 
 ## First milestone
 
-Build an offline executable model of architecture boundaries and safety-governor decision flow. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
+Build an offline executable model of architecture boundaries, sensor-ingress behavior, and safety-governor decision flow. The current model includes typed sensor samples, freshness and sequence checks, coherent snapshots, and bounded per-source queues with explicit overflow reporting. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
 
 **Status:** Early architecture phase — no flight-ready implementation exists.
 
