@@ -1,32 +1,54 @@
-# FSCP Control Station — UI Architecture
+# FSCP Control Station — UI and simulator architecture
 
 ## Purpose
 
-The MAUI application is the operator-facing visualization and engineering workstation for offline FSCP architecture research. It is not a flight-control interface and is not connected to a physical aircraft.
+The MAUI application is a read-only engineering workstation for offline FSCP architecture research. It consumes immutable frames from a local deterministic C# simulator. It is not connected to a physical aircraft.
 
-## Navigation
+## Shared simulation clock
 
-- Flight: synthetic attitude and navigation-state display, session status, and local simulation controls.
-- Sensors: sample freshness, source validity and fault-injection state.
-- Propulsion: synthetic reported RPM feedback only; no actuator commands or ESC protocol.
-- Compute: illustrative resource metrics and architecture partition health.
-- Mission: read-only example route and validation placeholders.
-- Recorder: current-session in-memory event list.
+The simulator advances on a fixed 250 ms logical step. Each step generates deterministic synthetic source events, applies configured fault scenarios, enqueues accepted samples into bounded per-source queues, drains the queues, assembles a freshness snapshot, evaluates the abstract governor contract and records a frame. All views render the same frame sequence and deterministic fingerprint.
 
-## Runtime boundary
+## Modeled pipeline
 
-The current telemetry service produces local synthetic telemetry at a 4 Hz update cadence. Views consume immutable snapshot values. The service has no network, serial, GPIO, hardware, ESC or actuator dependencies.
+1. Deterministic source generation for IMU, GNSS and range channels.
+2. Per-source bounded FIFO ingress with capacity, depth, high-watermark, accepted count and overflow count.
+3. Freshness and missing-source classification.
+4. Overall sensor-fabric validity.
+5. Abstract fail-closed governor decision with supervisor and deadline checks.
+6. Read-only immutable frame delivered to MAUI.
+7. Bounded in-memory session recording, frame replay and local JSON export.
 
-Future simulator integration should use versioned, read-only telemetry contracts. The MAUI UI must not own real-time scheduling, safety decisions, control laws or actuator authority. Any future hardware adapter must remain telemetry-only until a separate safety review explicitly changes project scope.
+The C# implementation mirrors the documented Python architecture contracts for cross-platform MAUI execution. It does not embed the Python runtime. Cross-language golden-vector parity tests are a planned verification task.
 
-## Fidelity roadmap
+## Fault injection
 
-1. Replace placeholder telemetry with a read-only adapter to the offline Python architecture model.
-2. Add deterministic scenario selection, fault-injection controls and repeatable playback.
-3. Add persistent event traces with source timestamps and sequence metadata.
-4. Add a 3D vehicle/environment view backed by the same simulation clock.
-5. Add hardware diagnostic telemetry only after the K26 interface contract and safety review exist.
+- IMU sample suppression.
+- GNSS sample suppression.
+- Range sample suppression.
+- Ingress drain hold to force bounded queue overflow.
+- Supervisor unhealthy.
+- Deadline missed.
 
-## Display integrity
+Fault injection affects model inputs and abstract status only. It cannot change any physical output.
 
-Every placeholder metric must be visibly identified as synthetic or illustrative. Missing or stale telemetry must render as unknown/degraded, never as healthy. No UI element may imply that synthetic RPM is a commanded motor speed or that mission preview has been dispatched.
+## Views
+
+- Flight: attitude, navigation display, governor outcome and scenario controls.
+- 3D view: schematic projected wireframe model driven by the same recorded attitude frame.
+- Sensors: source validity, age, queue depth, capacity, high-watermark and overflow counters.
+- Propulsion: synthetic feedback-only values.
+- Compute: illustrative, explicitly non-hardware utilization status.
+- Mission: read-only example route.
+- Recorder: recent events, deterministic frame replay and local JSON export.
+
+## Recorder and replay
+
+Every frame contains a logical timestamp, sensor queue/validity state, abstract governor outcome, scenario flags, synthetic display values and a stable SHA-256-derived fingerprint. Replay selects an existing immutable frame and does not re-run the simulator. Export writes the recorded frames to the app's private data directory.
+
+## Explicit limitations
+
+- This is not an embedded Python runtime; C# model parity still needs automated golden-vector tests.
+- No aircraft dynamics, aerodynamic model, flight envelope, flight-control law, motor allocation, ESC protocol or actuator output is implemented.
+- Synthetic values and software timing are not hardware timing or flight-safety evidence.
+- The 3D view is a schematic wireframe, not a dimensionally accurate vehicle or physics model.
+- The application has no hardware, network, radio or aircraft connection.

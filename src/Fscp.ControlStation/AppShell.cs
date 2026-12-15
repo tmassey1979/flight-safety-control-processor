@@ -8,6 +8,7 @@ public sealed class AppShell : Shell
         FlyoutBehavior = FlyoutBehavior.Disabled;
         var tabs = new TabBar();
         AddTab(tabs, "FLIGHT", new FlightDeckPage(telemetry));
+        AddTab(tabs, "3D VIEW", new Aircraft3DPage(telemetry));
         AddTab(tabs, "SENSORS", new SensorsPage(telemetry));
         AddTab(tabs, "PROPULSION", new PropulsionPage(telemetry));
         AddTab(tabs, "COMPUTE", new ComputePage(telemetry));

@@ -1,21 +1,25 @@
 # FSCP Control Station
 
-.NET MAUI visualization shell for the FSCP offline architecture simulator.
+.NET MAUI engineering workstation backed by a deterministic, local, non-actuating FSCP architecture simulator.
 
-## Current scope
+## Current capabilities
 
-- Avionics-inspired dark control-station shell with six navigation views.
-- Flight deck with synthetic attitude, heading, altitude and speed.
-- Sensor freshness and injected IMU/GNSS fault indicators.
-- Feedback-only synthetic propulsion RPM display.
-- Illustrative compute utilization and architecture partition status.
-- Read-only mission preview.
-- In-memory event recorder.
-- Simulation pause/resume and synthetic sensor-fault toggles.
+- One deterministic simulation clock drives all views.
+- Sensor ingress model with per-source bounded queues, freshness checks, sequence tracking, queue high-watermarks and explicit overflow latching.
+- Abstract fail-closed governor decision display: accept, reject or degraded response based on model health, deadlines and sensor-state validity.
+- Deterministic fault injection for IMU, GNSS, range sensor, ingress drain/overflow, supervisor health and deadline misses.
+- Recorded simulation frames with source and queue telemetry, scenario state and SHA-256-derived frame fingerprints.
+- Frame-by-frame replay and local JSON session export.
+- Projected wireframe 3D vehicle visualization driven by the same recorded attitude frame.
+- Six original engineering views plus the 3D view.
+
+## Model relationship
+
+The C# simulator implements a cross-platform execution of the same documented architecture contracts exercised by the Python package: bounded per-source FIFO ingress, freshness/sequence validation, degraded-state propagation and fail-closed abstract governor decisions. It is not embedding or executing the Python interpreter in MAUI, and it does not implement aircraft dynamics, flight envelopes, flight-control laws, motor mixing or actuator output. The Python unit-test suite remains the reference verification suite for the Python model; parity tests between the C# and Python implementations are a next verification task.
 
 ## Safety boundary
 
-This is a visualization prototype. It generates local synthetic telemetry and has no network, serial, GPIO, ESC, motor, actuator or aircraft connection. It does not implement flight-control laws, motor allocation, mission dispatch, sensor drivers, hardware telemetry, or flight-ready behavior. Propulsion is feedback-only, and utilization values are placeholders rather than K26 measurements. Do not use this application to operate an aircraft or connect it to physical actuators.
+This is offline architecture research software. No network, serial, GPIO, ESC, motor, actuator or aircraft connection exists. The displayed attitude and propulsion feedback are synthetic model values. The governor's "simulation_fixture_permitted" assessment is an injected test fixture, not a real vehicle safety determination. The 3D mesh is schematic and is not an aerodynamic, collision or structural model. Do not use this application to operate an aircraft or connect it to physical actuators.
 
 ## Build
 
@@ -27,5 +31,3 @@ Requires the .NET 10 SDK and .NET MAUI workload.
 For Windows:
 
     dotnet build src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-windows10.0.19041.0
-
-The UI is isolated from the Python architecture model for now. A later adapter can consume versioned, read-only simulation telemetry contracts without giving the UI authority over critical processing.

@@ -40,7 +40,7 @@ public sealed class SimulationTelemetryService : IDisposable
         {
             _running = false;
             var frame = _engine.Replay(index);
-            if (frame is not null) { _snapshot = BuildSnapshot(frame); PublishLocked(); }
+            if (frame is not null) { _snapshot = BuildSnapshot(frame); SnapshotChanged?.Invoke(_snapshot); }
         }
     }
     public void ReplayPrevious() => ReplayFrame(Math.Max(0, Current.ReplayIndex < 0 ? _engine.RecordedFrames - 2 : Current.ReplayIndex - 1));
