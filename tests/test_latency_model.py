@@ -77,6 +77,25 @@ class DeterministicLatencySimulatorTests(unittest.TestCase):
         self.assertGreater(low.max_queue_wait_ns, 0)
         self.assertGreater(low.max_end_to_end_ns, 5)
 
+    def test_round_robin_reduces_low_priority_wait_vs_fixed_priority(self):
+        profiles = (
+            SourceRateProfile("high", 5),
+            SourceRateProfile("low", 10),
+        )
+        common = {
+            "capacities": {"high": 20, "low": 20},
+            "service_time_ns": {"high": 5, "low": 5},
+        }
+        round_robin = DeterministicLatencySimulator(
+            profiles, policy=ArbitrationPolicy.ROUND_ROBIN, **common
+        ).run(start_ns=0, end_ns=31)
+        fixed_priority = DeterministicLatencySimulator(
+            profiles, policy=ArbitrationPolicy.FIXED_PRIORITY, **common
+        ).run(start_ns=0, end_ns=31)
+        rr_low = next(x for x in round_robin.source_metrics if x.source_id == "low")
+        fp_low = next(x for x in fixed_priority.source_metrics if x.source_id == "low")
+        self.assertLess(rr_low.max_queue_wait_ns, fp_low.max_queue_wait_ns)
+
     def test_overloaded_source_records_queueing_and_service_gaps(self):
         simulator = DeterministicLatencySimulator(
             (SourceRateProfile("hot", 2), SourceRateProfile("quiet", 20)),
