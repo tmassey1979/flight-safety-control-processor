@@ -90,3 +90,11 @@ python -m unittest tests.test_architecture_scenarios -v
 
 The tests check identical workload membership, deterministic replay, arrival accounting, bounded utilization reporting, explicit hybrid resource separation, and arbitration-policy propagation. They do not declare a winning topology. A future trade-study report should compare per-source latency, drops, queue waits, deadline misses, resource headroom, and fault behavior under multiple workload profiles before recommending a physical mapping.
 
+
+Generate a machine-readable comparison report from the repository root:
+
+```bash
+python scripts/run_architecture_trade_study.py --duration-ns 2000 > topology-report.json
+```
+
+The JSON includes aggregate arrival/completion/drop counts, per-source latency and queue-wait metrics, and per-resource queue/utilization metrics for all three candidates. The default duration is only a repeatable fixture horizon; vary it and the workload definitions as part of sensitivity testing. The report intentionally does not rank or select a topology.
