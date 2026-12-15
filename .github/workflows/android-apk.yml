@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: maui-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
@@ -31,28 +35,31 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Configure Android SDK paths
+        shell: bash
         run: |
           echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "${ANDROID_HOME}/platform-tools" >> "$GITHUB_PATH"
 
       - name: Accept Android SDK licenses
+        shell: bash
         run: yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euxo pipefail
-          sdkmanager --list | head -n 40
+          sdkmanager --list > /tmp/android-sdk-packages.txt
+          sed -n '1,40p' /tmp/android-sdk-packages.txt
           sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install MAUI Android workload
         run: dotnet workload install maui-android
 
-      - name: Restore
-        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFramework=net10.0-android
+      - name: Restore Android target
+        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFrameworks=net10.0-android -p:TargetFramework=net10.0-android
 
-      - name: Build debug APK
-        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:AndroidPackageFormat=apk
+      - name: Build Android debug APK
+        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk --no-restore
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
