@@ -25,8 +25,11 @@ after `end_ns`.
 Per completed sample: arrival, service start/end, queue wait, service duration,
 end-to-end latency, and deadline miss. Per source: offered arrivals, completed
 samples, capacity drops, deadline misses, maximum waiting depth, maximum wait,
-and maximum end-to-end latency. The aggregate result reports the corresponding
-worst observed values and simulation makespan.
+and maximum end-to-end latency. It also records first/last service-start times
+and the maximum gap between consecutive service starts for each source. This
+gap is a starvation/fairness diagnostic; the model does not impose a universal
+starvation threshold. The aggregate result reports the corresponding worst
+observed values and simulation makespan.
 
 When a waiting queue is full, the newly arriving sample is rejected. Existing
 queued samples are not evicted. This is a deliberate, explicit policy for the
