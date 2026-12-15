@@ -83,6 +83,7 @@ class SensorFabric:
         if len(ids) != len(set(ids)):
             raise ValueError("sensor source identifiers must be unique")
         self._policies = {policy.source_id: policy for policy in policies}
+        self._max_skew_ns = max_skew_ns
         self._latest: dict[str, SensorSample] = {}
         self._gap_pending: set[str] = set()
         self._missing_sequence_count: dict[str, int] = {source_id: 0 for source_id in ids}
