@@ -77,6 +77,29 @@ class DeterministicLatencySimulatorTests(unittest.TestCase):
         self.assertGreater(low.max_queue_wait_ns, 0)
         self.assertGreater(low.max_end_to_end_ns, 5)
 
+    def test_overloaded_source_records_queueing_and_service_gaps(self):
+        simulator = DeterministicLatencySimulator(
+            (SourceRateProfile("hot", 2), SourceRateProfile("quiet", 20)),
+            capacities={"hot": 2, "quiet": 2},
+            service_time_ns={"hot": 5, "quiet": 5},
+            policy=ArbitrationPolicy.ROUND_ROBIN,
+        )
+        result = simulator.run(start_ns=0, end_ns=31)
+        hot = next(x for x in result.source_metrics if x.source_id == "hot")
+        self.assertGreater(hot.max_queue_wait_ns, 0)
+        self.assertGreater(hot.max_service_start_gap_ns, 0)
+        self.assertGreater(hot.dropped, 0)
+
+    def test_underloaded_workload_has_no_drops_or_wait(self):
+        simulator = DeterministicLatencySimulator(
+            (SourceRateProfile("a", 20), SourceRateProfile("b", 30)),
+            capacities={"a": 2, "b": 2},
+            service_time_ns={"a": 2, "b": 2},
+        )
+        result = simulator.run(start_ns=0, end_ns=100)
+        self.assertEqual(result.dropped_samples, ())
+        self.assertEqual(result.max_queue_wait_ns, 0)
+
     def test_same_workload_is_repeatable(self):
         simulator = self.make_simulator(ArbitrationPolicy.ROUND_ROBIN)
         self.assertEqual(
