@@ -59,6 +59,9 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
 
+- `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
+- `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
+
 ## Development principles
 
 - Define the end-state requirements before choosing the final processor topology.
