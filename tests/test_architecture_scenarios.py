@@ -11,10 +11,7 @@ class ArchitectureScenarioTests(unittest.TestCase):
             [scenario.name for scenario in scenarios],
             ["centralized", "distributed", "hybrid"],
         )
-        source_sets = [
-            tuple(profile.rate.source_id for profile in scenario.simulator._profiles)
-            for scenario in scenarios
-        ]
+        source_sets = [scenario.source_ids for scenario in scenarios]
         self.assertTrue(all(item == source_sets[0] for item in source_sets))
 
     def test_each_candidate_is_repeatable_and_accounts_for_every_arrival(self):
@@ -63,7 +60,8 @@ class ArchitectureScenarioTests(unittest.TestCase):
             policy=ArbitrationPolicy.FIXED_PRIORITY
         )
         self.assertTrue(all(
-            item.simulator._policy is ArbitrationPolicy.FIXED_PRIORITY
+            item.simulator.run(start_ns=0, end_ns=1).policy
+            is ArbitrationPolicy.FIXED_PRIORITY
             for item in scenarios
         ))
 
