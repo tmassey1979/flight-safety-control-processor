@@ -2,7 +2,7 @@
 
 **FPGA-first, deterministic flight-envelope protection and stability-computing research platform.**
 
-FSCP explores a specialized real-time processing architecture, initially targeting the AMD Kria K26. The system concept gives the flight computer authority to validate and constrain operator requests while continuously monitoring aircraft state and computing-system health.
+FSCP is designed specifically around the **AMD Kria K26 SOM**. The system concept gives the flight computer authority to validate and constrain operator requests while continuously monitoring aircraft state and computing-system health.
 
 > **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to command real actuators or control a real aircraft.
 
@@ -12,13 +12,17 @@ FSCP explores a specialized real-time processing architecture, initially targeti
 
 Operator intent is evaluated against a separately specified and verified operating envelope. The system may accept, constrain, reject, or request a defined degraded response. Operator input never directly drives motor commands.
 
-## Initial platform
+## Fixed compute platform
 
-- AMD Kria K26 SOM as the first prototyping target.
-- FPGA fabric for parallel deterministic data-path and hardware-monitoring experiments.
-- Cortex-R5F for real-time supervisory functions and fault handling.
-- Cortex-A53/Linux for non-critical mission, communications, logging, and development services.
+- **AMD Kria K26 SOM** — fixed target for the FSCP compute architecture.
+- FPGA fabric — parallel deterministic data-path and hardware-monitoring experiments.
+- Dual Cortex-R5F — real-time supervisory research; standalone versus lockstep mode remains an analyzed design choice.
+- Quad Cortex-A53/Linux — non-critical mission, communications, logging, and development services.
+- On-chip memory — evaluate for bounded-latency critical buffers and state exchange.
+- External DDR4 — account for the documented non-ECC memory configuration in the safety and fault analysis.
 - Offline simulation and verification before any hardware-in-the-loop work.
+
+The exact K26 carrier board and SOM grade/revision are still to be selected. Carrier-board I/O, power, clocking, thermal design, and connector pin mapping are not assumed until that selection is made.
 
 The K26 is a development platform, not a complete or certified safety solution. Lockstep execution alone does not provide independent computer, power, sensor, or actuator redundancy.
 
@@ -37,6 +41,7 @@ The K26 is a development platform, not a complete or certified safety solution. 
 - `docs/architecture/` — system decomposition, interfaces, and data-flow concepts.
 - `docs/requirements/` — measurable functional, timing, and safety requirements.
 - `docs/decisions/` — architecture decision records and rationale.
+- `docs/hardware/` — K26 platform baseline and carrier-board selection.
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
 
@@ -52,7 +57,7 @@ The K26 is a development platform, not a complete or certified safety solution. 
 
 ## First milestone
 
-Create an offline executable model of architecture boundaries and safety-governor decision flow. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
+Build an offline executable model of architecture boundaries and safety-governor decision flow. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
 
 **Status:** Early architecture phase — no flight-ready implementation exists.
 
