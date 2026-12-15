@@ -73,6 +73,24 @@ class SensorFabricTests(unittest.TestCase):
             SampleStatus.TIMESTAMP_REGRESSION,
         )
 
+
+    def test_sequence_gap_degrades_snapshot_and_reports_missing_count(self):
+        self.fabric.ingest(self.sample(sequence=1), now_ns=1_000)
+        self.fabric.ingest(self.sample(sequence=4, timestamp=1_010), now_ns=1_010)
+        snapshot = self.fabric.snapshot(now_ns=1_010)
+        self.assertEqual(snapshot.validity, FabricValidity.DEGRADED)
+        self.assertEqual(snapshot.observations[0].reason, "sequence_gap_detected")
+        self.assertEqual(snapshot.observations[0].missing_sequence_count, 2)
+
+    def test_contiguous_sample_clears_current_sequence_gap_flag(self):
+        self.fabric.ingest(self.sample(sequence=1), now_ns=1_000)
+        self.fabric.ingest(self.sample(sequence=3, timestamp=1_010), now_ns=1_010)
+        self.fabric.ingest(self.sample(sequence=4, timestamp=1_020), now_ns=1_020)
+        snapshot = self.fabric.snapshot(now_ns=1_020)
+        self.assertEqual(snapshot.validity, FabricValidity.DEGRADED)
+        self.assertEqual(snapshot.observations[0].reason, "fresh")
+        self.assertEqual(snapshot.observations[0].missing_sequence_count, 1)
+
     def test_snapshot_reports_missing_source(self):
         self.fabric.ingest(self.sample(), now_ns=1_000)
         snapshot = self.fabric.snapshot(now_ns=1_000)
