@@ -55,3 +55,14 @@ The K26 is a development platform, not a complete or certified safety solution. 
 Create an offline executable model of architecture boundaries and safety-governor decision flow. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
 
 **Status:** Early architecture phase — no flight-ready implementation exists.
+
+## Run the offline model tests
+
+Requires Python 3.11 or newer:
+
+```bash
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+GitHub Actions runs the same unit-test command on pushes to `main` and pull requests targeting `main`. A configured workflow is not evidence of a passing run; check the Actions tab for the actual result.
