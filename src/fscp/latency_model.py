@@ -173,6 +173,14 @@ class DeterministicLatencySimulator:
                     ),
                 ))
                 service = None
+                # Admit arrivals at this exact timestamp before arbitration,
+                # then immediately use the service resource if work is waiting.
+                admit_through(now)
+                next_source = choose_source()
+                if next_source is not None:
+                    next_event = queues[next_source].popleft()
+                    next_finish = now + self._service_times[next_source]
+                    service = (next_event, now, next_finish)
                 continue
 
             if event_index < len(arrivals) and (
