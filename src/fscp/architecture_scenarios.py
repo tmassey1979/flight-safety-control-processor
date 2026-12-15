@@ -20,6 +20,7 @@ class ArchitectureScenario:
     name: str
     description: str
     simulator: MultiResourcePipelineSimulator
+    source_ids: tuple[str, ...]
 
 
 # Normalized event periods make contention patterns reproducible without
@@ -147,6 +148,7 @@ def build_architecture_scenarios(
             simulator=MultiResourcePipelineSimulator(
                 _profiles(routes), resources, policy=policy
             ),
+            source_ids=source_ids,
         )
         for name, description, routes, resources in definitions
     )
