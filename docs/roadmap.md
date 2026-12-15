@@ -5,7 +5,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 ## Phase 0 — Project foundation
 - [x] Create project repository and charter.
 - [x] Establish initial architecture and requirement identifiers.
-- [x] Record FPGA-first direction and safety boundaries.
+- [x] Establish FPGA-first direction and safety boundaries.
 - [x] Select AMD Kria K26 as the development/prototype platform.
 - [x] Establish CI workflow and automated unit-test baseline.
 - [ ] Select exact K26 SOM grade/revision and carrier board.
@@ -16,11 +16,13 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Separate sensor ingress, state-data, safety governance, stability/control compute, supervision, and noncritical services.
 - [x] State explicitly that K26 is not the final chip definition.
 - [x] Define a candidate hybrid clustered compute and tiered-memory topology for evaluation.
+- [x] Define preliminary vehicle sensor, logical-port, radio, telemetry, and video interface architecture.
 - [ ] Define workload classes and timing criticality for each end-state partition.
 - [ ] Define sensor/source classes, independence assumptions, and data-quality contracts.
 - [ ] Define end-state memory hierarchy, local storage, shared memory, interconnect, and data-movement trade criteria.
 - [ ] Define independent compute/clock/reset/power/data-domain requirements from safety analysis.
 - [ ] Compare centralized, fully distributed, and hybrid compute/memory alternatives using common workload definitions.
+- [ ] Establish vehicle-level bandwidth and timing envelopes for sensor, propulsion-feedback, radio, telemetry, and video traffic.
 
 ## Phase 2 — Offline architecture simulation
 - [x] Implement typed sensor, state, intent, decision, health, and authorization contracts.
