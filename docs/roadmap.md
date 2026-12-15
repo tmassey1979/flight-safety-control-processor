@@ -29,11 +29,11 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Implement sensor-ingress validation and bounded per-source queues.
 - [x] Implement deterministic source-rate schedule and latency/arbitration model.
 - [x] Implement shared, grouped, and dedicated service-resource topology model.
+- [x] Implement multi-stage compute/memory/interconnect contention model with bounded per-resource queues.
+- [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
 - [ ] Add common-time snapshot consistency and explicit cross-source disagreement scenarios.
-- [ ] Add multiple resource types and partition-specific service capacities.
-- [ ] Add local/shared memory banks, bank contention, and explicit data-transfer costs.
-- [ ] Add DMA/data-movement service and interconnect arbitration models.
-- [ ] Add critical versus best-effort traffic classes and bounded admission behavior.
+- [ ] Add variable/burst service demand and explicit DMA transfer-size cost model.
+- [ ] Add critical versus best-effort admission and reservation policy comparisons.
 - [ ] Add abstract resource/link faults and safety-supervisor fault-injection model.
 - [ ] Produce requirements-to-tests traceability report.
 
