@@ -1,13 +1,15 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Fscp.ControlStation;
 
 public partial class App : Application
 {
-    public App()
+    public App(IServiceProvider services)
     {
         try
         {
             InitializeComponent();
-            var telemetry = new Services.SimulationTelemetryService();
+            var telemetry = services.GetRequiredService<Services.SimulationTelemetryService>();
             MainPage = new AppShell(telemetry);
         }
         catch (Exception exception)
