@@ -57,7 +57,7 @@ The K26 is a development platform, not a complete or certified safety solution. 
 
 ## First milestone
 
-Build an offline executable model of architecture boundaries, sensor-ingress behavior, and safety-governor decision flow. The current model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, and a discrete-event latency/arbitration model. The latency model compares round-robin and fixed-priority service under synthetic workloads and records queue wait, end-to-end latency, drops, and deadline misses. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
+Build an offline executable model of architecture boundaries, sensor-ingress behavior, and safety-governor decision flow. The current model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, and a discrete-event latency/arbitration model. The latency model compares round-robin and fixed-priority service under synthetic workloads and records queue wait, end-to-end latency, drops, and deadline misses. A resource-topology model now compares shared, dedicated, and grouped independent service lanes using the same synthetic workloads. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
 
 **Status:** Early architecture phase — no flight-ready implementation exists.
 
