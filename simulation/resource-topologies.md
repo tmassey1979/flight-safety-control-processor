@@ -68,3 +68,25 @@ The simulation drains all admitted work after the last generated arrival. Thus m
 ## Safety boundary
 
 This experiment has no hardware I/O, flight-control laws, actuator interfaces, or physical outputs. It is not flight software and must never be connected to real actuators.
+
+
+## Repeatable architecture candidate fixture
+
+`src/fscp/architecture_scenarios.py` defines one common normalized workload and applies it to three candidate resource layouts:
+
+1. **Centralized:** every workload shares ingress, compute, memory, DMA, and fabric service resources.
+2. **Distributed:** each workload receives a dedicated modeled route and local resources.
+3. **Hybrid:** inertial and operator-intent traffic, state-data traffic, supervision, and background services are assigned to distinct modeled resource groups.
+
+The fixture includes inertial-source classes, air-data, navigation, supervisor, operator-intent, mission/UI, and logging workloads. Each follows an explicit five-stage path through ingress, compute, memory, DMA, and fabric. All candidates use identical source periods and stage service costs so comparisons are controlled.
+
+The periods, service costs, and queue capacities are deliberately normalized synthetic values. They exist to create repeatable contention patterns and test accounting, not to represent sensor rates, control-loop rates, deadlines, or a proposed chip clock.
+
+Run the candidate fixture through the repository test suite:
+
+```bash
+python -m unittest tests.test_architecture_scenarios -v
+```
+
+The tests check identical workload membership, deterministic replay, arrival accounting, bounded utilization reporting, explicit hybrid resource separation, and arbitration-policy propagation. They do not declare a winning topology. A future trade-study report should compare per-source latency, drops, queue waits, deadline misses, resource headroom, and fault behavior under multiple workload profiles before recommending a physical mapping.
+
