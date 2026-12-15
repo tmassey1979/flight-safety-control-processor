@@ -13,6 +13,8 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-SYS-005 | The architecture shall include safety supervision capable of detecting critical partition health and deadline failures using independently justified evidence. | Fault-injection model and independence review |
 | FSCP-SYS-006 | The architecture shall define bounded data movement, memory ownership, queue capacity, and overload behavior for each critical path. | Resource model and stress tests |
 | FSCP-SYS-007 | The eventual system architecture shall identify required independent computing, clock/reset, power, and data domains through safety analysis. | Fault-containment and common-cause review |
+| FSCP-SYS-008 | The final physical processor count shall remain open until functional workloads, timing, resource, power/thermal, and independence evidence justify an allocation. | Architecture trade-study review |
+| FSCP-SYS-009 | Operator stick, throttle, and mission inputs shall be treated as intent requests subject to non-bypassable safety governance. | Interface review and negative-path simulation |
 
 ## Functional
 
@@ -25,6 +27,9 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-F-005 | The safety supervisor shall monitor critical partition health and deadlines independently to the extent justified by the architecture. | Architecture review and fault injection |
 | FSCP-F-006 | The mock output boundary shall reject unauthorized, stale, malformed, or invalid decisions. | Negative-path tests |
 | FSCP-F-007 | Linux and external communications shall not be required for defined local behavior of the critical real-time partition. | Dependency/fault review |
+| FSCP-F-008 | The control station shall distinguish raw operator input, governed intent, downstream computation, output authorization, and reported feedback. | UI contract and replay tests |
+| FSCP-F-009 | No operator mode or override shall bypass the safety governor or disable required stability protections. | Architecture review and negative-path tests |
+| FSCP-F-010 | External weather data shall be advisory, timestamped, source-attributed, and nonessential to local critical functions. | Adapter contract and disconnect/staleness tests |
 
 ## Real-time, memory, and determinism
 
