@@ -14,7 +14,7 @@ public sealed class AppShell : Shell
         AddTab(tabs, "MISSION", new MissionPage(telemetry));
         AddTab(tabs, "RECORDER", new RecorderPage(telemetry));
         Items.Add(tabs);
-        Shell.BackgroundColor = Color.FromArgb("#101B2A");
+        BackgroundColor = Color.FromArgb("#101B2A");
         Shell.SetForegroundColor(this, Color.FromArgb("#E8F0F8"));
         Shell.SetTabBarBackgroundColor(this, Color.FromArgb("#101B2A"));
         Shell.SetTabBarForegroundColor(this, Color.FromArgb("#4CC9A6"));
