@@ -15,10 +15,12 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Define the operator-intent versus system-authority principle.
 - [x] Separate sensor ingress, state-data, safety governance, stability/control compute, supervision, and noncritical services.
 - [x] State explicitly that K26 is not the final chip definition.
+- [x] Define a candidate hybrid clustered compute and tiered-memory topology for evaluation.
 - [ ] Define workload classes and timing criticality for each end-state partition.
 - [ ] Define sensor/source classes, independence assumptions, and data-quality contracts.
 - [ ] Define end-state memory hierarchy, local storage, shared memory, interconnect, and data-movement trade criteria.
 - [ ] Define independent compute/clock/reset/power/data-domain requirements from safety analysis.
+- [ ] Compare centralized, fully distributed, and hybrid compute/memory alternatives using common workload definitions.
 
 ## Phase 2 — Offline architecture simulation
 - [x] Implement typed sensor, state, intent, decision, health, and authorization contracts.
@@ -28,8 +30,11 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Implement deterministic source-rate schedule and latency/arbitration model.
 - [x] Implement shared, grouped, and dedicated service-resource topology model.
 - [ ] Add common-time snapshot consistency and explicit cross-source disagreement scenarios.
-- [ ] Add memory/interconnect contention and data-movement cost model.
-- [ ] Implement abstract safety-supervisor and fault-injection model.
+- [ ] Add multiple resource types and partition-specific service capacities.
+- [ ] Add local/shared memory banks, bank contention, and explicit data-transfer costs.
+- [ ] Add DMA/data-movement service and interconnect arbitration models.
+- [ ] Add critical versus best-effort traffic classes and bounded admission behavior.
+- [ ] Add abstract resource/link faults and safety-supervisor fault-injection model.
 - [ ] Produce requirements-to-tests traceability report.
 
 ## Phase 3 — K26 prototype planning and bench validation
