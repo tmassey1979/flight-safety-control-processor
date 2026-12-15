@@ -60,6 +60,7 @@ class SourceObservation:
     timestamp_ns: int | None
     age_ns: int | None
     reason: str
+    missing_sequence_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -83,12 +84,16 @@ class SensorFabric:
             raise ValueError("sensor source identifiers must be unique")
         self._policies = {policy.source_id: policy for policy in policies}
         self._latest: dict[str, SensorSample] = {}
+        self._gap_pending: set[str] = set()
+        self._missing_sequence_count: dict[str, int] = {source_id: 0 for source_id in ids}
 
     @property
     def configured_sources(self) -> tuple[str, ...]:
         return tuple(self._policies)
 
     def ingest(self, sample: SensorSample, *, now_ns: int) -> SampleStatus:
+        if now_ns < 0:
+            raise ValueError("now_ns must be non-negative")
         policy = self._policies.get(sample.source_id)
         if policy is None:
             return SampleStatus.UNKNOWN_SOURCE
@@ -107,6 +112,12 @@ class SensorFabric:
                 return SampleStatus.OUT_OF_ORDER_SEQUENCE
             if sample.timestamp_ns < previous.timestamp_ns:
                 return SampleStatus.TIMESTAMP_REGRESSION
+            gap = sample.sequence - previous.sequence - 1
+            if gap > 0:
+                self._gap_pending.add(sample.source_id)
+                self._missing_sequence_count[sample.source_id] += gap
+            else:
+                self._gap_pending.discard(sample.source_id)
 
         self._latest[sample.source_id] = sample
         return SampleStatus.ACCEPTED
@@ -116,7 +127,6 @@ class SensorFabric:
             raise ValueError("now_ns must be non-negative")
 
         observations = []
-        accepted_timestamps = []
         for source_id, policy in self._policies.items():
             sample = self._latest.get(source_id)
             if sample is None:
@@ -133,11 +143,12 @@ class SensorFabric:
                 validity, reason = SourceValidity.STALE, "sample_too_old"
             else:
                 validity, reason = SourceValidity.VALID, "fresh"
-                accepted_timestamps.append(sample.timestamp_ns)
+                if source_id in self._gap_pending:
+                    reason = "sequence_gap_detected"
 
             observations.append(SourceObservation(
                 source_id, validity, sample.sequence, sample.timestamp_ns,
-                age, reason,
+                age, reason, self._missing_sequence_count[source_id],
             ))
 
         valid_observations = [
@@ -152,6 +163,8 @@ class SensorFabric:
             overall = FabricValidity.INVALID
         elif any(item.validity is not SourceValidity.VALID for item in observations):
             overall = FabricValidity.DEGRADED
+        elif any(item.source_id in self._gap_pending for item in observations):
+            overall = FabricValidity.DEGRADED
         elif skew is not None and skew > self._max_skew_ns:
             overall = FabricValidity.DEGRADED
             observations = [
@@ -159,6 +172,7 @@ class SensorFabric:
                     item.source_id, item.validity, item.sequence,
                     item.timestamp_ns, item.age_ns,
                     "snapshot_timestamp_skew" if item.validity is SourceValidity.VALID else item.reason,
+                    item.missing_sequence_count,
                 )
                 for item in observations
             ]
