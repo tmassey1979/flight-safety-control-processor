@@ -1,5 +1,7 @@
 # Flight Safety and Control Processor (FSCP)
 
+[![MAUI Android debug APK](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml/badge.svg)](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml)
+
 **A purpose-built, FPGA-based flight-safety and control-computing architecture for research and prototyping.**
 
 FSCP's end goal is a specialized computing system for a passenger eVTOL: it receives and validates aircraft data, maintains a coherent view of system state, evaluates operator intent, supports dedicated real-time stability/control computing, and independently supervises critical computing behavior. The system—not the operator's raw input or a general-purpose mission computer—retains authority over which requests are permissible.
@@ -58,7 +60,6 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `docs/hardware/` — K26 prototype platform baseline.
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
-
 - `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
 - `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
@@ -90,4 +91,4 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the same unit-test command on pushes to `main` and pull requests targeting `main`. A configured workflow is not evidence of a passing run; check the Actions tab for the actual result.
+GitHub Actions runs the same unit-test command on pushes to `main` and pull requests targeting `main`. The MAUI Android debug APK workflow builds the Android control-station app and publishes an installable APK artifact when successful. A configured workflow or badge is not evidence of a passing run; check the Actions tab for the actual result.
