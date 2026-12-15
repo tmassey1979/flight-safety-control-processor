@@ -1,0 +1,75 @@
+name: MAUI Android debug APK
+
+on:
+  pull_request:
+    paths:
+      - "src/Fscp.ControlStation/**"
+      - ".github/workflows/android-apk.yml"
+  push:
+    branches:
+      - main
+      - experiment/resource-topology-model
+    paths:
+      - "src/Fscp.ControlStation/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maui-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Configure Android SDK paths
+        shell: bash
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "${ANDROID_HOME}/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          # sdkmanager exits after accepting the licenses; yes may then receive
+          # SIGPIPE. Ignore that expected producer exit, but preserve sdkmanager's
+          # own exit status so genuine license failures still fail the job.
+          set +o pipefail
+          yes | sdkmanager --licenses
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager --list > /tmp/android-sdk-packages.txt
+          sed -n '1,40p' /tmp/android-sdk-packages.txt
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Restore Android target
+        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFrameworks=net10.0-android -p:TargetFramework=net10.0-android
+
+      - name: Build Android debug APK
+        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk --no-restore
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fscp-control-station-android-debug
+          path: src/Fscp.ControlStation/bin/Debug/net10.0-android/*.apk
+          if-no-files-found: error
+          retention-days: 14

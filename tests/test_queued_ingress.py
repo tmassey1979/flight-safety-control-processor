@@ -93,11 +93,24 @@ class BoundedSensorIngressTests(unittest.TestCase):
         )
 
     def test_drain_is_bounded(self):
+        # Use a three-item queue here so this test isolates the drain budget
+        # rather than exercising the two-item overflow behavior covered above.
+        fabric = SensorFabric(
+            (SensorPolicy("imu-a", 1_000), SensorPolicy("nav-a", 2_000)),
+            max_skew_ns=500,
+        )
+        ingress = BoundedSensorIngress(
+            fabric, capacities={"imu-a": 3, "nav-a": 1}
+        )
         for sequence in range(1, 4):
-            self.ingress.enqueue(
-                self.sample(sequence=sequence, timestamp=100 + sequence)
+            self.assertEqual(
+                ingress.enqueue(
+                    self.sample(sequence=sequence, timestamp=100 + sequence)
+                ),
+                EnqueueStatus.QUEUED,
             )
-        drained = self.ingress.drain("imu-a", now_ns=110, max_items=1)
+
+        drained = ingress.drain("imu-a", now_ns=110, max_items=1)
         self.assertEqual(drained.processed_count, 1)
         self.assertEqual(drained.remaining_depth, 2)
 

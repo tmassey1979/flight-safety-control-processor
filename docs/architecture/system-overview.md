@@ -1,93 +1,152 @@
-# FSCP System Architecture — Initial Proposal
+# FSCP System Architecture — End-State Concept
 
-## Purpose and authority
+**Status:** Preliminary architecture target; requirements and safety analysis remain incomplete.
 
-FSCP is a proposed specialized computer that monitors aircraft state, validates operator intent, and retains authority over permitted behavior. This document defines architectural boundaries, not flight-control laws, gains, motor mixing, actuator commands, or flight-ready implementation details.
+## 1. Purpose and authority
+
+FSCP is intended to become a purpose-built computing system for flight-safety governance and real-time stability/control computing. It receives aircraft data, determines whether that data is trustworthy and time-coherent, evaluates operator intent against independently specified constraints, supports dedicated real-time compute functions, and supervises the health of the critical computing chain.
+
+**Core authority principle: the operator requests; the safety-governed system determines what is permissible.**
+
+This document defines architectural boundaries, not flight-control laws, gains, motor mixing, actuator commands, or flight-ready implementation details.
 
 Three authorities are separated:
 1. **Intent source:** operator or mission computer proposes a desired outcome.
-2. **Flight-control authority:** evaluates requests against a verified operating envelope.
-3. **Safety authority:** independently monitors data validity, execution health, deadlines, and output authorization. It can inhibit an invalid command path and request a separately engineered response.
+2. **Primary real-time compute authority:** processes only authorized intent and valid state information within its assigned function.
+3. **Safety authority:** independently monitors data validity, execution health, deadlines, and authorization. Its ability to inhibit or request a separately engineered response must be supported by fault analysis.
 
-No operator, Linux process, mission planner, or communications link has a direct path to actuator outputs.
+No operator, Linux process, mission planner, or communications link has a direct path to the protected output-authority boundary.
 
-## Functional partitions
+## 2. End-state functional partitions
 
-### Sensor ingress fabric
-- Interfaces with selected sensor channels.
-- Captures timestamps and data provenance.
-- Detects malformed, stale, missing, out-of-range, or inconsistent measurements.
-- Separates acquisition health from state estimation.
+### Sensor acquisition and validation fabric
+- Accept multiple independent data sources through defined interfaces.
+- Capture source identity, acquisition time, sequence, integrity, and clock-domain metadata.
+- Detect malformed, stale, missing, duplicate, out-of-order, or inconsistent inputs.
+- Provide bounded buffering and explicit overflow/backpressure status.
+- Keep acquisition integrity separate from interpretation of aircraft state.
+- Support inertial, GNSS, pressure/air-data, magnetic, propulsion-feedback, and energy-monitoring source classes.
+- Keep high-bandwidth camera, LiDAR, and radar ingress isolated from critical sensor traffic.
 
-### State-estimation service
-- Consumes validated measurements.
-- Publishes a time-consistent estimate with quality, confidence, and validity metadata.
-- Exposes uncertainty and degraded status.
-- Treats fast attitude-related sensing and slower navigation measurements according to their different characteristics.
+### Time and data fabric
+- Maintain traceable time relationships among source data and derived records.
+- Provide bounded queues, controlled data movement, and explicit ownership.
+- Avoid hidden unbounded buffering and unmeasured shared-resource dependencies.
+- Support analysis of local memory, shared memory, DMA, and interconnect contention.
+- Represent radio command-and-control, telemetry, and video as distinct traffic classes.
+
+### State-data and estimation services
+- Consume validated measurements and publish coherent, time-consistent state snapshots.
+- Carry validity, freshness, provenance, confidence/uncertainty, and disagreement status.
+- Represent unavailable or contradictory state explicitly; never silently substitute plausible values.
+- Keep the interface independent of a particular processor implementation.
 
 ### Command safety governor
-- Receives operator/mission intent and the current validated state.
-- Applies an independently specified, versioned operating-envelope policy.
-- Produces an explicit decision: accept, constrain, reject, or request a defined degraded response.
-- Records the reason and source-state reference.
-- Has no bypass path to the protected output boundary.
+- Receive operator/mission intent and a validated state reference.
+- Apply an independently specified, versioned policy.
+- Produce explicit accept, constrain, reject, or unavailable/degraded outcomes with reason codes.
+- Have no bypass path to the protected output-authority boundary.
 
-### Stability-compute partition
-- Consumes only approved intent and valid state information.
-- Owns the eventual real-time stability computation.
-- Is monitored by a separate safety supervisor.
-- In this project phase, models interfaces and timing only; it does not implement real aircraft control laws.
+### Dedicated stability/control compute partition
+- Is a first-class end-state subsystem, not merely a pass-through or optional software task.
+- Receives only authorized intent and valid, coherent state information.
+- Has explicitly allocated compute, memory, data-path, and timing resources.
+- Is separated from noncritical mission/UI workloads.
+- Is monitored by safety supervision.
+- In this project phase, only its architecture, interfaces, abstract resource requirements, and offline verification models are in scope; operational aircraft control laws and actuator-driving implementation are not.
 
 ### Independent safety supervisor
-- Monitors processor health, task deadlines, data age, sensor validity, estimator health, command authorization, and interface status.
-- Uses independent evidence where practicable; it must not simply trust the component it supervises.
-- Defines fault containment and safe-state transitions through future safety analysis.
+- Monitors critical partition health, data validity/age, deadlines, resource faults, and authorization state.
+- Uses independent evidence where practicable and documents residual common-cause dependencies.
+- Must not simply trust the component it supervises.
+- Supports fault detection, containment, and defined degraded/unavailable transitions derived from future safety analysis.
 - A watchdog alone is not an adequate safety architecture.
 
-### Protected output boundary
-The only conceptual route toward actuator interfaces. It requires explicit authorization, freshness, integrity, and validity checks. The initial simulator uses a mock output sink that records or rejects decisions only. No hardware output drivers or ESC protocol implementation are in scope.
+### Mission, operator interface, communications, and logging
+- Provide noncritical planning, display, communications, diagnostics, and recordkeeping.
+- Must not become a prerequisite for defined local critical behavior.
+- Must not be able to bypass safety governance.
+- Separate authenticated command-and-control from best-effort telemetry and high-bandwidth video.
+- Ensure radio/video loss and congestion cannot silently block local critical functions.
 
-## K26 partitioning hypothesis
+### Protected output-authority boundary
+The conceptual boundary between verified internal decisions and any eventual external control interface. It requires explicit authorization, freshness, integrity, and validity checks. The current simulator uses a mock sink that records or rejects abstract decisions only. No hardware output drivers, motor/ESC protocols, or live actuator interfaces are in scope.
 
-| Resource | Proposed role | Boundary |
+## 3. Vehicle sensor and external interface architecture
+
+The detailed preliminary interface taxonomy is maintained in [Vehicle Sensor and External Interface Architecture](vehicle-sensor-and-interface-architecture.md).
+
+Logical inputs include:
+- inertial measurements, GNSS and time/integrity status;
+- pressure and air-data measurements, plus magnetic reference where required;
+- LiDAR, radar, and camera data through a separate high-bandwidth perception plane;
+- per-unit reported propulsion speed and health feedback;
+- battery/energy-system monitoring;
+- authenticated operator intent through a gateway.
+
+Logical external traffic is separated into command-and-control, telemetry, and video. These networks have distinct authorization, freshness, bandwidth, fault-containment, and loss semantics. No external radio, video, ground station, cloud service, or mission computer is a prerequisite for defined local safety behavior.
+
+The architecture defines logical ports, not connector pinouts. Physical pin assignments, voltages, termination, cable harnesses, and actuator interfaces are not selected in this phase.
+
+## 4. End-state compute and memory design principles
+
+The final processor mix is intentionally **not fixed to K26**. Trade studies may include programmable logic, dedicated execution engines, general-purpose real-time processors, local memories, shared memories, DMA/data-movement engines, and independent supervisory resources.
+
+Design principles:
+- Parallelize independent acquisition and computation where it improves bounded response.
+- Place frequently used critical data close to its consuming execution resource when capacity and integrity requirements permit.
+- Make data ownership, coherence, arbitration, queue capacity, and backpressure explicit.
+- Avoid making critical timing depend on uncontrolled shared DDR or Linux activity.
+- Evaluate throughput together with worst-case latency, jitter, fairness, fault containment, power, thermal limits, and resource cost.
+- Dynamic resource allocation, if used, must not make critical execution timing or safety authority unpredictable.
+
+## 5. Prototype platform boundary: AMD Kria K26
+
+K26 is a development instrument for selected experiments, not the end-state chip definition.
+
+| K26 resource | Prototype use | What it does not prove |
 |---|---|---|
-| FPGA fabric | Parallel ingress, timestamping, bounded data movement, monitoring | Hardware is not inherently safe |
-| Cortex-R5F | Real-time supervisory services and safety management | Analyze execution time, memory isolation, and failure modes |
-| R5F lockstep | Detect selected processor execution discrepancies | Not independent computer redundancy; consider common causes |
-| Cortex-A53/Linux | Mission, communications, UI, logging, development | Not a critical-path dependency |
-| On-chip memory | Evaluate bounded-latency buffers and state exchange | Measure capacity and contention |
-| External DDR | Non-critical data and services where suitable | Do not assume every time-critical access belongs here |
+| FPGA fabric | Parallel ingress, timestamping, bounded data movement, monitoring experiments | Final custom compute topology or inherent hardware safety |
+| Cortex-R5F pair | Selected real-time supervisory-service experiments | Independent computers or independent power domains |
+| Cortex-A53/Linux | UI, mission-level tools, communications, diagnostics, development | Suitability for critical-path scheduling |
+| BRAM/UltraRAM | Local bounded-buffer and data-placement experiments | Final memory capacity/organization |
+| External DDR4 | Shared-memory contention and fault-assumption experiments | ECC protection or deterministic latency |
 
-Validate this hypothesis against the exact SOM/board revision, toolchain, and measured resource/timing data.
+The K26 partition is a prototype mapping only. Its existing cores, memory, interconnect, I/O, and board limits must not dictate the eventual chip's compute architecture.
 
-## Data-flow contracts
+## 6. Data-flow contracts
 
-Messages should carry source/channel ID, sequence number, acquisition timestamp and clock domain, schema version, validity/quality flags, integrity check, freshness deadline, and explicit degraded/unknown state. Consumers define behavior for stale, missing, contradictory, malformed, or out-of-order data. Silent substitution of plausible-looking values is prohibited.
+Messages should carry, as applicable: source/channel ID, sequence number and reset epoch, acquisition timestamp and clock domain, schema/version, payload length, validity/quality flags, integrity status, freshness limit, measurement units, and calibration/configuration identity. Derived state records additionally identify contributing sources and uncertainty/provenance. Consumers define behavior for stale, missing, contradictory, malformed, or out-of-order data.
 
-## Real-time evidence
+High-bandwidth payloads may use descriptors and bounded buffers rather than copying full frames through critical paths. Ownership and buffer lifetime must be explicit.
 
-Measure end-to-end data age, worst-case execution time, worst-case response latency, jitter, deadline misses, queue occupancy, backpressure, fault-detection/containment latency, resource utilization, and memory contention.
+## 7. Real-time and resource evidence
 
-Do not invent numeric deadlines before aircraft-level safety requirements and sensor update characteristics are established.
+Measure end-to-end data age, worst-case execution time, worst-case response latency, jitter, deadline misses, queue occupancy, backpressure, memory/interconnect contention, data-movement overhead, fault-detection/containment latency, resource utilization, and power/thermal behavior under specified test conditions.
 
-## Fault classes
+Do not invent numeric deadlines, bandwidth targets, or control-loop frequencies before aircraft-level requirements and validated workload assumptions exist. Synthetic models are for comparative reasoning, not hardware guarantees.
 
-Model sensor loss/drift/staleness/disagreement; timestamp faults; invalid estimates; command-source corruption or communication loss; missed deadlines and processor lockup; memory/interconnect errors; supervisor disagreement; and output-interface faults or unauthorized attempts. Response depends on the safety assessment; no universal fallback is assumed.
+## 8. Fault classes
 
-## First-milestone non-goals
+Model sensor loss/drift/staleness/disagreement; timestamp and clock faults; invalid or incoherent estimates; command-source corruption or communication loss; missed deadlines and processor lockup; memory/interconnect errors; resource starvation; supervisor disagreement; reset/power faults; and output-boundary authorization failures. Response depends on safety analysis; no universal fallback is assumed.
+
+## 9. Current-phase non-goals
 
 - Real aircraft control laws or tuning.
 - Motor allocation/mixing or ESC command generation.
 - Live actuator interfaces.
 - Flight testing or passenger-carrying use.
-- Claims of crash prevention or certification.
-- Treating K26 lockstep as complete system redundancy.
+- Claims of crash prevention, flightworthiness, or certification.
+- Treating K26 lockstep or one K26 module as complete independent system redundancy.
 
-## Open questions
+## 10. Open architecture questions
 
-1. Which exact K26 SOM and carrier board are available?
-2. Which sensor interfaces and redundancy classes are required by safety analysis?
-3. Which functions need independent hardware partitions versus independently verified software?
-4. What clock/timestamp strategy meets allocated data-age requirements?
-5. What fault responses are justified for each fault class?
-6. What independent computing and power domains are required beyond K26?
+1. What aircraft-level functions and hazards allocate requirements to FSCP?
+2. What source types, update characteristics, independence classes, and failure modes must be represented?
+3. What compute workloads and deadline classes belong in the dedicated stability/control partition?
+4. Which data must be local to execution engines, and which can safely use shared memory?
+5. What interconnect and DMA architecture best balances throughput, bounded latency, and fault isolation?
+6. What independent computing, clock/reset, power, and data domains are required?
+7. Which K26 experiments can meaningfully reduce uncertainty about each end-state decision?
+8. What vehicle-specific sensor set, interface bandwidth, timing, environmental, and independence requirements are needed?
+9. What are the command-and-control, telemetry, and video link availability and cybersecurity requirements?
