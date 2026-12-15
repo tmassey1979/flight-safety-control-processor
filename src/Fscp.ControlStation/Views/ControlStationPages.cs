@@ -1,0 +1,139 @@
+using Fscp.ControlStation.Models;
+using Fscp.ControlStation.Services;
+namespace Fscp.ControlStation.Views;
+
+public abstract class ControlStationPageBase : ContentPage
+{
+    protected readonly SimulationTelemetryService Telemetry;
+    protected readonly VerticalStackLayout Stack;
+    protected ControlStationPageBase(SimulationTelemetryService telemetry, string title)
+    {
+        Telemetry = telemetry; Title = title; BackgroundColor = Color.FromArgb("#0B1220");
+        Stack = new VerticalStackLayout { Padding = new Thickness(16, 14), Spacing = 12 };
+        Content = new ScrollView { Content = Stack };
+    }
+    protected override void OnAppearing() { base.OnAppearing(); Telemetry.SnapshotChanged += HandleSnapshot; Render(Telemetry.Current); }
+    protected override void OnDisappearing() { Telemetry.SnapshotChanged -= HandleSnapshot; base.OnDisappearing(); }
+    private void HandleSnapshot(TelemetrySnapshot s) => MainThread.BeginInvokeOnMainThread(() => Render(s));
+    protected abstract void Render(TelemetrySnapshot s);
+    protected void Reset(string eyebrow, string heading, string subtitle)
+    {
+        Stack.Children.Clear();
+        Stack.Children.Add(new Label { Text = eyebrow, FontSize = 10, CharacterSpacing = 2.2, TextColor = Color.FromArgb("#4CC9A6"), FontAttributes = FontAttributes.Bold });
+        Stack.Children.Add(new Label { Text = heading, FontSize = 25, FontAttributes = FontAttributes.Bold });
+        Stack.Children.Add(new Label { Text = subtitle, FontSize = 12, TextColor = Color.FromArgb("#91A5BA") });
+    }
+    protected Border Card(string title, params View[] content)
+    {
+        var layout = new VerticalStackLayout { Spacing = 10 };
+        layout.Children.Add(new Label { Text = title.ToUpperInvariant(), FontSize = 11, CharacterSpacing = 1.5, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#91A5BA") });
+        foreach (var view in content) layout.Children.Add(view);
+        return new Border { Padding = 14, Stroke = Color.FromArgb("#26384D"), StrokeThickness = 1, BackgroundColor = Color.FromArgb("#121E2E"), StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 }, Content = layout };
+    }
+    protected static Label Value(string text, double size = 21) => new() { Text = text, FontSize = size, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#E8F0F8") };
+    protected static Label Muted(string text) => new() { Text = text, FontSize = 11, TextColor = Color.FromArgb("#91A5BA") };
+    protected static Grid Metrics(params (string Name, string Value)[] metrics)
+    {
+        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }, RowSpacing = 14, ColumnSpacing = 12 };
+        for (var i = 0; i < metrics.Length; i++) { var cell = new VerticalStackLayout { Spacing = 3 }; cell.Children.Add(Muted(metrics[i].Name)); cell.Children.Add(Value(metrics[i].Value, 20)); grid.Add(cell, i % 2, i / 2); }
+        return grid;
+    }
+    protected static Border Status(string name, bool healthy, string detail)
+    {
+        var row = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) }, ColumnSpacing = 8 };
+        var labels = new VerticalStackLayout { Spacing = 2 }; labels.Children.Add(new Label { Text = name, FontSize = 14, FontAttributes = FontAttributes.Bold }); labels.Children.Add(Muted(detail)); row.Add(labels, 0, 0);
+        row.Add(new Label { Text = healthy ? "● NORMAL" : "● FAULT", FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(healthy ? "#4CC9A6" : "#F07178"), VerticalOptions = LayoutOptions.Center }, 1, 0);
+        return new Border { Padding = 10, Stroke = Color.FromArgb("#26384D"), BackgroundColor = Color.FromArgb("#0E1927"), StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 }, Content = row };
+    }
+    protected static Button Action(string text, Action action, string background = "#1C3850")
+    { var button = new Button { Text = text, BackgroundColor = Color.FromArgb(background), HorizontalOptions = LayoutOptions.Fill }; button.Clicked += (_, _) => action(); return button; }
+}
+
+public sealed class AttitudeIndicatorDrawable(double roll, double pitch) : IDrawable
+{
+    public void Draw(ICanvas c, RectF r)
+    {
+        var w = r.Width; var h = r.Height; c.SaveState(); c.ClipRectangle(r); c.Translate(w / 2, h / 2); c.Rotate((float)-roll);
+        var p = (float)(pitch * 2.2); c.FillColor = Color.FromArgb("#28658A"); c.FillRectangle(-w, -h * 2 + p, w * 2, h * 2);
+        c.FillColor = Color.FromArgb("#765637"); c.FillRectangle(-w, p, w * 2, h * 2);
+        c.StrokeColor = Colors.White; c.StrokeSize = 2; c.DrawLine(-w, p, w, p);
+        for (var mark = -2; mark <= 2; mark++) if (mark != 0) c.DrawLine(-24, p + mark * 22, 24, p + mark * 22);
+        c.RestoreState(); c.StrokeColor = Color.FromArgb("#E8F0F8"); c.StrokeSize = 2; c.DrawRoundedRectangle(1, 1, w - 2, h - 2, 10);
+        c.DrawLine(w / 2 - 30, h / 2, w / 2 - 10, h / 2); c.DrawLine(w / 2 + 10, h / 2, w / 2 + 30, h / 2);
+    }
+}
+
+public sealed class FlightDeckPage(SimulationTelemetryService t) : ControlStationPageBase(t, "FLIGHT DECK")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("FSCP / CONTROL STATION", "Flight operations", "Virtual aircraft state • demonstration telemetry only");
+        var status = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+        status.Add(new Label { Text = "SIMULATION LINK", FontSize = 10, TextColor = Color.FromArgb("#91A5BA") }, 0, 0);
+        status.Add(new Label { Text = s.IsRunning ? "● RUNNING" : "Ⅱ PAUSED", FontSize = 11, TextColor = Color.FromArgb(s.IsRunning ? "#4CC9A6" : "#F3B64B") }, 1, 0);
+        Stack.Children.Add(Card("Session status", status, Muted($"TICK {s.Tick:N0} • {s.Timestamp:HH:mm:ss.fff} UTC • {s.SafetyDecision}")));
+        Stack.Children.Add(Card("Attitude indicator", new GraphicsView { HeightRequest = 190, Drawable = new AttitudeIndicatorDrawable(s.RollDegrees, s.PitchDegrees) }, Metrics(("ROLL", $"{s.RollDegrees:+0.0;-0.0;0.0}°"), ("PITCH", $"{s.PitchDegrees:+0.0;-0.0;0.0}°"), ("HEADING", $"{s.HeadingDegrees:000}°"), ("ALTITUDE", $"{s.AltitudeMeters:0.0} m"))));
+        Stack.Children.Add(Card("Navigation state", Metrics(("GROUND SPEED", $"{s.GroundSpeedMetersPerSecond:0.0} m/s"), ("BATTERY MODEL", $"{s.BatteryPercent:0.0}%"))));
+        Stack.Children.Add(Card("System integrity", Status("IMU acquisition", s.ImuHealthy, $"Sample age {s.ImuAgeMilliseconds:0.0} ms"), Status("GNSS source", s.GpsHealthy, $"Message age {s.GpsAgeMilliseconds:0} ms"), Status("Range sensor", s.LidarHealthy, $"Synthetic range {s.LidarRangeMeters:0.00} m")));
+        Stack.Children.Add(Card("Simulation controls", Action(s.IsRunning ? "PAUSE SIMULATION" : "RESUME SIMULATION", () => { if (s.IsRunning) t.Pause(); else t.Resume(); }), Action("TOGGLE IMU FAULT", t.ToggleImuFault, "#57343A"), Action("TOGGLE GNSS FAULT", t.ToggleGpsFault, "#57343A")));
+        Stack.Children.Add(Muted("All values are generated locally. No radio, aircraft, ESC, motor, or physical output is connected."));
+    }
+}
+public sealed class SensorsPage(SimulationTelemetryService t) : ControlStationPageBase(t, "SENSOR MONITOR")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("DATA ACQUISITION", "Sensor monitor", "Synthetic source values, freshness and validity");
+        Stack.Children.Add(Card("Inertial measurement unit", Status("Gyroscope / accelerometer", s.ImuHealthy, s.ImuHealthy ? "Fresh synthetic sample" : "Injected stale-data fault"), Metrics(("SAMPLE AGE", $"{s.ImuAgeMilliseconds:0.0} ms"), ("VALIDITY", s.ImuHealthy ? "VALID" : "STALE"))));
+        Stack.Children.Add(Card("Navigation and environment", Status("GNSS receiver", s.GpsHealthy, s.GpsHealthy ? "Position source available" : "Injected unavailable source"), Status("LiDAR range", s.LidarHealthy, "Synthetic range stream"), Metrics(("GNSS AGE", $"{s.GpsAgeMilliseconds:0} ms"), ("RANGE", $"{s.LidarRangeMeters:0.00} m"))));
+        Stack.Children.Add(Card("Sensor handling contract", Muted("Samples should carry source ID, sequence, acquisition timestamp, clock domain, units, quality, validity, freshness limit and calibration identity."), Muted("This UI does not implement physical sensor drivers, calibration or state estimation.")));
+    }
+}
+public sealed class PropulsionPage(SimulationTelemetryService t) : ControlStationPageBase(t, "PROPULSION FEEDBACK")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("PROPULSION MONITORING", "Propulsion feedback", "Synthetic feedback-only values • no motor commands");
+        Stack.Children.Add(Card("Reported unit speed", Muted("RPM values are generated telemetry examples. No motor mixer, ESC protocol, actuator output or physical connection is implemented."), Metrics(("UNIT 1", $"{s.PropulsionFeedbackRpm[0]:N0} RPM"), ("UNIT 2", $"{s.PropulsionFeedbackRpm[1]:N0} RPM"), ("UNIT 3", $"{s.PropulsionFeedbackRpm[2]:N0} RPM"), ("UNIT 4", $"{s.PropulsionFeedbackRpm[3]:N0} RPM"))));
+        Stack.Children.Add(Card("Output authority boundary", Status("External output sink", true, "MOCK ONLY — records abstract decisions"), Value("NO LIVE ACTUATION", 17), Muted("Current project phase excludes motor allocation, ESC signaling and physical actuator I/O.")));
+    }
+}
+public sealed class ComputePage(SimulationTelemetryService t) : ControlStationPageBase(t, "COMPUTE DIAGNOSTICS")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("PROCESSOR HEALTH", "Compute diagnostics", "Illustrative utilization indicators • not K26 measurements");
+        Stack.Children.Add(Card("Processing resources", Metrics(("CPU LOAD", $"{s.CpuLoadPercent:0.0}%"), ("FPGA UTILIZATION", $"{s.FpgaUtilizationPercent:0.0}%"), ("MEMORY QUEUE", $"{s.MemoryQueuePercent:0.0}%"), ("SIMULATION TICK", s.Tick.ToString("N0")))));
+        Stack.Children.Add(Card("Architecture partitions", Status("Sensor ingress fabric", true, "Bounded source queues / timestamps"), Status("State-data services", true, "Abstract validity and confidence"), Status("Safety governor", s.ImuHealthy && s.GpsHealthy, s.SafetyDecision), Status("Mock output boundary", true, "No physical output path")));
+        Stack.Children.Add(Card("Measurement note", Muted("Utilization values are placeholders, not synthesized resource counts, timing closure results, processor load measurements or K26 hardware telemetry.")));
+    }
+}
+public sealed class MissionPage(SimulationTelemetryService t) : ControlStationPageBase(t, "MISSION PREVIEW")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("MISSION WORKSPACE", "Mission preview", "Read-only example route • no dispatch or vehicle guidance");
+        Stack.Children.Add(Card("Example mission", Waypoint("01", "LAUNCH AREA", "Reference point only", "0 m"), Waypoint("02", "CLIMB SEGMENT", "Preview waypoint", "25 m"), Waypoint("03", "TRANSIT SEGMENT", "Preview waypoint", "30 m"), Waypoint("04", "RETURN AREA", "Preview waypoint", "0 m")));
+        Stack.Children.Add(Card("Plan validation", Status("Mission schema", true, "Illustrative route structure"), Status("Geofence data", false, "No real geofence loaded"), Status("Vehicle connection", false, "Simulation-only station"), Value("PREVIEW ONLY", 17)));
+        Stack.Children.Add(Muted("This page does not upload a mission, calculate a flight trajectory, issue operator commands or control an aircraft."));
+    }
+    private static View Waypoint(string n, string name, string desc, string altitude)
+    {
+        var g = new Grid { ColumnDefinitions = { new ColumnDefinition(42), new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
+        g.Add(Value(n, 14), 0, 0); var labels = new VerticalStackLayout { Spacing = 2 };
+        labels.Children.Add(new Label { Text = name, FontSize = 12, FontAttributes = FontAttributes.Bold }); labels.Children.Add(Muted(desc)); g.Add(labels, 1, 0);
+        g.Add(new Label { Text = altitude, FontSize = 13, TextColor = Color.FromArgb("#4CC9A6") }, 2, 0); return g;
+    }
+}
+public sealed class RecorderPage(SimulationTelemetryService t) : ControlStationPageBase(t, "EVENT RECORDER")
+{
+    protected override void Render(TelemetrySnapshot s)
+    {
+        Reset("EVENT AND TRACE REVIEW", "Flight recorder", "Local demonstration event stream • current session only");
+        Stack.Children.Add(Card("Session summary", Metrics(("TICK COUNT", s.Tick.ToString("N0")), ("SESSION STATE", s.IsRunning ? "RUNNING" : "PAUSED"), ("LAST UPDATE", s.Timestamp.ToString("HH:mm:ss.fff")))));
+        var events = new VerticalStackLayout { Spacing = 9 };
+        foreach (var item in s.RecentEvents) events.Children.Add(new Label { Text = item, FontSize = 11, TextColor = Color.FromArgb("#C4D2DF") });
+        Stack.Children.Add(Card("Recent events", events));
+        Stack.Children.Add(Card("Recorder design requirements", Muted("A future recorder will preserve source timestamps, sequence numbers, validity, state snapshots, governor decisions, mock-boundary decisions, fault events and deterministic replay metadata."), Muted("This first UI build does not persist data to disk and is not a flight data recorder.")));
+    }
+}

@@ -1,0 +1,3 @@
+namespace Fscp.ControlStation.Models;
+/// <summary>Display-only synthetic telemetry. Not actuator commands or flight-safety evidence.</summary>
+public sealed record TelemetrySnapshot(long Tick, DateTimeOffset Timestamp, bool IsRunning, bool ImuHealthy, bool GpsHealthy, bool LidarHealthy, double RollDegrees, double PitchDegrees, double HeadingDegrees, double AltitudeMeters, double GroundSpeedMetersPerSecond, double BatteryPercent, double ImuAgeMilliseconds, double GpsAgeMilliseconds, double LidarRangeMeters, double[] PropulsionFeedbackRpm, double CpuLoadPercent, double FpgaUtilizationPercent, double MemoryQueuePercent, string SafetyDecision, string LastEvent, string[] RecentEvents);
