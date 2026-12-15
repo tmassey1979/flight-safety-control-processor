@@ -53,7 +53,7 @@ public sealed class AttitudeIndicatorDrawable(double roll, double pitch) : IDraw
 {
     public void Draw(ICanvas c, RectF r)
     {
-        var w = r.Width; var h = r.Height; c.SaveState(); c.ClipRectangle(r); c.Translate(w / 2, h / 2); c.Rotate((float)-roll);
+        var w = r.Width; var h = r.Height; c.SaveState(); c.ClipRectangle(0, 0, w, h); c.Translate(w / 2, h / 2); c.Rotate((float)-roll);
         var p = (float)(pitch * 2.2); c.FillColor = Color.FromArgb("#28658A"); c.FillRectangle(-w, -h * 2 + p, w * 2, h * 2);
         c.FillColor = Color.FromArgb("#765637"); c.FillRectangle(-w, p, w * 2, h * 2);
         c.StrokeColor = Colors.White; c.StrokeSize = 2; c.DrawLine(-w, p, w, p);

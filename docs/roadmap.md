@@ -32,6 +32,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Implement deterministic source-rate schedule and latency/arbitration model.
 - [x] Implement shared, grouped, and dedicated service-resource topology model.
 - [x] Implement multi-stage compute/memory/interconnect contention model with bounded per-resource queues.
+- [x] Add initial .NET MAUI visualization shell with synthetic telemetry, sensor fault toggles, read-only mission preview, and mock-only propulsion feedback.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
 - [ ] Add common-time snapshot consistency and explicit cross-source disagreement scenarios.
 - [ ] Add variable/burst service demand and explicit DMA transfer-size cost model.
