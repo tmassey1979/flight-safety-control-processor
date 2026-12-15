@@ -61,6 +61,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 
 - `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
+- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
 
 ## Development principles
 
