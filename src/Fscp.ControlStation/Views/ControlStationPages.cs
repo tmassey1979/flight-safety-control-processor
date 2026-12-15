@@ -67,7 +67,7 @@ public sealed class FlightDeckPage(SimulationTelemetryService t) : ControlStatio
 {
     protected override void Render(TelemetrySnapshot s)
     {
-        Reset("FSCP / CONTROL STATION", "Flight operations", "Virtual aircraft state • demonstration telemetry only");
+        Reset("FSCP / CONTROL STATION", "Flight operations", "Deterministic local simulation • no aircraft connection");
         var status = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         status.Add(new Label { Text = "SIMULATION LINK", FontSize = 10, TextColor = Color.FromArgb("#91A5BA") }, 0, 0);
         status.Add(new Label { Text = s.IsRunning ? "● RUNNING" : "Ⅱ PAUSED", FontSize = 11, TextColor = Color.FromArgb(s.IsRunning ? "#4CC9A6" : "#F3B64B") }, 1, 0);
