@@ -1,63 +1,70 @@
-# Independent resource-topology experiment
+# Multi-resource compute, memory, and data-movement experiment
 
-This experiment extends the single shared service-resource model by assigning
-each synthetic source to an explicitly named independent service lane. Sources
-assigned to the same lane share that lane's bounded queues and arbitration.
-Different lanes progress independently.
+**Model:** `fscp.memory_model.MultiResourcePipelineSimulator`
+**Status:** First deterministic pipeline model; synthetic architecture evidence only.
 
-## Topologies to compare
+## Purpose
 
-Use the same source profiles, queue capacities, per-source service durations,
-deadline, and simulation interval for every topology:
+The earlier resource-topology model compared independent service lanes. This model adds a sequence of contended stages so that compute, local/shared memory, and data movement can interfere with one another.
 
-1. **Shared:** assign every source to one resource identifier. This should
-   reproduce the existing single-resource simulator.
-2. **Dedicated:** assign each source a distinct resource identifier. This
-   isolates inter-source contention, while preserving each source's own
-   arrival and service behavior.
-3. **Grouped:** assign sources to named groups. Only members of a group
-   contend with one another. For example, a hypothetical "critical-data"
-   group and a "background-diagnostics" group can be compared without
-   asserting that those are the correct aircraft partitions.
+A source emits periodic work. Each source has an explicit route through named resources, for example:
 
-The identifiers are abstract model labels. They do not imply a specific FPGA
-fabric, AXI path, DMA channel, processor, memory bank, or implementation.
+`ingress -> compute-cluster-A -> local-bank-A -> shared-memory-bank -> transfer-link`
 
-## Measurements
+Every resource is modeled as one non-preemptive service lane with a bounded waiting queue. Different resources run concurrently. A completed stage transfers its job to the next resource in its route. A full destination queue rejects that transfer and records the loss at the destination resource.
 
-The result combines per-resource outcomes into per-source metrics and global
-worst-observed metrics:
+## Model inputs
 
-- completed samples and capacity drops;
-- queue wait and end-to-end latency;
-- deadline misses;
-- maximum queue depth and service-start gap;
-- total resource count and makespan.
+- Per-source idealized period and phase.
+- Ordered resource route for each source.
+- Per-resource queue capacity (waiting jobs; excludes the job in service).
+- Per-resource constant service duration.
+- Round-robin or fixed-priority arbitration among source queues at each resource.
+- Optional end-to-end deadline.
+- Integer-nanosecond simulation interval.
 
-The shared topology is a consistency check: for identical parameters it must
-match the established single-resource model. Dedicated resources should show
-parallel completion when independent lanes receive simultaneous work. Grouped
-resources should isolate contention across groups but retain contention within
-each group.
+A resource can represent an abstract compute engine, local memory bank, shared memory bank, DMA engine, or interconnect link. The model does not assign physical meaning to a resource ID.
 
-## Interpretation rules
+## Outputs
 
-- A shorter makespan is not sufficient evidence of a safer architecture.
-  Inspect every source's worst wait, latency, drops, deadline misses, and
-  service-start gaps.
-- Dedicated lanes remove only the contention represented by the model. They
-  do not establish physical independence, freedom from shared clocks/resets,
-  memory or interconnect contention, or fault containment.
-- A resource lane is modeled as a non-preemptive service resource with the
-  existing arbitration policy. Interrupt costs, context switches, clock-domain
-  crossing, DMA, shared memory, backpressure, and implementation-specific
-  interference remain outside this model.
-- All periods, phases, capacities, service durations, and deadlines are
-  synthetic inputs. They are not sensor-rate assumptions, hardware
-  measurements, aircraft requirements, or timing guarantees.
+### Per source
+- arrivals, completed end-to-end jobs, and dropped jobs;
+- end-to-end deadline misses;
+- maximum observed end-to-end latency;
+- maximum total queue wait accumulated across the route.
+
+### Per resource
+- completed stages and downstream transfer drops;
+- maximum waiting-queue depth and queue wait;
+- total modeled busy time and utilization in parts per million.
+
+### Per stage
+- source and sequence identity;
+- stage arrival, service start/end, queue wait, and service duration.
+
+The simulation drains all admitted work after the last generated arrival. Thus makespan can extend beyond the arrival-generation interval. This avoids silently discarding in-flight work at the end boundary.
+
+## First experiments
+
+1. **Shared-bank contention:** two independent compute clusters finish together and serialize at one shared memory bank.
+2. **Bank partitioning:** assign those clusters separate banks and compare makespan and per-source latency.
+3. **Link contention:** independent local stages feed a shared transfer link.
+4. **Queue overload:** saturate a downstream bank and verify destination-specific drops.
+5. **Critical/background isolation:** place background traffic on a separate modeled resource and verify it does not consume the critical lane's queue or service.
+6. **Arbitration:** compare round-robin and fixed-priority service under the same offered load.
+7. **Deadline sensitivity:** compare end-to-end latency to a synthetic deadline and report misses.
+
+## Interpretation and limitations
+
+- This is a deterministic discrete-event model, not a cycle-accurate implementation model.
+- Each resource has one service lane and constant service duration.
+- Resource IDs are independent in the model. Shared physical routers, controllers, clocks, resets, power, thermal coupling, and common-cause faults are not automatically represented.
+- There is no cache coherence, burst transaction behavior, DRAM refresh, ECC, bank row behavior, arbitration overhead, CDC latency, preemption, dynamic clocking, or variable service time.
+- A queue drop is an explicit model outcome, not a proposed aircraft response.
+- Utilization is based on modeled busy time divided by the global simulation makespan; it is not a hardware utilization estimate.
+- All periods, service durations, queue sizes, and deadlines are synthetic. They are not sensor-rate assumptions, aircraft requirements, measured K26 results, or timing guarantees.
+- Better makespan or average throughput does not establish a safer design. Review worst-case per-source latency, queueing, drops, deadline misses, resource headroom, and fault assumptions together.
 
 ## Safety boundary
 
-This is an offline architecture experiment only. It has no hardware I/O,
-flight-control laws, actuator interface, or physical outputs. It is not flight
-software and must never be connected to real actuators.
+This experiment has no hardware I/O, flight-control laws, actuator interfaces, or physical outputs. It is not flight software and must never be connected to real actuators.
