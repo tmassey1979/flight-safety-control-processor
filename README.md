@@ -1,65 +1,81 @@
 # Flight Safety and Control Processor (FSCP)
 
-**FPGA-first, deterministic flight-envelope protection and stability-computing research platform.**
+**A purpose-built, FPGA-based flight-safety and control-computing architecture for research and prototyping.**
 
-FSCP is designed specifically around the **AMD Kria K26 SOM**. The system concept gives the flight computer authority to validate and constrain operator requests while continuously monitoring aircraft state and computing-system health.
+FSCP's end goal is a specialized computing system for a passenger eVTOL: it receives and validates aircraft data, maintains a coherent view of system state, evaluates operator intent, supports dedicated real-time stability/control computing, and independently supervises critical computing behavior. The system—not the operator's raw input or a general-purpose mission computer—retains authority over which requests are permissible.
 
 > **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to command real actuators or control a real aircraft.
 
 ## Core principle
 
-**The operator requests; the flight computer decides what is permissible.**
+**The operator requests; the safety-governed computing system determines what is permissible.**
 
-Operator intent is evaluated against a separately specified and verified operating envelope. The system may accept, constrain, reject, or request a defined degraded response. Operator input never directly drives motor commands.
+Operator intent is evaluated against a separately specified and verified operating envelope and valid aircraft-state information. The architecture must support explicit accept, constrain, reject, and unavailable/degraded outcomes. Operator input never directly drives actuator outputs.
 
-## Fixed compute platform
+## End-state chip goals
 
-- **AMD Kria K26 SOM** — fixed target for the FSCP compute architecture.
-- FPGA fabric — parallel deterministic data-path and hardware-monitoring experiments.
-- Dual Cortex-R5F — real-time supervisory research; standalone versus lockstep mode remains an analyzed design choice.
-- Quad Cortex-A53/Linux — non-critical mission, communications, logging, and development services.
-- On-chip memory — evaluate for bounded-latency critical buffers and state exchange.
-- External DDR4 — account for the documented non-ECC memory configuration in the safety and fault analysis.
-- Offline simulation and verification before any hardware-in-the-loop work.
+1. Parallel, time-aware acquisition and validation of multiple sensor/data sources.
+2. Coherent aircraft-state data with explicit freshness, validity, provenance, uncertainty, and disagreement status.
+3. A non-bypassable safety-governance boundary between operator intent and downstream control computation.
+4. Dedicated, bounded-latency compute resources for real-time stability/control functions (architecture and abstract simulation only in this repository phase).
+5. Independent safety supervision, fault detection, containment, and explicit degraded/unavailable reporting.
+6. Deterministic data movement, bounded queues, deliberate memory hierarchy, and measurable worst-case timing.
+7. A protected output-authority boundary; this project phase uses only a mock sink.
+8. A path toward genuinely independent computing, clock/reset, power, and data domains where required by future safety analysis.
 
-The exact K26 carrier board and SOM grade/revision are still to be selected. Carrier-board I/O, power, clocking, thermal design, and connector pin mapping are not assumed until that selection is made.
+The target is not peak throughput alone. The design objective is predictable end-to-end behavior under normal load, overload, and defined faults. No numeric timing or safety target is assumed until justified by aircraft-level requirements and analysis.
 
-The K26 is a development platform, not a complete or certified safety solution. Lockstep execution alone does not provide independent computer, power, sensor, or actuator redundancy.
+## Development platform: AMD Kria K26
+
+**The K26 is a prototype and research platform—not the final chip definition.** It is used to validate selected architectural concepts, data contracts, resource partitioning, and non-actuating FPGA/processor prototypes. Its existing processor mix, memory system, interfaces, and single-module constraints must not limit the eventual custom architecture.
+
+- FPGA fabric: prototype parallel ingress, bounded data paths, monitoring, and hardware/software partition concepts.
+- Dual Cortex-R5F: prototype selected real-time supervisory services and compare execution modes; not independent system redundancy.
+- Quad Cortex-A53/Linux: development, diagnostics, user interface, communications, and noncritical services.
+- On-chip memory: experiment with bounded-latency buffers and local data placement.
+- External DDR4: characterize contention and fault assumptions; do not assume ECC or deterministic latency.
+- Exact SOM revision, carrier board, clocking, I/O, power, and thermal details must be recorded before board-specific claims.
+
+The eventual chip may use a substantially different processor mix, custom execution engines, memory hierarchy, interconnect, and independent safety partitions. Those choices must be derived from requirements and measured models—not copied from K26 limitations.
 
 ## Architecture workstreams
 
-1. Sensor acquisition, per-source bounded queues, timestamping, and data-quality monitoring.
-2. Aircraft-state estimation interface and confidence reporting.
-3. Non-bypassable command safety governor.
-4. Stability-compute partition (architecture and simulation only).
-5. Independent safety supervisor and fault containment.
-6. Protected actuator-interface concept (no physical outputs in this project phase).
-7. Timing, determinism, resource utilization, and fault-injection verification.
+1. Sensor acquisition, per-source bounded queues, timestamps, integrity, and data-quality monitoring.
+2. Timebase, coherent state-data assembly, and state-estimation interfaces.
+3. Non-bypassable command safety governance.
+4. Dedicated real-time stability/control compute partition (abstract architecture only).
+5. Independent safety supervision and fault containment.
+6. Memory hierarchy, local storage, interconnect, DMA/data movement, and resource topology.
+7. Protected output-authority concept (no physical outputs in this project phase).
+8. Timing, determinism, resource utilization, fault injection, and requirements traceability.
+9. K26 prototype mapping and eventual custom-chip trade studies as separate architecture layers.
 
 ## Repository map
 
-- `docs/architecture/` — system decomposition, interfaces, and data-flow concepts.
-- `docs/requirements/` — measurable functional, timing, and safety requirements.
+- `docs/architecture/` — end-state goals, system decomposition, interfaces, and data-flow concepts.
+- `docs/requirements/` — preliminary measurable functional, timing, and safety requirements.
 - `docs/decisions/` — architecture decision records and rationale.
-- `docs/hardware/` — K26 platform baseline and carrier-board selection.
+- `docs/hardware/` — K26 prototype platform baseline.
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
 
 ## Development principles
 
+- Define the end-state requirements before choosing the final processor topology.
+- Keep prototype constraints separate from product requirements.
 - Safety requirements precede implementation.
 - Every requirement must have a verification method and traceable evidence.
 - Deterministic worst-case behavior matters more than peak throughput.
-- Critical paths must not depend on Linux or external services.
+- Critical local behavior must not depend on Linux or external services.
 - Faults must be detected, contained, and reported; unknown states are not healthy.
 - Preserve design history, failed experiments, and test evidence.
 - Never claim a build, simulation, or test passes unless it was run and recorded.
 
-## First milestone
+## Current modeling baseline
 
-Build an offline executable model of architecture boundaries, sensor-ingress behavior, and safety-governor decision flow. The current model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, and a discrete-event latency/arbitration model. The latency model compares round-robin and fixed-priority service under synthetic workloads and records queue wait, end-to-end latency, drops, and deadline misses. A resource-topology model now compares shared, dedicated, and grouped independent service lanes using the same synthetic workloads. Establish requirement IDs, test scenarios, timing budgets, and fault-injection hooks before implementing FPGA logic.
+The offline model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, a discrete-event latency/arbitration model, and a resource-topology model comparing shared, dedicated, and grouped service lanes under synthetic workloads. These are architecture experiments, not aircraft timing evidence.
 
-**Status:** Early architecture phase — no flight-ready implementation exists.
+**Status:** Early architecture and simulation phase — no flight-ready implementation exists.
 
 ## Run the offline model tests
 
