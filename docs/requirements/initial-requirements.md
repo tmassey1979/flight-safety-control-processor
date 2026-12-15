@@ -1,20 +1,32 @@
 # Initial Architecture Requirements
 
-Preliminary requirements for offline architecture work only. These are not aircraft-level safety requirements and do not prove a design safe for flight. IDs are stable for traceability.
+Preliminary requirements for architecture research and offline simulation only. These are not aircraft-level safety requirements and do not prove a design safe for flight. IDs are stable for traceability. K26 is a prototype platform; requirements describe the intended FSCP architecture unless explicitly marked prototype-specific.
+
+## System-level goals
+
+| ID | Requirement | Verification |
+|---|---|---|
+| FSCP-SYS-001 | The system shall acquire and process multiple data sources with explicit source identity and time metadata. | Interface and simulation tests |
+| FSCP-SYS-002 | The system shall provide consumers with coherent state-data snapshots and explicit validity, freshness, provenance, and uncertainty status. | Contract/property tests |
+| FSCP-SYS-003 | Operator intent shall not have a direct or bypass path to the protected output-authority boundary. | Architecture review and negative-path test |
+| FSCP-SYS-004 | The architecture shall include dedicated real-time compute resources for the stability/control function, distinct from noncritical mission/UI services. | Partition review and abstract resource model |
+| FSCP-SYS-005 | The architecture shall include safety supervision capable of detecting critical partition health and deadline failures using independently justified evidence. | Fault-injection model and independence review |
+| FSCP-SYS-006 | The architecture shall define bounded data movement, memory ownership, queue capacity, and overload behavior for each critical path. | Resource model and stress tests |
+| FSCP-SYS-007 | The eventual system architecture shall identify required independent computing, clock/reset, power, and data domains through safety analysis. | Fault-containment and common-cause review |
 
 ## Functional
 
 | ID | Requirement | Verification |
 |---|---|---|
 | FSCP-F-001 | Operator intent shall have no direct path to the protected output boundary. | Architecture review and negative-path test |
-| FSCP-F-002 | Every intent request shall receive an explicit accept, constrain, reject, or degraded-response decision. | Simulation test |
+| FSCP-F-002 | Every intent request shall receive an explicit accept, constrain, reject, or unavailable/degraded decision. | Simulation test |
 | FSCP-F-003 | Every decision shall include a reason code and source-state reference. | Interface/schema test |
-| FSCP-F-004 | Consumers shall distinguish valid, degraded, stale, missing, and invalid data. | Unit/fault-injection tests |
-| FSCP-F-005 | The safety supervisor shall monitor critical partition health and deadlines independently. | Architecture review and fault injection |
+| FSCP-F-004 | Consumers shall distinguish valid, degraded, stale, missing, contradictory, and invalid data. | Unit/fault-injection tests |
+| FSCP-F-005 | The safety supervisor shall monitor critical partition health and deadlines independently to the extent justified by the architecture. | Architecture review and fault injection |
 | FSCP-F-006 | The mock output boundary shall reject unauthorized, stale, malformed, or invalid decisions. | Negative-path tests |
 | FSCP-F-007 | Linux and external communications shall not be required for defined local behavior of the critical real-time partition. | Dependency/fault review |
 
-## Real-time and determinism
+## Real-time, memory, and determinism
 
 | ID | Requirement | Verification |
 |---|---|---|
@@ -23,17 +35,28 @@ Preliminary requirements for offline architecture work only. These are not aircr
 | FSCP-RT-003 | Queue overflow, backpressure, and missed deadlines shall be observable and testable. | Stress/fault-injection tests |
 | FSCP-RT-004 | Critical data paths shall have bounded memory and queue behavior. | Static analysis/stress tests |
 | FSCP-RT-005 | Timing results shall identify clock rate, toolchain, build configuration, and test conditions. | Reproducibility review |
+| FSCP-RT-006 | Memory and interconnect contention shall be represented in architecture trade studies before numeric timing claims are made. | Simulation/model review |
+| FSCP-RT-007 | Critical data placement shall distinguish local on-chip storage from shared/external memory and document ownership and access bounds. | Architecture and resource review |
 
 ## Safety and fault handling
 
 | ID | Requirement | Verification |
 |---|---|---|
 | FSCP-S-001 | Unknown or invalid state shall never be silently treated as healthy. | Property-based/negative-path tests |
-| FSCP-S-002 | A governor fault shall be detectable by an independent supervisory mechanism. | Fault injection and safety analysis |
+| FSCP-S-002 | A governor fault shall be detectable by a supervisory mechanism whose independence limitations are documented. | Fault injection and safety analysis |
 | FSCP-S-003 | Fault response shall be defined per fault class; no universal fallback is assumed. | Safety review |
 | FSCP-S-004 | Lockstep shall not be credited as independent computer redundancy. | Architecture review |
-| FSCP-S-005 | The prototype shall have no physical actuator output path. | Repository/hardware interface review |
+| FSCP-S-005 | The K26 prototype shall have no physical actuator output path. | Repository/hardware interface review |
 | FSCP-S-006 | No simulation result shall be described as flightworthiness or certification evidence. | Documentation review |
+| FSCP-S-007 | Common-cause and shared-resource failure modes shall be explicitly considered when claiming partition independence. | Safety architecture review |
+
+## K26 prototype constraints
+
+| ID | Requirement | Verification |
+|---|---|---|
+| FSCP-PROT-001 | K26-specific implementation choices shall be documented as prototype mappings, not silently promoted to end-state chip requirements. | Design review |
+| FSCP-PROT-002 | K26 processor, memory, interconnect, and I/O limitations shall be recorded when interpreting prototype results. | Platform review |
+| FSCP-PROT-003 | K26 prototype evidence shall state which end-state requirement it informs and which it cannot validate. | Experiment report review |
 
 ## Engineering process
 
@@ -46,4 +69,4 @@ Preliminary requirements for offline architecture work only. These are not aircr
 
 ## Not yet allocated
 
-No numeric control-loop rate, sensor sampling rate, latency target, WCET budget, or fault-response time is allocated. These require aircraft-level hazard analysis, sensor/board selection, and a validated timing model; they must not be guessed from headline clock rates.
+No numeric control-loop rate, sensor sampling rate, latency target, worst-case execution-time budget, memory bandwidth target, or fault-response time is allocated. These require aircraft-level hazard analysis, sensor/data requirements, and validated timing/resource models; they must not be guessed from headline clock rates or synthetic simulation results.
