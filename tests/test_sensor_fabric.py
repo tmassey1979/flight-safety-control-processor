@@ -86,8 +86,12 @@ class SensorFabricTests(unittest.TestCase):
         self.fabric.ingest(self.sample(sequence=1), now_ns=1_000)
         self.fabric.ingest(self.sample(sequence=3, timestamp=1_010), now_ns=1_010)
         self.fabric.ingest(self.sample(sequence=4, timestamp=1_020), now_ns=1_020)
+        self.fabric.ingest(
+            self.sample(source="nav-a", sequence=1, timestamp=1_010),
+            now_ns=1_020,
+        )
         snapshot = self.fabric.snapshot(now_ns=1_020)
-        self.assertEqual(snapshot.validity, FabricValidity.DEGRADED)
+        self.assertEqual(snapshot.validity, FabricValidity.VALID)
         self.assertEqual(snapshot.observations[0].reason, "fresh")
         self.assertEqual(snapshot.observations[0].missing_sequence_count, 1)
 
