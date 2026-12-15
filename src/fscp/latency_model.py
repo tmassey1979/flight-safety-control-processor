@@ -42,6 +42,9 @@ class SourceLatencyMetrics:
     max_queue_depth: int
     max_queue_wait_ns: int
     max_end_to_end_ns: int
+    first_service_start_ns: int | None
+    last_service_start_ns: int | None
+    max_service_start_gap_ns: int
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,11 @@ class DeterministicLatencySimulator:
         for source_id in self._source_ids:
             source_samples = [item for item in completed if item.source_id == source_id]
             source_drops = [item for item in dropped if item.source_id == source_id]
+            service_starts = sorted(item.service_start_ns for item in source_samples)
+            service_gaps = [
+                later - earlier
+                for earlier, later in zip(service_starts, service_starts[1:])
+            ]
             metrics.append(SourceLatencyMetrics(
                 source_id=source_id,
                 arrivals=arrival_counts[source_id],
@@ -216,6 +224,9 @@ class DeterministicLatencySimulator:
                 max_end_to_end_ns=max(
                     (item.end_to_end_ns for item in source_samples), default=0
                 ),
+                first_service_start_ns=(service_starts[0] if service_starts else None),
+                last_service_start_ns=(service_starts[-1] if service_starts else None),
+                max_service_start_gap_ns=max(service_gaps, default=0),
             ))
 
         completed.sort(key=lambda item: (item.service_end_ns, item.source_id, item.sequence))
