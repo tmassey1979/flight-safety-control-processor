@@ -17,6 +17,8 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] State explicitly that K26 is not the final chip definition.
 - [x] Define a candidate hybrid clustered compute and tiered-memory topology for evaluation.
 - [x] Define preliminary vehicle sensor, logical-port, radio, telemetry, and video interface architecture.
+- [x] Record that final processor count is undecided and derive physical resources from functional domains and measured workloads.
+- [x] Define operator stick/throttle as governed intent requests, never direct actuator commands.
 - [ ] Define workload classes and timing criticality for each end-state partition.
 - [ ] Define sensor/source classes, independence assumptions, and data-quality contracts.
 - [ ] Define end-state memory hierarchy, local storage, shared memory, interconnect, and data-movement trade criteria.
@@ -35,6 +37,10 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Add initial .NET MAUI visualization shell with synthetic telemetry, sensor fault toggles, read-only mission preview, and mock-only propulsion feedback.
 - [x] Integrate a deterministic C# simulator for bounded sensor ingress, source freshness, abstract governor decisions, fault injection, recording and replay.
 - [x] Add schematic projected 3D vehicle visualization driven by recorded attitude frames.
+- [ ] Add a simulation-only pilot-controls page with requested-versus-governed input display.
+- [ ] Add policy-decision trace and active-constraint visualization.
+- [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.
+- [ ] Add explicit simulated stability/control partition interface and timing/resource workload (no aircraft control laws).
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
 - [ ] Build and run the MAUI app on Android and Windows; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
