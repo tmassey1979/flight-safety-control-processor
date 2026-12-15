@@ -13,7 +13,8 @@ actuators.
 
 - Reject unknown sources, failed integrity flags, malformed metadata, and
   timestamps later than the supplied current time.
-- Detect duplicate and out-of-order sequence numbers and timestamp regression.
+- Detect duplicate and out-of-order sequence numbers, timestamp regression, and skipped sequence numbers.
+- Degrade the current snapshot when a sequence gap is detected; retain a cumulative missing-sequence count for diagnostics, and clear the current gap flag after a subsequent contiguous sample.
 - Report missing and stale sources explicitly.
 - Calculate timestamp skew across fresh sources and mark incoherent snapshots
   degraded.
