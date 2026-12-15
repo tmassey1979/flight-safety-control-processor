@@ -15,10 +15,10 @@ public sealed class AppShell : Shell
         AddTab(tabs, "RECORDER", new RecorderPage(telemetry));
         Items.Add(tabs);
         Shell.BackgroundColor = Color.FromArgb("#101B2A");
-        Shell.ForegroundColor = Color.FromArgb("#E8F0F8");
-        Shell.TabBarBackgroundColor = Color.FromArgb("#101B2A");
-        Shell.TabBarForegroundColor = Color.FromArgb("#4CC9A6");
-        Shell.TabBarUnselectedColor = Color.FromArgb("#91A5BA");
+        Shell.SetForegroundColor(this, Color.FromArgb("#E8F0F8"));
+        Shell.SetTabBarBackgroundColor(this, Color.FromArgb("#101B2A"));
+        Shell.SetTabBarForegroundColor(this, Color.FromArgb("#4CC9A6"));
+        Shell.SetTabBarUnselectedColor(this, Color.FromArgb("#91A5BA"));
     }
     private static void AddTab(TabBar tabs, string title, Page page)
     {
