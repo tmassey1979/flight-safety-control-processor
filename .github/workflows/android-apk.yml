@@ -1,0 +1,51 @@
+name: MAUI Android debug APK
+
+on:
+  pull_request:
+    paths:
+      - "src/Fscp.ControlStation/**"
+      - ".github/workflows/android-apk.yml"
+  push:
+    branches:
+      - main
+      - experiment/resource-topology-model
+    paths:
+      - "src/Fscp.ControlStation/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Restore
+        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFramework=net10.0-android
+
+      - name: Build debug APK
+        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:AndroidPackageFormat=apk
+
+      - name: Upload installable debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fscp-control-station-android-debug
+          path: src/Fscp.ControlStation/bin/Debug/net10.0-android/*.apk
+          if-no-files-found: error
+          retention-days: 14
