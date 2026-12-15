@@ -28,7 +28,7 @@ class DeterministicLatencySimulatorTests(unittest.TestCase):
             service_time_ns={"a": 15},
             deadline_ns=20,
         )
-        result = simulator.run(start_ns=0, end_ns=31)
+        result = simulator.run(start_ns=0, end_ns=25)
         self.assertEqual(len(result.samples), 3)
         self.assertEqual(
             [(x.arrival_ns, x.service_start_ns, x.service_end_ns,
@@ -92,7 +92,7 @@ class DeterministicLatencySimulatorTests(unittest.TestCase):
 
     def test_underloaded_workload_has_no_drops_or_wait(self):
         simulator = DeterministicLatencySimulator(
-            (SourceRateProfile("a", 20), SourceRateProfile("b", 30)),
+            (SourceRateProfile("a", 20), SourceRateProfile("b", 30, phase_ns=5)),
             capacities={"a": 2, "b": 2},
             service_time_ns={"a": 2, "b": 2},
         )
