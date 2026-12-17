@@ -125,6 +125,7 @@ internal sealed class FscpSimulationEngine
 
         var t = _tick / 4d;
         var events = _events.ToArray();
+        var environmentTracks = BuildEnvironmentalTracks(t);
         var frame = new SimulationFrame(_tick, now, fabric, kind, reason, sensorFrames,
             supervisorHealthy, deadlineMet, _holdDrain,
             Math.Sin(t * .42) * 4.5, Math.Sin(t * .31) * 2.2,
