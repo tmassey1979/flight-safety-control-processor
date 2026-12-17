@@ -63,5 +63,10 @@ Startup now catches failures while resolving the application shell and construct
 individual tabs. A captured failure is displayed in an in-app diagnostic page with
 a copy-to-clipboard action. Unhandled managed and Android exceptions are also
 recorded to the app's private `last-crash.txt` file where the platform permits.
+On Android 10 and newer, the native startup path also exports reports to the
+public `Download/FSCP` folder, which can be opened with the phone's Files app.
+A small startup marker is written before MAUI initialization; if the next launch
+finds that marker, it exports a report that the previous startup did not complete.
+The report includes device/OS details and the startup marker or exception text.
 This is diagnostic instrumentation only; it does not imply the application has
 been validated on a physical device.
