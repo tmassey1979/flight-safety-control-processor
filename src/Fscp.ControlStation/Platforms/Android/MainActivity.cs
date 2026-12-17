@@ -20,10 +20,29 @@ public class MainActivity : MauiAppCompatActivity
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        // Android requires the platform Activity initialization before using Activity UI,
+        // ContentResolver, or launching another Activity. Keep this call first.
+        try
+        {
+            base.OnCreate(savedInstanceState);
+        }
+        catch (Exception exception)
+        {
+            var report = BuildReport("Android base OnCreate exception", exception.ToString());
+            PersistStartupReport(report);
+            ShowNativeStartupError(report);
+            LaunchSavePickerIfNeeded();
+            return;
+        }
+
         var markerPath = Path.Combine(FilesDir!.AbsolutePath, StartupMarkerName);
+        var startupDetails =
+            $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
+            $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
+            $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})";
 
         // A marker left by the previous process means the MAUI root page never reported Loaded.
-        // Save that evidence before trying to initialize MAUI again.
+        // Read it only after the Android Activity has been initialized.
         try
         {
             if (File.Exists(markerPath))
@@ -35,35 +54,24 @@ public class MainActivity : MauiAppCompatActivity
                 File.Delete(markerPath);
             }
 
-            var startupDetails =
-                $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
-                $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
-                $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})";
             File.WriteAllText(markerPath, startupDetails);
-
-            // Export a trace on EVERY launch. This must not depend on detecting a previous
-            // crash, because a failure after the first page loads would otherwise leave no file.
-            var exportResult = PersistStartupReport(BuildReport("Android startup entered", startupDetails));
-            Toast.MakeText(this, exportResult, ToastLength.Long)?.Show();
         }
         catch (Exception diagnosticException)
         {
-            Android.Util.Log.Error("FSCP", $"Could not write startup marker: {diagnosticException}");
+            Android.Util.Log.Error("FSCP", $"Could not update startup marker: {diagnosticException}");
         }
 
+        // Export only after base.OnCreate has completed. In particular, do not show a Toast
+        // or launch the SAF picker before Android has initialized this Activity.
         try
         {
-            // Keep the marker until the MAUI root page has actually loaded. Android OnCreate
-            // completing does not mean MAUI has finished constructing or displaying the UI.
-            base.OnCreate(savedInstanceState);
+            var exportResult = PersistStartupReport(BuildReport("Android startup entered", startupDetails));
+            Toast.MakeText(this, exportResult, ToastLength.Long)?.Show();
             LaunchSavePickerIfNeeded();
         }
-        catch (Exception exception)
+        catch (Exception diagnosticException)
         {
-            var report = BuildReport("Android OnCreate exception", exception.ToString());
-            PersistStartupReport(report);
-            ShowNativeStartupError(report);
-            LaunchSavePickerIfNeeded();
+            Android.Util.Log.Error("FSCP", $"Startup diagnostic export failed: {diagnosticException}");
         }
     }
 
