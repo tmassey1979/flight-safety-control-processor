@@ -95,6 +95,20 @@ class EnvironmentalAwarenessTests(unittest.TestCase):
         self.assertEqual(result.status, AssessmentStatus.UNAVAILABLE)
         self.assertEqual(result.reason, "invalid_observation")
 
+    def test_extreme_finite_inputs_that_overflow_projection_are_unavailable(self):
+        result = assess_separation(
+            self.observation(
+                relative_x_m=1e308,
+                relative_y_m=1e308,
+                relative_vx_mps=-1e308,
+                relative_vy_mps=-1e308,
+            ),
+            now_ns=1_000_000_000,
+            policy=self.policy,
+        )
+        self.assertEqual(result.status, AssessmentStatus.UNAVAILABLE)
+        self.assertEqual(result.reason, "non_finite_projection")
+
     def test_unknown_object_is_still_assessed_conservatively(self):
         result = assess_separation(
             self.observation(kind=ObjectKind.UNKNOWN),
