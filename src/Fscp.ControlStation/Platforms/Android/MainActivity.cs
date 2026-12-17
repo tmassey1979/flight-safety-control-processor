@@ -61,7 +61,7 @@ public class MainActivity : MauiAppCompatActivity
             layout.AddView(details, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, 0, 1));
 
-            var copy = new Button(this) { Text = "COPY ERROR DETAILS" };
+            var copy = new Android.Widget.Button(this) { Text = "COPY ERROR DETAILS" };
             copy.Click += (_, _) =>
             {
                 try
