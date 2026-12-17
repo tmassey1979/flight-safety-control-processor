@@ -7,15 +7,19 @@ using Android.Provider;
 
 namespace Fscp.ControlStation;
 
-/// <summary>Persistent startup breadcrumbs and crash history mirrored to Documents/FSCP.</summary>
+/// <summary>Persistent startup breadcrumbs with a compact, shareable diagnostic report.</summary>
 public sealed class StartupDiagnosticsService
 {
     private const long MaxLogBytes = 512 * 1024;
+    private const int MaxReportCharacters = 12 * 1024;
+    private const int MaxCheckpointLines = 25;
+    private const int MaxExceptionLines = 10;
     private const string LogFileName = "FSCP-startup-diagnostics.log";
+    private const string ReportFileName = "FSCP-diagnostic-report.txt";
     private readonly object _gate = new();
     private readonly string _logPath;
     private readonly string _markerPath;
-    private string _exportStatus = "Documents export has not been attempted.";
+    private string _exportStatus = "Diagnostic report has not been exported.";
 
     public StartupDiagnosticsService()
     {
@@ -38,6 +42,7 @@ public sealed class StartupDiagnosticsService
                 AppendUnsafe($"App: {AppInfo.Name} {AppInfo.VersionString} ({AppInfo.BuildString})");
                 AppendUnsafe($"Device: {DeviceInfo.Manufacturer} {DeviceInfo.Model}; {DeviceInfo.Platform} {DeviceInfo.VersionString}");
                 AppendUnsafe($"Runtime: {Environment.Version}");
+                ExportToDocumentsUnsafe();
             }
             catch { /* Diagnostics must never prevent app startup. */ }
         }
@@ -56,7 +61,11 @@ public sealed class StartupDiagnosticsService
     {
         lock (_gate)
         {
-            try { AppendUnsafe($"CHECKPOINT {DateTimeOffset.UtcNow:O} | {name}"); }
+            try
+            {
+                AppendUnsafe($"CHECKPOINT {DateTimeOffset.UtcNow:O} | {name}");
+                ExportToDocumentsUnsafe();
+            }
             catch { }
         }
     }
@@ -69,6 +78,7 @@ public sealed class StartupDiagnosticsService
             {
                 AppendUnsafe($"\n!!! EXCEPTION {DateTimeOffset.UtcNow:O} | {source} !!!");
                 AppendUnsafe(exception?.ToString() ?? "Exception details unavailable.");
+                ExportToDocumentsUnsafe();
             }
             catch { }
         }
@@ -82,6 +92,7 @@ public sealed class StartupDiagnosticsService
             {
                 AppendUnsafe($"STARTUP COMPLETED {DateTimeOffset.UtcNow:O}");
                 if (File.Exists(_markerPath)) File.Delete(_markerPath);
+                ExportToDocumentsUnsafe();
             }
             catch { }
         }
@@ -92,7 +103,16 @@ public sealed class StartupDiagnosticsService
         lock (_gate)
         {
             try { return File.Exists(_logPath) ? File.ReadAllText(_logPath) : "No startup diagnostics have been recorded yet."; }
-            catch (Exception ex) { return $"Could not read diagnostics: {ex.Message}"; }
+            catch (Exception ex) { return $"Could not read diagnostics: {ex.GetType().Name}"; }
+        }
+    }
+
+    public string GetCompactReport()
+    {
+        lock (_gate)
+        {
+            try { return BuildCompactReportUnsafe(); }
+            catch (Exception ex) { return $"FSCP DIAGNOSTIC REPORT\nReport generation failed: {ex.GetType().Name}"; }
         }
     }
 
@@ -113,7 +133,68 @@ public sealed class StartupDiagnosticsService
             if (nextBoundary >= 0) keepFrom = nextBoundary + 1;
             File.WriteAllText(_logPath, content[keepFrom..], Encoding.UTF8);
         }
-        ExportToDocumentsUnsafe();
+    }
+
+    private string BuildCompactReportUnsafe()
+    {
+        if (!File.Exists(_logPath))
+            return "FSCP DIAGNOSTIC REPORT\nNo startup log exists yet.";
+
+        var lines = File.ReadAllLines(_logPath);
+        var report = new List<string>
+        {
+            "FSCP COMPACT DIAGNOSTIC REPORT",
+            $"Generated UTC: {DateTimeOffset.UtcNow:O}",
+            $"App: {AppInfo.Name} {AppInfo.VersionString} ({AppInfo.BuildString})",
+            $"Device: {DeviceInfo.Manufacturer} {DeviceInfo.Model}; Android {DeviceInfo.VersionString}",
+            $"Runtime: {Environment.Version}",
+            $"Previous launch incomplete: {(File.Exists(_markerPath) ? "YES" : "NO")}",
+            ""
+        };
+
+        var crashSuspected = lines.LastOrDefault(x => x.StartsWith("CRASH SUSPECTED:", StringComparison.Ordinal));
+        if (crashSuspected is not null) report.Add(crashSuspected);
+
+        var checkpoints = lines.Where(x => x.StartsWith("CHECKPOINT ", StringComparison.Ordinal))
+            .TakeLast(MaxCheckpointLines).ToArray();
+        report.Add("LAST STARTUP CHECKPOINTS:");
+        report.AddRange(checkpoints.Length == 0 ? new[] { "(none recorded)" } : checkpoints);
+
+        var exceptionIndex = Array.FindLastIndex(lines, x => x.StartsWith("!!! EXCEPTION ", StringComparison.Ordinal));
+        report.Add("");
+        report.Add("LATEST EXCEPTION:");
+        if (exceptionIndex < 0)
+        {
+            report.Add("(none captured)");
+        }
+        else
+        {
+            report.Add(SanitizeLine(lines[exceptionIndex]));
+            var exceptionLines = lines.Skip(exceptionIndex + 1)
+                .TakeWhile(x => !x.StartsWith("!!! EXCEPTION ", StringComparison.Ordinal)
+                    && !x.StartsWith("=== LAUNCH ", StringComparison.Ordinal)
+                    && !x.StartsWith("CHECKPOINT ", StringComparison.Ordinal)
+                    && !x.StartsWith("STARTUP COMPLETED ", StringComparison.Ordinal))
+                .Take(MaxExceptionLines)
+                .Select(SanitizeLine);
+            report.AddRange(exceptionLines);
+        }
+
+        report.Add("");
+        report.Add($"Detailed log retained privately: {LogFileName}");
+        var result = string.Join(System.Environment.NewLine, report);
+        if (result.Length > MaxReportCharacters)
+            result = result[..MaxReportCharacters] + System.Environment.NewLine + "[report truncated]";
+        return result;
+    }
+
+    private static string SanitizeLine(string line)
+    {
+        // Avoid exposing user-specific filesystem locations in a report shared for debugging.
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+            line = line.Replace(home, "<user-path>", StringComparison.OrdinalIgnoreCase);
+        return line;
     }
 
     private void ExportToDocumentsUnsafe()
@@ -131,25 +212,25 @@ public sealed class StartupDiagnosticsService
             var collection = MediaStore.Files.GetContentUri("external");
             const string relativePath = "Documents/FSCP/";
             var selection = $"{MediaStore.IMediaColumns.DisplayName}=? AND {MediaStore.IMediaColumns.RelativePath}=?";
-            resolver.Delete(collection, selection, new[] { LogFileName, relativePath });
+            resolver.Delete(collection, selection, new[] { ReportFileName, relativePath });
 
             using var values = new ContentValues();
-            values.Put(MediaStore.IMediaColumns.DisplayName, LogFileName);
+            values.Put(MediaStore.IMediaColumns.DisplayName, ReportFileName);
             values.Put(MediaStore.IMediaColumns.MimeType, "text/plain");
             values.Put(MediaStore.IMediaColumns.RelativePath, relativePath);
             var uri = resolver.Insert(collection, values);
-            if (uri is null) throw new IOException("Android could not create the Documents/FSCP log entry.");
+            if (uri is null) throw new IOException("Android could not create the diagnostic report.");
 
             using var output = resolver.OpenOutputStream(uri, "w");
-            if (output is null) throw new IOException("Android could not open the Documents/FSCP log for writing.");
-            var bytes = File.ReadAllBytes(_logPath);
+            if (output is null) throw new IOException("Android could not open the diagnostic report.");
+            var bytes = Encoding.UTF8.GetBytes(BuildCompactReportUnsafe());
             output.Write(bytes, 0, bytes.Length);
             output.Flush();
-            _exportStatus = $"Updated Documents/FSCP/{LogFileName}";
+            _exportStatus = $"Updated Documents/FSCP/{ReportFileName} ({bytes.Length:N0} bytes)";
         }
         catch (Exception ex)
         {
-            _exportStatus = $"Documents export failed: {ex.GetType().Name}: {ex.Message}. Private log remains available.";
+            _exportStatus = $"Documents export failed: {ex.GetType().Name}. Private log remains available.";
         }
 #else
         _exportStatus = "Public Documents export is available on Android 10+.";
