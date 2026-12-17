@@ -1,5 +1,4 @@
 using Android.App;
-using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
@@ -62,12 +61,11 @@ public class MainActivity : MauiAppCompatActivity
                 ViewGroup.LayoutParams.MatchParent, 0, 1));
 
             var copy = new Android.Widget.Button(this) { Text = "COPY ERROR DETAILS" };
-            copy.Click += (_, _) =>
+            copy.Click += async (_, _) =>
             {
                 try
                 {
-                    var clipboard = GetSystemService(ClipboardService) as ClipboardManager;
-                    clipboard?.SetPrimaryClip(ClipData.NewPlainText("FSCP startup error", report));
+                    await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default.SetTextAsync(report);
                     copy.Text = "COPIED - PASTE INTO CHATGPT";
                 }
                 catch (Exception copyException)
