@@ -4,25 +4,28 @@ namespace Fscp.ControlStation;
 
 public partial class App : Application
 {
-    public App(IServiceProvider services)
+    public App(IServiceProvider services, StartupDiagnosticsService diagnostics)
     {
+        diagnostics.RecordCheckpoint("App constructor entered");
         Exception? xamlException = null;
         try
         {
             InitializeComponent();
+            diagnostics.RecordCheckpoint("Application XAML initialization completed");
         }
         catch (Exception exception)
         {
             xamlException = exception;
+            diagnostics.RecordException("Application XAML initialization", exception);
             try { CrashDiagnostics.Record(exception, "Application XAML initialization"); } catch { }
         }
 
-        // Start with a deliberately tiny page. This separates Android/MAUI startup from
-        // construction of the full Shell and its eight feature pages.
-        MainPage = CreateStartupProbe(services, xamlException);
+        MainPage = CreateStartupProbe(services, diagnostics, xamlException);
+        diagnostics.RecordCheckpoint("Startup probe page constructed");
     }
 
-    private static ContentPage CreateStartupProbe(IServiceProvider services, Exception? xamlException)
+    private static ContentPage CreateStartupProbe(IServiceProvider services,
+        StartupDiagnosticsService diagnostics, Exception? xamlException)
     {
         var status = new Label
         {
@@ -44,20 +47,24 @@ public partial class App : Application
         {
             launch.IsEnabled = false;
             status.Text = "Loading control station…";
+            diagnostics.RecordCheckpoint("User requested full control station");
             try
             {
                 var shell = services.GetRequiredService<AppShell>();
+                diagnostics.RecordCheckpoint("AppShell resolved successfully");
                 MainThread.BeginInvokeOnMainThread(() => Current!.MainPage = shell);
             }
             catch (Exception exception)
             {
+                diagnostics.RecordException("Create full AppShell from startup probe", exception);
                 try { CrashDiagnostics.Record(exception, "Create full AppShell from startup probe"); } catch { }
                 status.Text = $"CONTROL STATION STARTUP FAILED\n\n{exception}";
                 launch.Text = "CONTROL STATION FAILED";
+                launch.IsEnabled = true;
             }
         };
 
-        return new ContentPage
+        var page = new ContentPage
         {
             Title = "FSCP Startup Check",
             BackgroundColor = Color.FromArgb("#0B1220"),
@@ -80,5 +87,11 @@ public partial class App : Application
                 }
             }
         };
+        page.Loaded += (_, _) =>
+        {
+            diagnostics.RecordCheckpoint("Startup probe page Loaded");
+            diagnostics.MarkLaunchCompleted();
+        };
+        return page;
     }
 }
