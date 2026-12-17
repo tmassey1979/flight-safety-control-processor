@@ -1,8 +1,10 @@
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using System.Text;
 
 namespace Fscp.ControlStation;
 
@@ -11,29 +13,115 @@ namespace Fscp.ControlStation;
                            ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
 {
+    private const string StartupMarkerName = "fscp-startup-in-progress.txt";
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        var markerPath = Path.Combine(FilesDir!.AbsolutePath, StartupMarkerName);
+
+        // A marker left by the previous process means startup ended before OnCreate completed.
+        // Save that evidence before trying to initialize MAUI again.
+        try
+        {
+            if (File.Exists(markerPath))
+            {
+                var previousAttempt = File.ReadAllText(markerPath);
+                PersistStartupReport(BuildReport(
+                    "Previous startup did not complete",
+                    previousAttempt));
+                File.Delete(markerPath);
+            }
+
+            File.WriteAllText(markerPath,
+                $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{Environment.NewLine}" +
+                $"Device: {Build.Manufacturer} {Build.Model}{Environment.NewLine}" +
+                $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})");
+        }
+        catch (Exception diagnosticException)
+        {
+            Android.Util.Log.Error("FSCP", $"Could not write startup marker: {diagnosticException}");
+        }
+
         try
         {
             base.OnCreate(savedInstanceState);
+
+            // OnCreate completed. Remove the marker so a later normal process exit is not
+            // mistaken for a startup crash.
+            try { File.Delete(markerPath); }
+            catch (Exception cleanupException)
+            {
+                Android.Util.Log.Warn("FSCP", $"Could not clear startup marker: {cleanupException}");
+            }
         }
         catch (Exception exception)
         {
-            ShowNativeStartupError(exception);
+            var report = BuildReport("Android OnCreate exception", exception.ToString());
+            PersistStartupReport(report);
+            ShowNativeStartupError(report);
         }
     }
 
-    private void ShowNativeStartupError(Exception exception)
-    {
-        var report = new System.Text.StringBuilder()
-            .AppendLine("FSCP CONTROL STATION - ANDROID STARTUP FAILURE")
+    private static string BuildReport(string source, string details) =>
+        new StringBuilder()
+            .AppendLine("FSCP CONTROL STATION - ANDROID STARTUP REPORT")
             .AppendLine($"Time (UTC): {DateTimeOffset.UtcNow:O}")
+            .AppendLine($"Source: {source}")
             .AppendLine($"Device: {Build.Manufacturer} {Build.Model}")
             .AppendLine($"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})")
             .AppendLine()
-            .AppendLine(exception.ToString())
+            .AppendLine(details)
             .ToString();
 
+    private void PersistStartupReport(string report)
+    {
+        // Always keep a private copy, even if public Downloads is unavailable.
+        try
+        {
+            File.WriteAllText(Path.Combine(FilesDir!.AbsolutePath, "fscp-last-startup-report.txt"), report);
+        }
+        catch (Exception exception)
+        {
+            Android.Util.Log.Error("FSCP", $"Private report write failed: {exception}");
+        }
+
+        // Android 10+ MediaStore lets us write to Downloads without broad storage permission.
+        if ((int)Build.VERSION.SdkInt < 29)
+        {
+            Android.Util.Log.Warn("FSCP", "Public Downloads export requires Android 10 or newer.");
+            return;
+        }
+
+        try
+        {
+            var values = new ContentValues();
+            var fileName = $"fscp-startup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt";
+            values.Put("_display_name", fileName);
+            values.Put("mime_type", "text/plain");
+            values.Put("relative_path", "Download/FSCP");
+
+            var uri = ContentResolver?.Insert(
+                Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
+
+            if (uri is null)
+                throw new IOException("Android did not create a Downloads file.");
+
+            using var output = ContentResolver!.OpenOutputStream(uri);
+            if (output is null)
+                throw new IOException("Android did not open the Downloads file.");
+
+            using var writer = new StreamWriter(output);
+            writer.Write(report);
+            Android.Util.Log.Error("FSCP", $"Startup report saved to Downloads/FSCP/{fileName}");
+        }
+        catch (Exception exception)
+        {
+            Android.Util.Log.Error("FSCP", $"Public Downloads report write failed: {exception}");
+        }
+    }
+
+    private void ShowNativeStartupError(string report)
+    {
         try
         {
             var layout = new LinearLayout(this)
@@ -51,6 +139,14 @@ public class MainActivity : MauiAppCompatActivity
             heading.SetTextColor(Android.Graphics.Color.White);
             layout.AddView(heading);
 
+            var location = new TextView(this)
+            {
+                Text = "A diagnostic report was saved in Files > Downloads > FSCP.",
+                TextSize = 14
+            };
+            location.SetTextColor(Android.Graphics.Color.LightGreen);
+            layout.AddView(location);
+
             var details = new TextView(this)
             {
                 Text = report,
@@ -63,13 +159,9 @@ public class MainActivity : MauiAppCompatActivity
 
             SetContentView(layout);
         }
-        catch
+        catch (Exception displayException)
         {
-            // If even the native fallback cannot be created, retain the original Android failure.
-            Android.Util.Log.Error("FSCP", report);
-            throw;
+            Android.Util.Log.Error("FSCP", $"Native diagnostic screen failed: {displayException}\n{report}");
         }
-
-        Android.Util.Log.Error("FSCP", report);
     }
 }
