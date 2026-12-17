@@ -32,10 +32,15 @@ public class MainActivity : MauiAppCompatActivity
                 File.Delete(markerPath);
             }
 
-            File.WriteAllText(markerPath,
+            var startupDetails =
                 $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
                 $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
-                $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})");
+                $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})";
+            File.WriteAllText(markerPath, startupDetails);
+
+            // Export a trace on EVERY launch. This must not depend on detecting a previous
+            // crash, because a failure after the first page loads would otherwise leave no file.
+            PersistStartupReport(BuildReport("Android startup entered", startupDetails));
         }
         catch (Exception diagnosticException)
         {
