@@ -9,7 +9,7 @@ public sealed class AppShell : Shell
         var tabs = new TabBar();
         AddTab(tabs, "FLIGHT", new FlightDeckPage(telemetry));
         AddTab(tabs, "3D VIEW", new Aircraft3DPage(telemetry));
-        AddTab(tabs, "SENSORS", new SensorsPage(telemetry));
+        AddTab(tabs, "SENSORS", new SensorsPage(telemetry));\n        AddTab(tabs, "ENVIRONMENT", new EnvironmentalAwarenessPage(telemetry));
         AddTab(tabs, "PROPULSION", new PropulsionPage(telemetry));
         AddTab(tabs, "COMPUTE", new ComputePage(telemetry));
         AddTab(tabs, "MISSION", new MissionPage(telemetry));
