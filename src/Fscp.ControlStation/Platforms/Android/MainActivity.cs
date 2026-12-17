@@ -213,7 +213,7 @@ public class MainActivity : MauiAppCompatActivity
             layout.AddView(_nativeErrorDetails, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, 0, 1));
 
-            var save = new Button(this) { Text = "SAVE DIAGNOSTIC REPORT" };
+            var save = new Android.Widget.Button(this) { Text = "SAVE DIAGNOSTIC REPORT" };
             save.Click += (_, _) => LaunchSavePicker();
             layout.AddView(save);
 
