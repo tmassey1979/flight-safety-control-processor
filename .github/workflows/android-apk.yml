@@ -30,10 +30,10 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install .NET 10
+      - name: Install .NET 11
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Configure Android SDK paths
         shell: bash
@@ -62,15 +62,15 @@ jobs:
         run: dotnet workload install maui-android
 
       - name: Restore Android target
-        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFrameworks=net10.0-android -p:TargetFramework=net10.0-android
+        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFrameworks=net11.0-android -p:TargetFramework=net11.0-android
 
       - name: Build Android debug APK
-        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk --no-restore
+        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net11.0-android -c Debug -p:TargetFrameworks=net11.0-android -p:AndroidPackageFormat=apk --no-restore
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
           name: fscp-control-station-android-debug
-          path: src/Fscp.ControlStation/bin/Debug/net10.0-android/*.apk
+          path: src/Fscp.ControlStation/bin/Debug/net11.0-android/*.apk
           if-no-files-found: error
           retention-days: 14
