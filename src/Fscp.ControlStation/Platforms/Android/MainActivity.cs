@@ -14,6 +14,9 @@ namespace Fscp.ControlStation;
 public class MainActivity : MauiAppCompatActivity
 {
     private const string StartupMarkerName = "fscp-startup-in-progress.txt";
+    private const int SaveStartupReportRequestCode = 4701;
+    private string? _pendingStartupReport;
+    private bool _savePickerLaunched;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -53,12 +56,67 @@ public class MainActivity : MauiAppCompatActivity
             // Keep the marker until the MAUI root page has actually loaded. Android OnCreate
             // completing does not mean MAUI has finished constructing or displaying the UI.
             base.OnCreate(savedInstanceState);
+            LaunchSavePickerIfNeeded();
         }
         catch (Exception exception)
         {
             var report = BuildReport("Android OnCreate exception", exception.ToString());
             PersistStartupReport(report);
             ShowNativeStartupError(report);
+            LaunchSavePickerIfNeeded();
+        }
+    }
+
+    private void LaunchSavePickerIfNeeded()
+    {
+        if (_pendingStartupReport is null || _savePickerLaunched) return;
+
+        try
+        {
+            var intent = new Intent(Intent.ActionCreateDocument);
+            intent.AddCategory(Intent.CategoryOpenable);
+            intent.SetType("text/plain");
+            intent.PutExtra(Intent.ExtraTitle, $"fscp-startup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
+            _savePickerLaunched = true;
+            StartActivityForResult(intent, SaveStartupReportRequestCode);
+        }
+        catch (Exception exception)
+        {
+            _savePickerLaunched = false;
+            Android.Util.Log.Error("FSCP", $"Could not open Android Save file picker: {exception}");
+            Toast.MakeText(this,
+                $"Could not open Save file picker: {exception.GetType().Name}",
+                ToastLength.Long)?.Show();
+        }
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode != SaveStartupReportRequestCode) return;
+
+        if (resultCode != Result.Ok || data?.Data is null)
+        {
+            Toast.MakeText(this, "Startup report was not saved. You cancelled the Save dialog.",
+                ToastLength.Long)?.Show();
+            return;
+        }
+
+        try
+        {
+            using var output = ContentResolver!.OpenOutputStream(data.Data);
+            if (output is null) throw new IOException("Android could not open the selected file.");
+            using var writer = new StreamWriter(output);
+            writer.Write(_pendingStartupReport ?? "No startup report content was retained.");
+            _pendingStartupReport = null;
+            Toast.MakeText(this, "Startup report saved to the location you selected.",
+                ToastLength.Long)?.Show();
+        }
+        catch (Exception exception)
+        {
+            Android.Util.Log.Error("FSCP", $"Saving startup report through picker failed: {exception}");
+            Toast.MakeText(this, $"Save failed: {exception.GetType().Name}",
+                ToastLength.Long)?.Show();
         }
     }
 
@@ -135,6 +193,7 @@ public class MainActivity : MauiAppCompatActivity
         catch (Exception exception)
         {
             Android.Util.Log.Error("FSCP", $"Public Downloads report write failed: {exception}");
+            _pendingStartupReport = report;
             return privateSaved
                 ? $"Downloads export failed ({exception.GetType().Name}). Private copy exists inside app storage."
                 : $"Startup trace export failed ({exception.GetType().Name}).";
