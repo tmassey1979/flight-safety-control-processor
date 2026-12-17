@@ -19,7 +19,7 @@ public sealed class AppShell : Shell
         AddTab(tabs, "RECORDER", () => new RecorderPage(telemetry));
         Items.Add(tabs);
 #if ANDROID
-        Loaded += (_, _) => Platforms.Android.MainActivity.MarkStartupComplete();
+        Loaded += (_, _) => MainActivity.MarkStartupComplete();
 #endif
         BackgroundColor = Color.FromArgb("#101B2A");
         Shell.SetForegroundColor(this, Color.FromArgb("#E8F0F8"));
