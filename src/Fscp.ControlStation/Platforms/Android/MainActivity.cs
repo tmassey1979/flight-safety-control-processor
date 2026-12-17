@@ -44,21 +44,28 @@ public class MainActivity : MauiAppCompatActivity
 
         try
         {
+            // Keep the marker until the MAUI root page has actually loaded. Android OnCreate
+            // completing does not mean MAUI has finished constructing or displaying the UI.
             base.OnCreate(savedInstanceState);
-
-            // OnCreate completed. Remove the marker so a later normal process exit is not
-            // mistaken for a startup crash.
-            try { File.Delete(markerPath); }
-            catch (Exception cleanupException)
-            {
-                Android.Util.Log.Warn("FSCP", $"Could not clear startup marker: {cleanupException}");
-            }
         }
         catch (Exception exception)
         {
             var report = BuildReport("Android OnCreate exception", exception.ToString());
             PersistStartupReport(report);
             ShowNativeStartupError(report);
+        }
+    }
+
+    internal static void MarkStartupComplete()
+    {
+        try
+        {
+            var markerPath = Path.Combine(ApplicationContext!.FilesDir!.AbsolutePath, StartupMarkerName);
+            if (File.Exists(markerPath)) File.Delete(markerPath);
+        }
+        catch (Exception exception)
+        {
+            Android.Util.Log.Warn("FSCP", $"Could not clear startup marker after first page loaded: {exception}");
         }
     }
 
