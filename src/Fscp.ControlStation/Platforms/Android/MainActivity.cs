@@ -47,8 +47,7 @@ public class MainActivity : MauiAppCompatActivity
             var heading = new TextView(this)
             {
                 Text = "FSCP COULD NOT START",
-                TextSize = 22,
-                SetTextColor = { }
+                TextSize = 22
             };
             heading.SetTextColor(Android.Graphics.Color.White);
             layout.AddView(heading);
