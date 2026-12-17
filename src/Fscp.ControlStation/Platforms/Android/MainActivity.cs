@@ -19,7 +19,7 @@ public class MainActivity : MauiAppCompatActivity
     {
         var markerPath = Path.Combine(FilesDir!.AbsolutePath, StartupMarkerName);
 
-        // A marker left by the previous process means startup ended before OnCreate completed.
+        // A marker left by the previous process means the MAUI root page never reported Loaded.
         // Save that evidence before trying to initialize MAUI again.
         try
         {
