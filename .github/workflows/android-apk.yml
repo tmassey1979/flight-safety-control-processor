@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - experiment/resource-topology-model
+      - feature/environmental-awareness-simulation
     paths:
       - "src/Fscp.ControlStation/**"
       - ".github/workflows/android-apk.yml"
