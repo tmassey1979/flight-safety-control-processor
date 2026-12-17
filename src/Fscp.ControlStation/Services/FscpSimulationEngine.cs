@@ -162,7 +162,7 @@ internal sealed class FscpSimulationEngine
         {
             (Id: "track-01", Kind: "aircraft", X: 58d - elapsedSeconds * 2.0, Y: 0d, Vx: -5d, Vy: 0d, Confidence: 0.96d),
             (Id: "track-02", Kind: "obstacle", X: 42d, Y: 24d, Vx: 0d, Vy: 0d, Confidence: 0.91d),
-            (Id: "track-03", Kind: "unknown", X: 88d - elapsedSeconds * 1.2, Y: 17d, Vx: -3d, Vy: -0.2d, Confidence: 0.72d)
+            (Id: "track-03", Kind: "unknown", X: 40d - elapsedSeconds * 0.3, Y: 12d, Vx: -2d, Vy: 0d, Confidence: 0.72d)
         };
         return source.Select(item =>
         {
