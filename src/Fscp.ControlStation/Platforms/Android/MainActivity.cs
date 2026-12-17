@@ -16,85 +16,102 @@ public class MainActivity : MauiAppCompatActivity
     private const string StartupMarkerName = "fscp-startup-in-progress.txt";
     private const int SaveStartupReportRequestCode = 4701;
     private string? _pendingStartupReport;
-    private bool _savePickerLaunched;
+    private TextView? _nativeErrorDetails;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
-        // Android requires the platform Activity initialization before using Activity UI,
-        // ContentResolver, or launching another Activity. Keep this call first.
+        // Do not call MAUI, storage, Toast, or Android UI APIs before this completes.
         try
         {
             base.OnCreate(savedInstanceState);
         }
         catch (Exception exception)
         {
-            var report = BuildReport("Android base OnCreate exception", exception.ToString());
-            PersistStartupReport(report);
+            var report = BuildReport("MauiAppCompatActivity.base.OnCreate", exception);
+            WriteEmergencyReport(report);
             ShowNativeStartupError(report);
-            LaunchSavePickerIfNeeded();
             return;
         }
 
-        var markerPath = Path.Combine(FilesDir!.AbsolutePath, StartupMarkerName);
-        var startupDetails =
-            $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
-            $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
-            $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})";
-
-        // A marker left by the previous process means the MAUI root page never reported Loaded.
-        // Read it only after the Android Activity has been initialized.
+        var stage = "Activity initialized";
         try
         {
+            Android.Util.Log.Info("FSCP_STARTUP", stage);
+            var filesDirectory = FilesDir?.AbsolutePath
+                ?? throw new IOException("Android returned a null app files directory.");
+            var markerPath = Path.Combine(filesDirectory, StartupMarkerName);
+
+            stage = "Read previous startup marker";
+            Android.Util.Log.Info("FSCP_STARTUP", stage);
             if (File.Exists(markerPath))
             {
                 var previousAttempt = File.ReadAllText(markerPath);
-                PersistStartupReport(BuildReport(
-                    "Previous startup did not complete",
-                    previousAttempt));
+                WriteEmergencyReport(BuildReport("Previous startup did not complete", new Exception(previousAttempt)));
                 File.Delete(markerPath);
             }
 
+            stage = "Write current startup marker";
+            Android.Util.Log.Info("FSCP_STARTUP", stage);
+            var startupDetails =
+                $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
+                $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
+                $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})";
             File.WriteAllText(markerPath, startupDetails);
-        }
-        catch (Exception diagnosticException)
-        {
-            Android.Util.Log.Error("FSCP", $"Could not update startup marker: {diagnosticException}");
-        }
 
-        // Export only after base.OnCreate has completed. In particular, do not show a Toast
-        // or launch the SAF picker before Android has initialized this Activity.
-        try
-        {
-            var exportResult = PersistStartupReport(BuildReport("Android startup entered", startupDetails));
-            Toast.MakeText(this, exportResult, ToastLength.Long)?.Show();
-            LaunchSavePickerIfNeeded();
+            stage = "Write startup report";
+            Android.Util.Log.Info("FSCP_STARTUP", stage);
+            var report = BuildReport("Android startup entered", new Exception(startupDetails));
+            var result = PersistStartupReport(report);
+            Android.Util.Log.Info("FSCP_STARTUP", result);
+            Toast.MakeText(this, result, ToastLength.Long)?.Show();
+
+            stage = "OnCreate completed";
+            Android.Util.Log.Info("FSCP_STARTUP", stage);
         }
-        catch (Exception diagnosticException)
+        catch (Exception exception)
         {
-            Android.Util.Log.Error("FSCP", $"Startup diagnostic export failed: {diagnosticException}");
+            var report = BuildReport($"Startup stage failed: {stage}", exception);
+            WriteEmergencyReport(report);
+            ShowNativeStartupError(report);
         }
     }
 
-    private void LaunchSavePickerIfNeeded()
+    private void WriteEmergencyReport(string report)
     {
-        if (_pendingStartupReport is null || _savePickerLaunched) return;
+        try
+        {
+            var directory = FilesDir?.AbsolutePath;
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                File.WriteAllText(Path.Combine(directory, "fscp-emergency-startup.txt"), report);
+                File.AppendAllText(Path.Combine(directory, "fscp-startup-trace.txt"),
+                    $"{DateTimeOffset.UtcNow:O} {report}{System.Environment.NewLine}");
+            }
+        }
+        catch (Exception writeException)
+        {
+            Android.Util.Log.Error("FSCP_STARTUP", $"Emergency report write failed: {writeException}");
+        }
 
+        Android.Util.Log.Error("FSCP_STARTUP", report);
+        _pendingStartupReport = report;
+    }
+
+    private void LaunchSavePicker()
+    {
+        if (_pendingStartupReport is null) return;
         try
         {
             var intent = new Intent(Intent.ActionCreateDocument);
             intent.AddCategory(Intent.CategoryOpenable);
             intent.SetType("text/plain");
             intent.PutExtra(Intent.ExtraTitle, $"fscp-startup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
-            _savePickerLaunched = true;
             StartActivityForResult(intent, SaveStartupReportRequestCode);
         }
         catch (Exception exception)
         {
-            _savePickerLaunched = false;
-            Android.Util.Log.Error("FSCP", $"Could not open Android Save file picker: {exception}");
-            Toast.MakeText(this,
-                $"Could not open Save file picker: {exception.GetType().Name}",
-                ToastLength.Long)?.Show();
+            Android.Util.Log.Error("FSCP_STARTUP", $"Save picker launch failed: {exception}");
+            Toast.MakeText(this, $"Could not open Save dialog: {exception.GetType().Name}", ToastLength.Long)?.Show();
         }
     }
 
@@ -102,29 +119,24 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnActivityResult(requestCode, resultCode, data);
         if (requestCode != SaveStartupReportRequestCode) return;
-
         if (resultCode != Result.Ok || data?.Data is null)
         {
-            Toast.MakeText(this, "Startup report was not saved. You cancelled the Save dialog.",
-                ToastLength.Long)?.Show();
+            Toast.MakeText(this, "Report was not saved.", ToastLength.Long)?.Show();
             return;
         }
 
         try
         {
-            using var output = ContentResolver!.OpenOutputStream(data.Data);
-            if (output is null) throw new IOException("Android could not open the selected file.");
+            using var output = ContentResolver!.OpenOutputStream(data.Data)
+                ?? throw new IOException("Android could not open the selected file.");
             using var writer = new StreamWriter(output);
-            writer.Write(_pendingStartupReport ?? "No startup report content was retained.");
-            _pendingStartupReport = null;
-            Toast.MakeText(this, "Startup report saved to the location you selected.",
-                ToastLength.Long)?.Show();
+            writer.Write(_pendingStartupReport ?? "No report content was retained.");
+            Toast.MakeText(this, "Startup report saved.", ToastLength.Long)?.Show();
         }
         catch (Exception exception)
         {
-            Android.Util.Log.Error("FSCP", $"Saving startup report through picker failed: {exception}");
-            Toast.MakeText(this, $"Save failed: {exception.GetType().Name}",
-                ToastLength.Long)?.Show();
+            Android.Util.Log.Error("FSCP_STARTUP", $"Report save failed: {exception}");
+            Toast.MakeText(this, $"Report save failed: {exception.GetType().Name}", ToastLength.Long)?.Show();
         }
     }
 
@@ -132,16 +144,17 @@ public class MainActivity : MauiAppCompatActivity
     {
         try
         {
-            var markerPath = Path.Combine(Android.App.Application.Context!.FilesDir!.AbsolutePath, StartupMarkerName);
-            if (File.Exists(markerPath)) File.Delete(markerPath);
+            var path = Path.Combine(Android.App.Application.Context!.FilesDir!.AbsolutePath, StartupMarkerName);
+            if (File.Exists(path)) File.Delete(path);
+            Android.Util.Log.Info("FSCP_STARTUP", "MAUI root page Loaded; startup complete.");
         }
         catch (Exception exception)
         {
-            Android.Util.Log.Warn("FSCP", $"Could not clear startup marker after first page loaded: {exception}");
+            Android.Util.Log.Warn("FSCP_STARTUP", $"Could not clear startup marker: {exception}");
         }
     }
 
-    private static string BuildReport(string source, string details) =>
+    private static string BuildReport(string source, Exception exception) =>
         new StringBuilder()
             .AppendLine("FSCP CONTROL STATION - ANDROID STARTUP REPORT")
             .AppendLine($"Time (UTC): {DateTimeOffset.UtcNow:O}")
@@ -149,31 +162,16 @@ public class MainActivity : MauiAppCompatActivity
             .AppendLine($"Device: {Build.Manufacturer} {Build.Model}")
             .AppendLine($"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})")
             .AppendLine()
-            .AppendLine(details)
+            .AppendLine(exception.ToString())
             .ToString();
 
     private string PersistStartupReport(string report)
     {
-        var privateSaved = false;
-        string? privatePath = null;
-        // Always keep a private copy, even if public Downloads is unavailable.
-        try
-        {
-            privatePath = Path.Combine(FilesDir!.AbsolutePath, "fscp-last-startup-report.txt");
-            File.WriteAllText(privatePath, report);
-            privateSaved = true;
-        }
-        catch (Exception exception)
-        {
-            Android.Util.Log.Error("FSCP", $"Private report write failed: {exception}");
-        }
+        var privatePath = Path.Combine(FilesDir!.AbsolutePath, "fscp-last-startup-report.txt");
+        File.WriteAllText(privatePath, report);
 
-        // Android 10+ MediaStore lets us write to Downloads without broad storage permission.
         if (!OperatingSystem.IsAndroidVersionAtLeast(29))
-        {
-            Android.Util.Log.Warn("FSCP", "Public Downloads export requires Android 10 or newer.");
-            return privateSaved ? "Startup trace saved privately; public Downloads export needs Android 10+." : "Startup trace could not be saved.";
-        }
+            return "Startup report saved in app-private storage; Android version does not support this Downloads export.";
 
         try
         {
@@ -182,29 +180,18 @@ public class MainActivity : MauiAppCompatActivity
             values.Put(Android.Provider.MediaStore.MediaColumns.DisplayName, fileName);
             values.Put(Android.Provider.MediaStore.MediaColumns.MimeType, "text/plain");
             values.Put(Android.Provider.MediaStore.MediaColumns.RelativePath, "Download/FSCP");
-
-            var uri = ContentResolver?.Insert(
-                Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
-
-            if (uri is null)
-                throw new IOException("Android did not create a Downloads file.");
-
-            using var output = ContentResolver!.OpenOutputStream(uri);
-            if (output is null)
-                throw new IOException("Android did not open the Downloads file.");
-
+            var uri = ContentResolver?.Insert(Android.Provider.MediaStore.Downloads.ExternalContentUri, values)
+                ?? throw new IOException("MediaStore did not create a Downloads entry.");
+            using var output = ContentResolver!.OpenOutputStream(uri)
+                ?? throw new IOException("MediaStore did not open the Downloads entry.");
             using var writer = new StreamWriter(output);
             writer.Write(report);
-            Android.Util.Log.Error("FSCP", $"Startup report saved to Downloads/FSCP/{fileName}");
-            return $"FSCP trace saved: Downloads/FSCP/{fileName}";
+            return $"FSCP report saved to Downloads/FSCP/{fileName}";
         }
         catch (Exception exception)
         {
-            Android.Util.Log.Error("FSCP", $"Public Downloads report write failed: {exception}");
             _pendingStartupReport = report;
-            return privateSaved
-                ? $"Downloads export failed ({exception.GetType().Name}). Private copy exists inside app storage."
-                : $"Startup trace export failed ({exception.GetType().Name}).";
+            return $"Downloads export failed ({exception.GetType().Name}); report retained privately.";
         }
     }
 
@@ -212,44 +199,29 @@ public class MainActivity : MauiAppCompatActivity
     {
         try
         {
-            var layout = new LinearLayout(this)
-            {
-                Orientation = Orientation.Vertical
-            };
-            layout.SetPadding(32, 48, 32, 32);
+            var layout = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            layout.SetPadding(28, 40, 28, 24);
             layout.SetBackgroundColor(Android.Graphics.Color.Rgb(11, 18, 32));
 
-            var heading = new TextView(this)
-            {
-                Text = "FSCP COULD NOT START",
-                TextSize = 22
-            };
+            var heading = new TextView(this) { Text = "FSCP STARTUP ERROR", TextSize = 22 };
             heading.SetTextColor(Android.Graphics.Color.White);
             layout.AddView(heading);
 
-            var location = new TextView(this)
-            {
-                Text = "A diagnostic report was saved in Files > Downloads > FSCP.",
-                TextSize = 14
-            };
-            location.SetTextColor(Android.Graphics.Color.LightGreen);
-            layout.AddView(location);
-
-            var details = new TextView(this)
-            {
-                Text = report,
-                TextSize = 12
-            };
-            details.SetTextColor(Android.Graphics.Color.LightGray);
-            details.SetTextIsSelectable(true);
-            layout.AddView(details, new LinearLayout.LayoutParams(
+            _nativeErrorDetails = new TextView(this) { Text = report, TextSize = 12 };
+            _nativeErrorDetails.SetTextColor(Android.Graphics.Color.LightGray);
+            _nativeErrorDetails.SetTextIsSelectable(true);
+            layout.AddView(_nativeErrorDetails, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, 0, 1));
+
+            var save = new Button(this) { Text = "SAVE DIAGNOSTIC REPORT" };
+            save.Click += (_, _) => LaunchSavePicker();
+            layout.AddView(save);
 
             SetContentView(layout);
         }
         catch (Exception displayException)
         {
-            Android.Util.Log.Error("FSCP", $"Native diagnostic screen failed: {displayException}\n{report}");
+            Android.Util.Log.Error("FSCP_STARTUP", $"Native error screen failed: {displayException}\n{report}");
         }
     }
 }
