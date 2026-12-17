@@ -15,13 +15,13 @@ public static class CrashDiagnostics
 
     public static void Record(Exception exception, string source)
     {
+        // Build the report using APIs that are safe even while MAUI is still starting.
+        // Metadata lookups are best-effort; they must not hide the original exception.
         var report = new StringBuilder()
             .AppendLine("FSCP CONTROL STATION - DIAGNOSTIC REPORT")
             .AppendLine($"Time (UTC): {DateTimeOffset.UtcNow:O}")
             .AppendLine($"Source: {source}")
-            .AppendLine($"App version: {AppInfo.VersionString} ({AppInfo.BuildString})")
-            .AppendLine($"Device: {DeviceInfo.Manufacturer} {DeviceInfo.Model}")
-            .AppendLine($"Android / OS: {DeviceInfo.Platform} {DeviceInfo.VersionString}")
+            .AppendLine($"Runtime: {Environment.Version}")
             .AppendLine()
             .AppendLine("EXCEPTION")
             .AppendLine(exception.ToString())
@@ -32,12 +32,13 @@ public static class CrashDiagnostics
             _latestReport = report;
             try
             {
-                Directory.CreateDirectory(FileSystem.AppDataDirectory);
-                File.WriteAllText(ReportPath, report);
+                var directory = FileSystem.AppDataDirectory;
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(Path.Combine(directory, "last-crash.txt"), report);
             }
             catch
             {
-                // Keep the in-memory report available even if storage is unavailable.
+                // Keep the in-memory report available if MAUI storage is not initialized.
             }
         }
     }
