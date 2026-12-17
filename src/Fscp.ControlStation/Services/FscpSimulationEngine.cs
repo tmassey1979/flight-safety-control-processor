@@ -42,7 +42,8 @@ internal sealed class FscpSimulationEngine
         bool DeadlineMet, bool OverflowInjectionEnabled, double Roll, double Pitch,
         double Heading, double Altitude, double Speed, double Battery,
         double[] FeedbackRpm, string[] Events, bool EnvironmentalSensorHealthy, EnvironmentalTrackFrame[] EnvironmentalTracks, string Hash);
-    internal sealed record EnvironmentalTrackFrame(string TrackId, string Kind, string Status, string Reason, double RelativeX, double RelativeY, double RangeMeters, double Confidence, double? TimeToClosestApproachSeconds, double? ClosestApproachMeters);\n    internal sealed record SensorFrame(
+    internal sealed record EnvironmentalTrackFrame(string TrackId, string Kind, string Status, string Reason, double RelativeX, double RelativeY, double RangeMeters, double Confidence, double? TimeToClosestApproachSeconds, double? ClosestApproachMeters);
+    internal sealed record SensorFrame(
         string SourceId, string Validity, string Reason, long? Sequence,
         double? AgeMilliseconds, int QueueDepth, int QueueCapacity, int HighWatermark,
         long AcceptedCount, long OverflowCount, bool OverflowLatched);
@@ -58,7 +59,8 @@ internal sealed class FscpSimulationEngine
     internal void ToggleRangeFault() { _rangeFault = !_rangeFault; AddEvent(_rangeFault ? "FAULT INJECTED: RANGE SAMPLE SUPPRESSED" : "FAULT CLEARED: RANGE RESTORED"); }
     internal void ToggleOverflowInjection() { _holdDrain = !_holdDrain; AddEvent(_holdDrain ? "FAULT INJECTED: INGRESS DRAIN HELD" : "FAULT CLEARED: INGRESS DRAIN RESUMED"); }
     internal void ToggleSupervisorFault() { _supervisorFault = !_supervisorFault; AddEvent(_supervisorFault ? "FAULT INJECTED: SUPERVISOR UNHEALTHY" : "FAULT CLEARED: SUPERVISOR HEALTHY"); }
-    internal void ToggleDeadlineFault() { _deadlineFault = !_deadlineFault; AddEvent(_deadlineFault ? "FAULT INJECTED: DEADLINE MISS" : "FAULT CLEARED: DEADLINE RESTORED"); }\n    internal void ToggleEnvironmentalSensorFault() { _environmentFault = !_environmentFault; AddEvent(_environmentFault ? "FAULT INJECTED: ENVIRONMENT FEED UNAVAILABLE" : "FAULT CLEARED: ENVIRONMENT FEED RESTORED"); }
+    internal void ToggleDeadlineFault() { _deadlineFault = !_deadlineFault; AddEvent(_deadlineFault ? "FAULT INJECTED: DEADLINE MISS" : "FAULT CLEARED: DEADLINE RESTORED"); }
+    internal void ToggleEnvironmentalSensorFault() { _environmentFault = !_environmentFault; AddEvent(_environmentFault ? "FAULT INJECTED: ENVIRONMENT FEED UNAVAILABLE" : "FAULT CLEARED: ENVIRONMENT FEED RESTORED"); }
 
     internal void Reset()
     {
