@@ -56,3 +56,12 @@ Every frame contains a logical timestamp, sensor queue/validity state, abstract 
 - Synthetic values and software timing are not hardware timing or flight-safety evidence.
 - The 3D view is a schematic wireframe, not a dimensionally accurate vehicle or physics model.
 - The application has no hardware, network, radio or aircraft connection.
+
+## Startup diagnostics
+
+Startup now catches failures while resolving the application shell and constructing
+individual tabs. A captured failure is displayed in an in-app diagnostic page with
+a copy-to-clipboard action. Unhandled managed and Android exceptions are also
+recorded to the app's private `last-crash.txt` file where the platform permits.
+This is diagnostic instrumentation only; it does not imply the application has
+been validated on a physical device.
