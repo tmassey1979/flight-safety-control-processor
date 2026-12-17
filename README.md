@@ -64,7 +64,8 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `verification/` — test strategy, fault scenarios, and evidence.
 - `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
-- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
+- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of offline sensor-ingress, abstract governor and synthetic environmental-awareness contracts.
+- `src/Fscp.ControlStation/Views/EnvironmentalAwarenessPage.cs` — read-only synthetic object-separation visualization.
 - `src/fscp/environmental_awareness.py` — abstract object-separation risk model; no radar driver or maneuver output.
 
 ## Development principles
@@ -81,7 +82,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 
 ## Current modeling baseline
 
-The offline model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, a discrete-event latency/arbitration model, and a resource-topology model comparing shared, dedicated, and grouped service lanes under synthetic workloads. A new environmental-awareness model evaluates abstract relative position/velocity observations using a synthetic closest-approach fixture and returns clear, caution, hazard, or unavailable status. Unknown objects are not assumed safe; invalid, stale, future-dated, and low-confidence observations return unavailable. These are architecture experiments, not aircraft timing or safety evidence.
+The offline model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, a discrete-event latency/arbitration model, and a resource-topology model comparing shared, dedicated, and grouped service lanes under synthetic workloads. The environmental-awareness model evaluates abstract relative position/velocity observations using a synthetic closest-approach fixture and returns clear, caution, hazard, or unavailable status. The Android control station now includes a read-only environmental-awareness page with deterministic synthetic tracks and a feed-loss fault toggle. Unknown objects are not assumed safe; invalid, stale, future-dated, and low-confidence observations return unavailable. These are architecture experiments, not aircraft timing or safety evidence.
 
 **Status:** Early architecture and simulation phase — no flight-ready implementation exists.
 
