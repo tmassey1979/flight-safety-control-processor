@@ -57,23 +57,10 @@ public class MainActivity : MauiAppCompatActivity
                 TextSize = 12
             };
             details.SetTextColor(Android.Graphics.Color.LightGray);
+            details.SetTextIsSelectable(true);
             layout.AddView(details, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, 0, 1));
 
-            var copy = new Android.Widget.Button(this) { Text = "COPY ERROR DETAILS" };
-            copy.Click += async (_, _) =>
-            {
-                try
-                {
-                    await Microsoft.Maui.ApplicationModel.DataTransfer.Clipboard.Default.SetTextAsync(report);
-                    copy.Text = "COPIED - PASTE INTO CHATGPT";
-                }
-                catch (Exception copyException)
-                {
-                    copy.Text = $"COPY FAILED: {copyException.Message}";
-                }
-            };
-            layout.AddView(copy);
             SetContentView(layout);
         }
         catch
