@@ -41,7 +41,7 @@ public sealed class StartupDiagnosticsService
                 AppendUnsafe($"\n=== LAUNCH {DateTimeOffset.UtcNow:O} ===");
                 AppendUnsafe($"App: {AppInfo.Name} {AppInfo.VersionString} ({AppInfo.BuildString})");
                 AppendUnsafe($"Device: {DeviceInfo.Manufacturer} {DeviceInfo.Model}; {DeviceInfo.Platform} {DeviceInfo.VersionString}");
-                AppendUnsafe($"Runtime: {Environment.Version}");
+                AppendUnsafe($"Runtime: {System.Environment.Version}");
                 ExportToDocumentsUnsafe();
             }
             catch { /* Diagnostics must never prevent app startup. */ }
@@ -147,7 +147,7 @@ public sealed class StartupDiagnosticsService
             $"Generated UTC: {DateTimeOffset.UtcNow:O}",
             $"App: {AppInfo.Name} {AppInfo.VersionString} ({AppInfo.BuildString})",
             $"Device: {DeviceInfo.Manufacturer} {DeviceInfo.Model}; Android {DeviceInfo.VersionString}",
-            $"Runtime: {Environment.Version}",
+            $"Runtime: {System.Environment.Version}",
             $"Previous launch incomplete: {(File.Exists(_markerPath) ? "YES" : "NO")}",
             ""
         };
@@ -191,7 +191,7 @@ public sealed class StartupDiagnosticsService
     private static string SanitizeLine(string line)
     {
         // Avoid exposing user-specific filesystem locations in a report shared for debugging.
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var home = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(home))
             line = line.Replace(home, "<user-path>", StringComparison.OrdinalIgnoreCase);
         return line;
