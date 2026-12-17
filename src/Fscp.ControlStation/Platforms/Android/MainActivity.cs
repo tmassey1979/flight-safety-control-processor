@@ -33,8 +33,8 @@ public class MainActivity : MauiAppCompatActivity
             }
 
             File.WriteAllText(markerPath,
-                $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{Environment.NewLine}" +
-                $"Device: {Build.Manufacturer} {Build.Model}{Environment.NewLine}" +
+                $"Startup began (UTC): {DateTimeOffset.UtcNow:O}{System.Environment.NewLine}" +
+                $"Device: {Build.Manufacturer} {Build.Model}{System.Environment.NewLine}" +
                 $"Android: {Build.VERSION.Release} (API {Build.VERSION.SdkInt})");
         }
         catch (Exception diagnosticException)
@@ -86,7 +86,7 @@ public class MainActivity : MauiAppCompatActivity
         }
 
         // Android 10+ MediaStore lets us write to Downloads without broad storage permission.
-        if ((int)Build.VERSION.SdkInt < 29)
+        if (!OperatingSystem.IsAndroidVersionAtLeast(29))
         {
             Android.Util.Log.Warn("FSCP", "Public Downloads export requires Android 10 or newer.");
             return;
