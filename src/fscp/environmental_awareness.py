@@ -117,16 +117,23 @@ def assess_separation(
     vx = observation.relative_vx_mps
     vy = observation.relative_vy_mps
     speed_squared = vx * vx + vy * vy
+    dot_product = rx * vx + ry * vy
+    if not math.isfinite(speed_squared) or not math.isfinite(dot_product):
+        return unavailable("non_finite_projection")
 
     if speed_squared == 0.0:
         time_to_cpa = 0.0
     else:
-        projected = -(rx * vx + ry * vy) / speed_squared
+        projected = -dot_product / speed_squared
+        if not math.isfinite(projected):
+            return unavailable("non_finite_projection")
         time_to_cpa = min(max(projected, 0.0), policy.prediction_horizon_s)
 
     closest_x = rx + vx * time_to_cpa
     closest_y = ry + vy * time_to_cpa
     closest_distance = math.hypot(closest_x, closest_y)
+    if not math.isfinite(closest_distance):
+        return unavailable("non_finite_projection")
     adjusted_distance = max(
         0.0, closest_distance - observation.uncertainty_radius_m
     )
