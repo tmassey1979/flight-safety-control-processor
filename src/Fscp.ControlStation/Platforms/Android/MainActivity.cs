@@ -60,7 +60,7 @@ public class MainActivity : MauiAppCompatActivity
     {
         try
         {
-            var markerPath = Path.Combine(ApplicationContext!.FilesDir!.AbsolutePath, StartupMarkerName);
+            var markerPath = Path.Combine(Android.App.Application.Context!.FilesDir!.AbsolutePath, StartupMarkerName);
             if (File.Exists(markerPath)) File.Delete(markerPath);
         }
         catch (Exception exception)
