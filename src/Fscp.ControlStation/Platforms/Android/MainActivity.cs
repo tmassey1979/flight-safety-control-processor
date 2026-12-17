@@ -40,7 +40,8 @@ public class MainActivity : MauiAppCompatActivity
 
             // Export a trace on EVERY launch. This must not depend on detecting a previous
             // crash, because a failure after the first page loads would otherwise leave no file.
-            PersistStartupReport(BuildReport("Android startup entered", startupDetails));
+            var exportResult = PersistStartupReport(BuildReport("Android startup entered", startupDetails));
+            Toast.MakeText(this, exportResult, ToastLength.Long)?.Show();
         }
         catch (Exception diagnosticException)
         {
@@ -85,12 +86,16 @@ public class MainActivity : MauiAppCompatActivity
             .AppendLine(details)
             .ToString();
 
-    private void PersistStartupReport(string report)
+    private string PersistStartupReport(string report)
     {
+        var privateSaved = false;
+        string? privatePath = null;
         // Always keep a private copy, even if public Downloads is unavailable.
         try
         {
-            File.WriteAllText(Path.Combine(FilesDir!.AbsolutePath, "fscp-last-startup-report.txt"), report);
+            privatePath = Path.Combine(FilesDir!.AbsolutePath, "fscp-last-startup-report.txt");
+            File.WriteAllText(privatePath, report);
+            privateSaved = true;
         }
         catch (Exception exception)
         {
@@ -101,16 +106,16 @@ public class MainActivity : MauiAppCompatActivity
         if (!OperatingSystem.IsAndroidVersionAtLeast(29))
         {
             Android.Util.Log.Warn("FSCP", "Public Downloads export requires Android 10 or newer.");
-            return;
+            return privateSaved ? "Startup trace saved privately; public Downloads export needs Android 10+." : "Startup trace could not be saved.";
         }
 
         try
         {
             var values = new ContentValues();
             var fileName = $"fscp-startup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt";
-            values.Put("_display_name", fileName);
-            values.Put("mime_type", "text/plain");
-            values.Put("relative_path", "Download/FSCP");
+            values.Put(Android.Provider.MediaStore.MediaColumns.DisplayName, fileName);
+            values.Put(Android.Provider.MediaStore.MediaColumns.MimeType, "text/plain");
+            values.Put(Android.Provider.MediaStore.MediaColumns.RelativePath, "Download/FSCP");
 
             var uri = ContentResolver?.Insert(
                 Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
@@ -125,10 +130,14 @@ public class MainActivity : MauiAppCompatActivity
             using var writer = new StreamWriter(output);
             writer.Write(report);
             Android.Util.Log.Error("FSCP", $"Startup report saved to Downloads/FSCP/{fileName}");
+            return $"FSCP trace saved: Downloads/FSCP/{fileName}";
         }
         catch (Exception exception)
         {
             Android.Util.Log.Error("FSCP", $"Public Downloads report write failed: {exception}");
+            return privateSaved
+                ? $"Downloads export failed ({exception.GetType().Name}). Private copy exists inside app storage."
+                : $"Startup trace export failed ({exception.GetType().Name}).";
         }
     }
 
