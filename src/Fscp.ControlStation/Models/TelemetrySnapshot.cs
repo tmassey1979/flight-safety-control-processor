@@ -6,7 +6,9 @@ public sealed record SensorChannelSnapshot(
     double? AgeMilliseconds, int QueueDepth, int QueueCapacity,
     int HighWatermark, long AcceptedCount, long OverflowCount, bool OverflowLatched);
 
-public sealed record EnvironmentalTrackSnapshot(string TrackId, string Kind, string Status, string Reason, double RelativeX, double RelativeY, double RangeMeters, double Confidence, double? TimeToClosestApproachSeconds, double? ClosestApproachMeters);\n\npublic sealed record TelemetrySnapshot(
+public sealed record EnvironmentalTrackSnapshot(string TrackId, string Kind, string Status, string Reason, double RelativeX, double RelativeY, double RangeMeters, double Confidence, double? TimeToClosestApproachSeconds, double? ClosestApproachMeters);
+
+public sealed record TelemetrySnapshot(
     long Tick, DateTimeOffset Timestamp, bool IsRunning,
     bool ImuHealthy, bool GpsHealthy, bool LidarHealthy,
     double RollDegrees, double PitchDegrees, double HeadingDegrees,
