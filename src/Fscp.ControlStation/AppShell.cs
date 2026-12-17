@@ -5,8 +5,9 @@ namespace Fscp.ControlStation;
 
 public sealed class AppShell : Shell
 {
-    public AppShell(SimulationTelemetryService telemetry)
+    public AppShell(SimulationTelemetryService telemetry, StartupDiagnosticsService diagnostics)
     {
+        diagnostics.RecordCheckpoint("AppShell constructor entered");
         FlyoutBehavior = FlyoutBehavior.Disabled;
         var tabs = new TabBar();
         AddTab(tabs, "FLIGHT", () => new FlightDeckPage(telemetry));
@@ -18,8 +19,13 @@ public sealed class AppShell : Shell
         AddTab(tabs, "MISSION", () => new MissionPage(telemetry));
         AddTab(tabs, "RECORDER", () => new RecorderPage(telemetry));
         Items.Add(tabs);
+        diagnostics.RecordCheckpoint("AppShell tabs constructed");
 #if ANDROID
-        Loaded += (_, _) => MainActivity.MarkStartupComplete();
+        Loaded += (_, _) =>
+        {
+            diagnostics.RecordCheckpoint("AppShell Loaded");
+            MainActivity.MarkStartupComplete();
+        };
 #endif
         BackgroundColor = Color.FromArgb("#101B2A");
         Shell.SetForegroundColor(this, Color.FromArgb("#E8F0F8"));
