@@ -64,7 +64,7 @@ jobs:
         run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:TargetFrameworks=net10.0-android -p:TargetFramework=net10.0-android
 
       - name: Build Android debug APK
-        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk --no-restore
+        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:TargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk -p:EmbedAssembliesIntoApk=true --no-restore
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
