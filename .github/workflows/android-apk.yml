@@ -25,7 +25,7 @@ concurrency:
 jobs:
   android-debug-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -67,10 +67,68 @@ jobs:
       - name: Build Android debug APK
         run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net11.0-android -c Debug -p:TargetFrameworks=net11.0-android -p:AndroidPackageFormat=apk --no-restore
 
+      # A successful publish is not proof that Android can initialize the app.
+      # Launch the exact APK in an emulator and retain native logs on failure.
+      - name: Install and launch APK in Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            set -uo pipefail
+            mkdir -p "$RUNNER_TEMP/fscp-android-diagnostics"
+            DIAG="$RUNNER_TEMP/fscp-android-diagnostics"
+            APK="$(find src/Fscp.ControlStation/bin/Debug/net11.0-android -type f -name '*Signed.apk' -print -quit)"
+            if [[ -z "$APK" ]]; then
+              APK="$(find src/Fscp.ControlStation/bin/Debug/net11.0-android -type f -name '*.apk' -print -quit)"
+            fi
+            if [[ -z "$APK" ]]; then
+              echo "No APK found after publish." | tee "$DIAG/smoke-result.txt"
+              exit 1
+            fi
+            echo "APK: $APK" | tee "$DIAG/smoke-result.txt"
+            adb shell getprop > "$DIAG/device-properties.txt"
+            adb install -r "$APK" 2>&1 | tee "$DIAG/install.txt"
+            adb logcat -c
+            adb shell am force-stop org.fscp.controlstation || true
+            adb shell monkey -p org.fscp.controlstation 1 2>&1 | tee "$DIAG/launch.txt"
+            sleep 20
+            adb logcat -d -v threadtime -t 12000 > "$DIAG/logcat.txt"
+            adb shell dumpsys activity activities > "$DIAG/activities.txt" 2>&1 || true
+            adb shell dumpsys package org.fscp.controlstation > "$DIAG/package.txt" 2>&1 || true
+            adb shell pidof org.fscp.controlstation > "$DIAG/process.txt" 2>&1 || true
+            adb shell ls -lt /data/tombstones > "$DIAG/tombstones.txt" 2>&1 || true
+            if ! grep -q '[0-9]' "$DIAG/process.txt"; then
+              echo "FAIL: app process exited within 20 seconds." | tee -a "$DIAG/smoke-result.txt"
+              grep -Ei 'FATAL EXCEPTION|Fatal signal|Abort message|Failed to initialize|coreclr|monodroid|xamarin|AndroidRuntime|linker' "$DIAG/logcat.txt" > "$DIAG/relevant-crash-lines.txt" || true
+              cat "$DIAG/relevant-crash-lines.txt" || true
+              exit 1
+            fi
+            if grep -Eqi 'FATAL EXCEPTION|Fatal signal [0-9]+|Abort message:' "$DIAG/logcat.txt"; then
+              echo "FAIL: fatal Android runtime event found in logcat." | tee -a "$DIAG/smoke-result.txt"
+              grep -Ei 'FATAL EXCEPTION|Fatal signal|Abort message|Failed to initialize|coreclr|monodroid|xamarin|AndroidRuntime|linker' "$DIAG/logcat.txt" > "$DIAG/relevant-crash-lines.txt" || true
+              cat "$DIAG/relevant-crash-lines.txt" || true
+              exit 1
+            fi
+            echo "PASS: app process remained alive for 20 seconds." | tee -a "$DIAG/smoke-result.txt"
+
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fscp-android-emulator-diagnostics
+          path: ${{ runner.temp }}/fscp-android-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload installable debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: fscp-control-station-android-debug
           path: src/Fscp.ControlStation/bin/Debug/net11.0-android/*.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
