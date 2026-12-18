@@ -71,6 +71,11 @@ jobs:
       # Launch the exact APK in an emulator and retain native logs on failure.
       - name: Install and launch APK in Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may not expose KVM. Recent Android
+          # Emulator builds refuse to start with -accel off unless TCG is
+          # explicitly enabled.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
