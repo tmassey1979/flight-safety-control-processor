@@ -29,6 +29,7 @@ public sealed class SimulationTelemetryService : IDisposable
     public void ToggleOverflowInjection() => Mutate(_engine.ToggleOverflowInjection);
     public void ToggleSupervisorFault() => Mutate(_engine.ToggleSupervisorFault);
     public void ToggleDeadlineFault() => Mutate(_engine.ToggleDeadlineFault);
+    public void ToggleEnvironmentalSensorFault() => Mutate(_engine.ToggleEnvironmentalSensorFault);
 
     public void ResetScenario()
     {
@@ -86,7 +87,7 @@ public sealed class SimulationTelemetryService : IDisposable
             f.DecisionKind.ToUpperInvariant(), f.Events.LastOrDefault() ?? "NO EVENTS",
             f.Events.TakeLast(12).Reverse().ToArray(), f.FabricValidity, f.DecisionReason,
             f.DecisionKind, sensors, f.SupervisorHealthy, f.DeadlineMet,
-            f.OverflowInjectionEnabled, _engine.IsReplaying, _engine.ReplayIndex,
+            f.OverflowInjectionEnabled, f.EnvironmentalSensorHealthy, f.EnvironmentalTracks.Select(t => new EnvironmentalTrackSnapshot(t.TrackId, t.Kind, t.Status, t.Reason, t.RelativeX, t.RelativeY, t.RangeMeters, t.Confidence, t.TimeToClosestApproachSeconds, t.ClosestApproachMeters)).ToArray(), _engine.IsReplaying, _engine.ReplayIndex,
             _engine.RecordedFrames, "local-deterministic-session", f.Hash);
     }
     public void Dispose() => _timer.Dispose();

@@ -30,6 +30,9 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-F-008 | The control station shall distinguish raw operator input, governed intent, downstream computation, output authorization, and reported feedback. | UI contract and replay tests |
 | FSCP-F-009 | No operator mode or override shall bypass the safety governor or disable required stability protections. | Architecture review and negative-path tests |
 | FSCP-F-010 | External weather data shall be advisory, timestamped, source-attributed, and nonessential to local critical functions. | Adapter contract and disconnect/staleness tests |
+| FSCP-F-011 | Environmental-awareness observations shall carry source, timestamp, confidence, and uncertainty; stale, invalid, future-dated, or low-confidence observations shall be reported unavailable rather than clear. | Unit and fault-injection tests |
+| FSCP-F-012 | Unknown object categories shall remain eligible for conservative separation-risk assessment and shall never be assumed safe solely because classification is incomplete. | Scenario tests and architecture review |
+| FSCP-F-013 | Environmental-awareness outputs shall be advisory risk labels only in this simulation phase and shall have no direct path to flight-control or actuator outputs. | Interface and negative-path architecture tests |
 
 ## Real-time, memory, and determinism
 

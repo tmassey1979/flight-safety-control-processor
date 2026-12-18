@@ -24,6 +24,7 @@ Operator intent is evaluated against a separately specified and verified operati
 6. Deterministic data movement, bounded queues, deliberate memory hierarchy, and measurable worst-case timing.
 7. A protected output-authority boundary; this project phase uses only a mock sink.
 8. A path toward genuinely independent computing, clock/reset, power, and data domains where required by future safety analysis.
+9. Environmental awareness that reports abstract object-separation risk while treating stale, invalid, low-confidence, and unknown observations conservatively.
 
 The target is not peak throughput alone. The design objective is predictable end-to-end behavior under normal load, overload, and defined faults. No numeric timing or safety target is assumed until justified by aircraft-level requirements and analysis.
 
@@ -44,13 +45,14 @@ The eventual chip may use a substantially different processor mix, custom execut
 
 1. Sensor acquisition, per-source bounded queues, timestamps, integrity, and data-quality monitoring.
 2. Timebase, coherent state-data assembly, and state-estimation interfaces.
-3. Non-bypassable command safety governance.
-4. Dedicated real-time stability/control compute partition (abstract architecture only).
-5. Independent safety supervision and fault containment.
-6. Memory hierarchy, local storage, interconnect, DMA/data movement, and resource topology.
-7. Protected output-authority concept (no physical outputs in this project phase).
-8. Timing, determinism, resource utilization, fault injection, and requirements traceability.
-9. K26 prototype mapping and eventual custom-chip trade studies as separate architecture layers.
+3. Environmental awareness, abstract object tracking, and conservative separation-risk reporting.
+4. Non-bypassable command safety governance.
+5. Dedicated real-time stability/control compute partition (abstract architecture only).
+6. Independent safety supervision and fault containment.
+7. Memory hierarchy, local storage, interconnect, DMA/data movement, and resource topology.
+8. Protected output-authority concept (no physical outputs in this project phase).
+9. Timing, determinism, resource utilization, fault injection, and requirements traceability.
+10. K26 prototype mapping and eventual custom-chip trade studies as separate architecture layers.
 
 ## Repository map
 
@@ -62,7 +64,9 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `verification/` — test strategy, fault scenarios, and evidence.
 - `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
-- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
+- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of offline sensor-ingress, abstract governor and synthetic environmental-awareness contracts.
+- `src/Fscp.ControlStation/Views/EnvironmentalAwarenessPage.cs` — read-only synthetic object-separation visualization.
+- `src/fscp/environmental_awareness.py` — abstract object-separation risk model; no radar driver or maneuver output.
 
 ## Development principles
 
@@ -78,7 +82,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 
 ## Current modeling baseline
 
-The offline model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, a discrete-event latency/arbitration model, and a resource-topology model comparing shared, dedicated, and grouped service lanes under synthetic workloads. These are architecture experiments, not aircraft timing evidence.
+The offline model includes typed sensor samples, freshness and sequence checks, coherent snapshots, bounded per-source queues with explicit overflow reporting, an idealized deterministic source-rate scheduler, a discrete-event latency/arbitration model, and a resource-topology model comparing shared, dedicated, and grouped service lanes under synthetic workloads. The environmental-awareness model evaluates abstract relative position/velocity observations using a synthetic closest-approach fixture and returns clear, caution, hazard, or unavailable status. The Android control station now includes a read-only environmental-awareness page with deterministic synthetic tracks and a feed-loss fault toggle. Unknown objects are not assumed safe; invalid, stale, future-dated, and low-confidence observations return unavailable. These are architecture experiments, not aircraft timing or safety evidence.
 
 **Status:** Early architecture and simulation phase — no flight-ready implementation exists.
 

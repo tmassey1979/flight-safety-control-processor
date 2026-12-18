@@ -37,6 +37,10 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Add initial .NET MAUI visualization shell with synthetic telemetry, sensor fault toggles, read-only mission preview, and mock-only propulsion feedback.
 - [x] Integrate a deterministic C# simulator for bounded sensor ingress, source freshness, abstract governor decisions, fault injection, recording and replay.
 - [x] Add schematic projected 3D vehicle visualization driven by recorded attitude frames.
+- [x] Add an offline environmental-awareness model for abstract object tracks and conservative separation-risk labels (no sensor drivers or maneuver generation).
+- [ ] Verify environmental-awareness model with the Python test suite and record CI evidence.
+- [x] Add simulation-only environmental-awareness visualization to the MAUI control station.
+- [x] Add deterministic synthetic tracks, risk labels and environmental-feed fault injection to the shared C# simulation frame.
 - [ ] Add a simulation-only pilot-controls page with requested-versus-governed input display.
 - [ ] Add policy-decision trace and active-constraint visualization.
 - [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.

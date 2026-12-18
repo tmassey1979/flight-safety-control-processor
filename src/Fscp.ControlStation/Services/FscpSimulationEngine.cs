@@ -33,7 +33,7 @@ internal sealed class FscpSimulationEngine
     private readonly List<string> _events = [];
     private readonly List<SimulationFrame> _recording = [];
     private long _tick;
-    private bool _imuFault, _gpsFault, _rangeFault, _holdDrain, _supervisorFault, _deadlineFault;
+    private bool _imuFault, _gpsFault, _rangeFault, _holdDrain, _supervisorFault, _deadlineFault, _environmentFault;
     private int _replayIndex = -1;
 
     internal sealed record SimulationFrame(
@@ -41,7 +41,8 @@ internal sealed class FscpSimulationEngine
         string DecisionReason, SensorFrame[] Sensors, bool SupervisorHealthy,
         bool DeadlineMet, bool OverflowInjectionEnabled, double Roll, double Pitch,
         double Heading, double Altitude, double Speed, double Battery,
-        double[] FeedbackRpm, string[] Events, string Hash);
+        double[] FeedbackRpm, string[] Events, bool EnvironmentalSensorHealthy, EnvironmentalTrackFrame[] EnvironmentalTracks, string Hash);
+    internal sealed record EnvironmentalTrackFrame(string TrackId, string Kind, string Status, string Reason, double RelativeX, double RelativeY, double RangeMeters, double Confidence, double? TimeToClosestApproachSeconds, double? ClosestApproachMeters);
     internal sealed record SensorFrame(
         string SourceId, string Validity, string Reason, long? Sequence,
         double? AgeMilliseconds, int QueueDepth, int QueueCapacity, int HighWatermark,
@@ -59,11 +60,12 @@ internal sealed class FscpSimulationEngine
     internal void ToggleOverflowInjection() { _holdDrain = !_holdDrain; AddEvent(_holdDrain ? "FAULT INJECTED: INGRESS DRAIN HELD" : "FAULT CLEARED: INGRESS DRAIN RESUMED"); }
     internal void ToggleSupervisorFault() { _supervisorFault = !_supervisorFault; AddEvent(_supervisorFault ? "FAULT INJECTED: SUPERVISOR UNHEALTHY" : "FAULT CLEARED: SUPERVISOR HEALTHY"); }
     internal void ToggleDeadlineFault() { _deadlineFault = !_deadlineFault; AddEvent(_deadlineFault ? "FAULT INJECTED: DEADLINE MISS" : "FAULT CLEARED: DEADLINE RESTORED"); }
+    internal void ToggleEnvironmentalSensorFault() { _environmentFault = !_environmentFault; AddEvent(_environmentFault ? "FAULT INJECTED: ENVIRONMENT FEED UNAVAILABLE" : "FAULT CLEARED: ENVIRONMENT FEED RESTORED"); }
 
     internal void Reset()
     {
         _tick = 0; _replayIndex = -1;
-        _imuFault = _gpsFault = _rangeFault = _holdDrain = _supervisorFault = _deadlineFault = false;
+        _imuFault = _gpsFault = _rangeFault = _holdDrain = _supervisorFault = _deadlineFault = _environmentFault = false;
         foreach (var c in _channels)
         {
             c.Queue.Clear(); c.LatestSequence = null; c.LatestTimestampNs = null;
@@ -123,6 +125,7 @@ internal sealed class FscpSimulationEngine
 
         var t = _tick / 4d;
         var events = _events.ToArray();
+        var environmentTracks = BuildEnvironmentalTracks(t);
         var frame = new SimulationFrame(_tick, now, fabric, kind, reason, sensorFrames,
             supervisorHealthy, deadlineMet, _holdDrain,
             Math.Sin(t * .42) * 4.5, Math.Sin(t * .31) * 2.2,
@@ -130,7 +133,7 @@ internal sealed class FscpSimulationEngine
             5.4 + Math.Sin(t * .22) * .25, Math.Max(0, 96 - t * .015),
             [4210 + Math.Sin(t) * 35, 4180 + Math.Sin(t + 1) * 30,
              4250 + Math.Sin(t + 2) * 32, 4200 + Math.Sin(t + 3) * 28],
-            events, "");
+            events, !_environmentFault, environmentTracks, "");
         frame = frame with { Hash = HashFrame(frame) };
         _recording.Add(frame);
         if (_recording.Count > 20_000) _recording.RemoveAt(0);
@@ -151,10 +154,48 @@ internal sealed class FscpSimulationEngine
         if (_events.Count > 100) _events.RemoveAt(0);
     }
 
+
+    private EnvironmentalTrackFrame[] BuildEnvironmentalTracks(double elapsedSeconds)
+    {
+        // Deterministic abstract examples for software and UI contract testing only.
+        var source = new[]
+        {
+            (Id: "track-01", Kind: "aircraft", X: 58d - elapsedSeconds * 2.0, Y: 0d, Vx: -5d, Vy: 0d, Confidence: 0.96d),
+            (Id: "track-02", Kind: "obstacle", X: 42d, Y: 24d, Vx: 0d, Vy: 0d, Confidence: 0.91d),
+            (Id: "track-03", Kind: "unknown", X: 40d - elapsedSeconds * 0.3, Y: 12d, Vx: -2d, Vy: 0d, Confidence: 0.72d)
+        };
+        return source.Select(item =>
+        {
+            var range = Math.Sqrt(item.X * item.X + item.Y * item.Y);
+            if (_environmentFault)
+                return new EnvironmentalTrackFrame(item.Id, item.Kind, "unavailable",
+                    "environment_feed_unavailable", item.X, item.Y, range,
+                    item.Confidence, null, null);
+
+            var speedSquared = item.Vx * item.Vx + item.Vy * item.Vy;
+            var time = speedSquared == 0 ? 0 : Math.Clamp(
+                -(item.X * item.Vx + item.Y * item.Vy) / speedSquared, 0, 12);
+            var cpaX = item.X + item.Vx * time;
+            var cpaY = item.Y + item.Vy * time;
+            var cpa = Math.Sqrt(cpaX * cpaX + cpaY * cpaY);
+            var uncertainty = (1 - item.Confidence) * 8;
+            var adjusted = Math.Max(0, cpa - uncertainty);
+            var status = adjusted <= 10 ? "hazard" : adjusted <= 20 ? "caution" : "clear";
+            var reason = status switch
+            {
+                "hazard" => "predicted_separation_within_protected_radius",
+                "caution" => "predicted_separation_near_protected_radius",
+                _ => "predicted_separation_outside_caution_band"
+            };
+            return new EnvironmentalTrackFrame(item.Id, item.Kind, status, reason,
+                item.X, item.Y, range, item.Confidence, time, adjusted);
+        }).ToArray();
+    }
+
     private static string HashFrame(SimulationFrame frame)
     {
         var canonical = $"{frame.Tick}|{frame.TimestampNs}|{frame.FabricValidity}|{frame.DecisionKind}|{frame.DecisionReason}|" +
-            string.Join(";", frame.Sensors.Select(s => $"{s.SourceId}:{s.Validity}:{s.Sequence}:{s.QueueDepth}:{s.OverflowCount}"));
+            string.Join(";", frame.Sensors.Select(s => $"{s.SourceId}:{s.Validity}:{s.Sequence}:{s.QueueDepth}:{s.OverflowCount}")) + "|" + string.Join(";", frame.EnvironmentalTracks.Select(t => $"{t.TrackId}:{t.Status}:{t.RangeMeters:0.0}"));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))[..16];
     }
 }
