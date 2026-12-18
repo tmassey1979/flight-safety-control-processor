@@ -12,6 +12,7 @@
 - Frame-by-frame replay and local JSON session export.
 - Projected wireframe 3D vehicle visualization driven by the same recorded attitude frame.
 - Six original engineering views plus the 3D view.
+- Optional live phone sensor source (on by default, toggle on the Flight tab): roll, pitch and heading from the phone's orientation sensor, altitude and ground speed from GPS (barometric altitude as a fallback), and battery from the phone. IMU and GNSS ingress freshness follows real sample arrival. Range, propulsion and compute values stay synthetic. Location permission is requested on first launch.
 
 ## Model relationship
 
@@ -19,7 +20,7 @@ The C# simulator implements a cross-platform execution of the same documented ar
 
 ## Safety boundary
 
-This is offline architecture research software. No network, serial, GPIO, ESC, motor, actuator or aircraft connection exists. The displayed attitude and propulsion feedback are synthetic model values. The governor's "simulation_fixture_permitted" assessment is an injected test fixture, not a real vehicle safety determination. The 3D mesh is schematic and is not an aerodynamic, collision or structural model. Do not use this application to operate an aircraft or connect it to physical actuators.
+This is offline architecture research software. No network, serial, GPIO, ESC, motor, actuator or aircraft connection exists. Attitude, altitude, speed and battery are synthetic model values unless the phone sensor source is enabled, in which case they are the host phone's own readings; propulsion feedback is always synthetic. The governor's "simulation_fixture_permitted" assessment is an injected test fixture, not a real vehicle safety determination. The 3D mesh is schematic and is not an aerodynamic, collision or structural model. Do not use this application to operate an aircraft or connect it to physical actuators.
 
 ## Build
 

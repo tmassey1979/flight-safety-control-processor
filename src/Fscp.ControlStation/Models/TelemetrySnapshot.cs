@@ -17,4 +17,5 @@ public sealed record TelemetrySnapshot(
     string FabricValidity, string DecisionReason, string DecisionKind,
     SensorChannelSnapshot[] Sensors, bool SupervisorHealthy, bool DeadlineMet,
     bool OverflowInjectionEnabled, bool IsReplaying, int ReplayIndex, int RecordedFrames,
-    string SessionId, string DeterministicFrameHash);
+    string SessionId, string DeterministicFrameHash,
+    bool UsingPhoneSensors, string PhoneSensorStatus);

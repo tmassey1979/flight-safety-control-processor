@@ -8,21 +8,30 @@ public sealed class SimulationTelemetryService : IDisposable
 {
     private readonly object _gate = new();
     private readonly FscpSimulationEngine _engine = new();
+    private readonly PhoneSensorService _phone;
+    private bool _usePhoneSensors = true;
     private readonly System.Threading.Timer _timer;
     private bool _running = true;
     private TelemetrySnapshot _snapshot;
     public event Action<TelemetrySnapshot>? SnapshotChanged;
 
-    public SimulationTelemetryService()
+    public SimulationTelemetryService(PhoneSensorService phone)
     {
+        _phone = phone;
         _engine.AddEvent("FSCP DETERMINISTIC SIMULATION SESSION CREATED");
-        _snapshot = BuildSnapshot(_engine.Step());
+        _snapshot = BuildSnapshot(StepLocked());
         _timer = new System.Threading.Timer(OnTimer, null, 250, 250);
     }
     public TelemetrySnapshot Current { get { lock (_gate) return _snapshot; } }
 
     public void Pause() { lock (_gate) { _running = false; _engine.AddEvent("SIMULATION PAUSED"); PublishLocked(); } }
     public void Resume() { lock (_gate) { _engine.StopReplay(); _running = true; _engine.AddEvent("SIMULATION RESUMED"); PublishLocked(); } }
+    public bool UsingPhoneSensors { get { lock (_gate) return _usePhoneSensors; } }
+    public void TogglePhoneSensors() => Mutate(() =>
+    {
+        _usePhoneSensors = !_usePhoneSensors;
+        _engine.AddEvent(_usePhoneSensors ? "DATA SOURCE: PHONE SENSORS" : "DATA SOURCE: DETERMINISTIC SIMULATION");
+    });
     public void ToggleImuFault() => Mutate(_engine.ToggleImuFault);
     public void ToggleGpsFault() => Mutate(_engine.ToggleGpsFault);
     public void ToggleRangeFault() => Mutate(_engine.ToggleRangeFault);
@@ -61,10 +70,25 @@ public sealed class SimulationTelemetryService : IDisposable
         lock (_gate)
         {
             if (!_running) return;
-            PublishLocked(_engine.Step());
+            PublishLocked(StepLocked());
         }
     }
-    private void PublishLocked() => PublishLocked(_engine.Step());
+    private void PublishLocked() => PublishLocked(StepLocked());
+    private FscpSimulationEngine.SimulationFrame StepLocked()
+    {
+        _engine.External = _usePhoneSensors ? ReadPhone() : null;
+        return _engine.Step();
+    }
+    private FscpSimulationEngine.ExternalSample ReadPhone()
+    {
+        var r = _phone.Current;
+        var now = DateTimeOffset.UtcNow;
+        var imuFresh = r.OrientationAt is { } o && now - o < TimeSpan.FromMilliseconds(500);
+        var gnssFresh = r.LocationAt is { } l && now - l < TimeSpan.FromSeconds(2);
+        return new FscpSimulationEngine.ExternalSample(r.RollDegrees, r.PitchDegrees, r.HeadingDegrees,
+            r.GpsAltitudeMeters ?? r.PressureAltitudeMeters, r.GroundSpeedMetersPerSecond, r.BatteryPercent,
+            imuFresh, gnssFresh);
+    }
     private void PublishLocked(FscpSimulationEngine.SimulationFrame frame)
     {
         _snapshot = BuildSnapshot(frame);
@@ -87,7 +111,8 @@ public sealed class SimulationTelemetryService : IDisposable
             f.Events.TakeLast(12).Reverse().ToArray(), f.FabricValidity, f.DecisionReason,
             f.DecisionKind, sensors, f.SupervisorHealthy, f.DeadlineMet,
             f.OverflowInjectionEnabled, _engine.IsReplaying, _engine.ReplayIndex,
-            _engine.RecordedFrames, "local-deterministic-session", f.Hash);
+            _engine.RecordedFrames, _usePhoneSensors ? "phone-sensor-session" : "local-deterministic-session", f.Hash,
+            _usePhoneSensors, _phone.Current.Status);
     }
     public void Dispose() => _timer.Dispose();
 }

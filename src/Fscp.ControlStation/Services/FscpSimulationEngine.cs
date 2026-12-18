@@ -47,6 +47,14 @@ internal sealed class FscpSimulationEngine
         double? AgeMilliseconds, int QueueDepth, int QueueCapacity, int HighWatermark,
         long AcceptedCount, long OverflowCount, bool OverflowLatched);
 
+    /// <summary>Optional live measurements (e.g. from the host phone) that replace synthetic values.</summary>
+    internal sealed record ExternalSample(
+        double? Roll, double? Pitch, double? Heading, double? Altitude, double? Speed, double? Battery,
+        bool ImuSampleFresh, bool GnssSampleFresh);
+
+    /// <summary>When set, IMU/GNSS ingress only accepts a sample if the live source delivered a fresh one.</summary>
+    internal ExternalSample? External { get; set; }
+
     internal long Tick => _tick;
     internal int RecordedFrames => _recording.Count;
     internal bool IsReplaying => _replayIndex >= 0;
@@ -80,7 +88,9 @@ internal sealed class FscpSimulationEngine
         for (var i = 0; i < _channels.Length; i++)
         {
             var c = _channels[i];
-            var failed = i == 0 ? _imuFault : i == 1 ? _gpsFault : _rangeFault;
+            var failed = i == 0 ? _imuFault || External is { ImuSampleFresh: false }
+                : i == 1 ? _gpsFault || External is { GnssSampleFresh: false }
+                : _rangeFault;
             if (!failed)
             {
                 if (c.Queue.Count >= c.Capacity) { c.Overflow++; c.OverflowLatched = true; }
@@ -125,9 +135,9 @@ internal sealed class FscpSimulationEngine
         var events = _events.ToArray();
         var frame = new SimulationFrame(_tick, now, fabric, kind, reason, sensorFrames,
             supervisorHealthy, deadlineMet, _holdDrain,
-            Math.Sin(t * .42) * 4.5, Math.Sin(t * .31) * 2.2,
-            (184 + t * 1.7) % 360, 24.8 + Math.Sin(t * .18) * .35,
-            5.4 + Math.Sin(t * .22) * .25, Math.Max(0, 96 - t * .015),
+            External?.Roll ?? Math.Sin(t * .42) * 4.5, External?.Pitch ?? Math.Sin(t * .31) * 2.2,
+            External?.Heading ?? (184 + t * 1.7) % 360, External?.Altitude ?? 24.8 + Math.Sin(t * .18) * .35,
+            External?.Speed ?? 5.4 + Math.Sin(t * .22) * .25, External?.Battery ?? Math.Max(0, 96 - t * .015),
             [4210 + Math.Sin(t) * 35, 4180 + Math.Sin(t + 1) * 30,
              4250 + Math.Sin(t + 2) * 32, 4200 + Math.Sin(t + 3) * 28],
             events, "");
