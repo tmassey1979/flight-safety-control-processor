@@ -1,6 +1,6 @@
 # ADR 0008: Flight Control Laws from an Integrated Open-Source Autopilot
 
-- **Status:** Accepted in direction (owner decision, 2026-12-21). Autopilot choice proposed below, pending owner confirmation.
+- **Status:** Accepted (owner decisions, 2026-12-21: integrate an autopilot; ArduPilot chosen over PX4)
 - **Relates to:** ADR 0007 (onboard ESCs), FSCP-S-005, S-008, S-009, F-011, new F-012 and F-013
 - **Scope:** where flight control laws come from and how their outputs reach the ESCs
 
@@ -27,7 +27,7 @@ control laws.
 4. Motor layout (quad, hex, octo, coaxial X8; up to 8 motors) is configured in the autopilot's frame
    settings and mirrored in an FSCP layout register. The PL refuses to drive outputs when the two
    disagree or the layout is invalid (F-011).
-5. **Proposed autopilot: ArduPilot**, subject to owner confirmation:
+5. **Autopilot: ArduPilot** (owner choice). Rationale:
    - Upstream ArduPilot already has a Linux HAL with Zynq targets (`libraries/AP_HAL_Linux/hwdef/zynq`,
      `hwdef/ocpoc_zynq`) and an FPGA-register PWM output driver (`RCOutput_ZYNQ`). That is the same pattern
      needed here: motor outputs as memory-mapped PL registers. A K26 board port can start from it.
