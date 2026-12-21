@@ -4,7 +4,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 
 ## Change log
 
-- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added (control laws from integrated ArduPilot, ADR 0008). See `docs/decisions/README.md`.
+- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added (control laws from integrated ArduPilot, ADR 0008). S-011 proposed (FPGA keeps stable flight and avoids obstacles, ADR 0010, pending owner choice). See `docs/decisions/README.md`.
 
 ## System-level goals
 
@@ -62,6 +62,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-S-008 | Actuator outputs shall default to a defined safe (motors-off) state on reset, unconfigured FPGA, supervisor fault, stale authority, or loss of the output boundary's refresh, enforced in hardware independent of software. | Fault injection, power-up/reset bench test |
 | FSCP-S-009 | ESC power shall require a separate hardware arming interlock and an emergency power-cut path that do not depend on the FPGA, the processors, or software. | Hardware review, bench test |
 | FSCP-S-010 | Bench testing of actuator outputs shall follow a documented procedure (props removed, current-limited supply, physical kill switch) until a hazard analysis approves otherwise. | Test procedure review |
+| FSCP-S-011 | *(Proposed 2026-12-21, owner requirement, ADR 0010, not yet accepted.)* The FPGA shall maintain stable flight and avoid obstacles detected by the radar and other sensors, overriding the autopilot when its commands are missing, stale, implausible or would violate the verified attitude or obstacle envelope. The faults the FPGA cannot recover from (its own failure, power loss, loss of all IMUs, undetected obstacles) shall be documented with their mitigations. | Simulation, fault injection, formal properties, hazard analysis |
 | FSCP-S-006 | No simulation result shall be described as flightworthiness or certification evidence. | Documentation review |
 | FSCP-S-007 | Common-cause and shared-resource failure modes shall be explicitly considered when claiming partition independence. | Safety architecture review |
 
