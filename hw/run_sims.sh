@@ -22,7 +22,7 @@ python3 -I hw/scripts/gen_governor_vectors.py "$BUILD/governor_golden.txt"
 run_tb() {
   local top="$1"; shift
   echo "== $top"
-  verilator --binary --timing -Wno-TIMESCALEMOD -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINCONNECTEMPTY \
+  verilator --binary --timing --assert -Wno-TIMESCALEMOD -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Wno-PINCONNECTEMPTY \
     "${RTL[@]}" "hw/tb/$top.sv" --top-module "$top" -Mdir "$BUILD/obj_$top" >/dev/null
   "$BUILD/obj_$top/V$top" "$@"
 }
@@ -32,4 +32,8 @@ run_tb tb_fscp_fabric_golden +VECTORS="$BUILD/fabric_golden.txt"
 run_tb tb_fscp_governor_golden +VECTORS="$BUILD/governor_golden.txt"
 run_tb tb_fscp_supervisor_boundary
 run_tb tb_fscp_core
+run_tb tb_fscp_core_stress +SEED=1 +OPS=3000
+for seed in 2 3 4 5; do
+  "$BUILD/obj_tb_fscp_core_stress/Vtb_fscp_core_stress" +SEED=$seed +OPS=3000
+done
 echo "== all hardware testbenches passed"

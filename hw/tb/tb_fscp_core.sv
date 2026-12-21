@@ -19,6 +19,8 @@ module tb_fscp_core;
   logic [1:0]  s_axil_bresp, s_axil_rresp;
   logic [31:0] s_axil_rdata;
 
+  logic    s_smp_valid = 0, s_smp_ready;
+  sample_t s_smp_data = '0;
   fscp_core #(.NUM_SRC(4), .FIFO_DEPTH(4)) dut (.*);
 
   int errors = 0;
@@ -141,9 +143,62 @@ module tb_fscp_core;
     axi_read(8'h98, r); check("unknown-source push counted", r, 1);
     axi_write(8'h04, 32'h8);
 
+    // ---- PL stream ingress, collision, and overflow -> DEGRADED ----
+    read_now(t);
+    @(posedge clk); #1;
+    for (int k = 0; k < 4; k++) begin   // stream: source 2, seq 2..5
+      s_smp_valid = 1;
+      s_smp_data = '{source_id: 4'd2, seq_num: 32'(2 + k), timestamp_ns: t,
+                     payload_version: 8'd1, digest_present: 1'b1, integrity_ok: 1'b1};
+      @(posedge clk); #1;
+    end
+    s_smp_valid = 0;
+    repeat (4) @(posedge clk);
+    axi_read(8'hE8, r); check("snapshot register holds old seq until next snapshot", r, 1);
+    axi_write(8'h04, 32'h2);
+    axi_read(8'hE8, r); check("src2 latest seq after stream", r, 5);
+    // Collision: AXI push in the same cycle as a stream sample is refused.
+    axi_write(8'h08, 32'd6); axi_write(8'h14, {14'b0, 1'b1, 1'b1, 8'd1, 4'b0, 4'd3});
+    fork
+      axi_write(8'h04, 32'h1);
+      begin
+        // hold the stream valid across the AXI write so they coincide
+        s_smp_valid = 1;
+        s_smp_data = '{source_id: 4'd1, seq_num: 32'd2, timestamp_ns: t,
+                       payload_version: 8'd1, digest_present: 1'b1, integrity_ok: 1'b1};
+        repeat (4) @(posedge clk);
+        #1 s_smp_valid = 0;
+      end
+    join
+    axi_read(8'hBC, r); check("inject collision counted", r, 1);
+    // Overflow: hold the drain, stream 6 samples into a depth-4 queue.
+    axi_write(8'h34, 32'h1);
+    @(posedge clk); #1;
+    for (int k = 0; k < 6; k++) begin
+      s_smp_valid = 1;
+      s_smp_data = '{source_id: 4'd0, seq_num: 32'(10 + k), timestamp_ns: t,
+                     payload_version: 8'd1, digest_present: 1'b1, integrity_ok: 1'b1};
+      @(posedge clk); #1;
+    end
+    s_smp_valid = 0;
+    axi_read(8'hC0, r);
+    check("src0 queue depth at capacity", r[15:8], 4);
+    check("src0 overflow latched", r[5], 1);
+    axi_write(8'h34, 32'h0);
+    axi_write(8'h04, 32'h8);
+    axi_write(8'h04, 32'h2);
+    axi_read(8'h88, status);
+    check("overflow latches ingress DEGRADED", status[1:0], FV_DEGRADED);
+    check("overflow bit in status", status[16], 1);
+    submit(30, 1, 0, RC_POLICY_BASE);
+    axi_read(8'h8C, r);
+    check("degraded ingress -> DEGRADED decision", r[17:16], DK_DEGRADED);
+    check("degraded reason", r[25:18], RC_STATE_DEGRADED);
+    axi_write(8'h04, 32'h8);
+
     // ---- no software path into the boundary (FSCP-SYS-003, F-001) ----
     for (int a = 0; a < 256; a += 4)
-      if (a != 8'h04) axi_write(8'(a), 32'hFFFF_FFFF);
+      if (a != 8'h04 && a != 8'h34) axi_write(8'(a), 32'hFFFF_FFFF);
     axi_read(8'h9C, r); check("blind register writes record nothing", r, 2);
     axi_write(8'h1C, 32'h1, 4'h3);
     check("partial-strobe write refused", last_bresp, 2'b10);

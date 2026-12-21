@@ -42,7 +42,21 @@ same script (`.github/workflows/hw-sim.yml`).
 | `tb_fscp_fabric_golden` | Validator + snapshot vs `sensor_fabric.py`: about 5,000 golden vectors (all sample statuses; VALID/DEGRADED/INVALID snapshots) |
 | `tb_fscp_governor_golden` | Governor vs `governor.py`: 5,000 golden vectors plus RTL-only directed cases |
 | `tb_fscp_supervisor_boundary` | Heartbeat early/late, deadline met/missed/overlap, every boundary rejection class |
-| `tb_fscp_core` | Whole core through AXI only: fail-closed start-up, ingress to boundary flow, supervisor loss, no software write path into the boundary |
+| `tb_fscp_core` | Whole core through AXI and the sample stream port: fail-closed start-up, ingress to boundary flow, stream/AXI collision, forced queue overflow leading to a DEGRADED decision, supervisor loss, no software write path into the boundary |
+| `tb_fscp_core_stress` | Randomized stream and AXI traffic (5 seeds × 3,000 operations), with a fault phase at the end. Checks that every request is decided and reaches the boundary, while the safety assertions run |
+
+### Safety assertions
+
+`fscp_core.sv` carries SystemVerilog assertions that run in every simulation (`verilator --assert`) and are excluded from synthesis:
+
+- each request gets exactly one decision, on the next cycle (F-002)
+- ACCEPT/CONSTRAIN only with a healthy supervisor, a met deadline and VALID state (S-001, F-009)
+- the boundary records only governor ACCEPT/CONSTRAIN decisions, at most one per cycle (SYS-003, F-001)
+- without a snapshot, state is MISSING, never VALID (S-001)
+- queues never exceed capacity, and overflow latches never clear (RT-003, RT-004)
+- a latched heartbeat fault keeps the supervisor unhealthy (S-002)
+
+The assertions were checked against a deliberately broken governor (one that accepts when the supervisor is unhealthy), and the assertion fired.
 
 Vivado synthesis is scripted (`vivado/synth_ooc.tcl`, part
 `xck26-sfvc784-2LV-c`, 100 MHz placeholder clock) but **has not been run**.
@@ -56,7 +70,7 @@ No utilization or timing claims exist yet.
 | FSCP-SYS-002 | snapshot assembler | fabric golden |
 | FSCP-SYS-003, F-001, F-009 | core: boundary fed only by governor port; no AXI write path | tb_fscp_core (blind writes) |
 | FSCP-SYS-005, F-005 | supervisor | tb_fscp_supervisor_boundary, tb_fscp_core |
-| FSCP-SYS-006, RT-004 | bounded FIFOs, bounded record buffer | tb_fscp_bounded_fifo |
+| FSCP-SYS-006, RT-004 | bounded FIFOs, bounded record buffer | tb_fscp_bounded_fifo, core assertions |
 | FSCP-SYS-009 | intent enters only as request id + policy assessment | design review, tb_fscp_core |
 | FSCP-F-002, F-003 | governor decision kind, reason, state sequence | governor golden |
 | FSCP-F-004 | validator statuses, per-source validity | fabric golden |
@@ -73,5 +87,6 @@ No utilization or timing claims exist yet.
 - Carrier board and SOM grade (commercial/industrial) not yet chosen. Pin constraints and the block design wait on that.
 - Vivado version not pinned. Synthesis/timing not yet run.
 - All widths, depths, rates and the 100 MHz clock are placeholders. The requirements allocate none.
-- Samples arrive via AXI writes (bench emulation). A real PL ingress stream port is future work.
+- The sample stream port (`s_smp_*`) is the PL ingress path. Sensor interface front ends (SPI/UART/etc. decoders) that feed it are future work and depend on the carrier board.
+- `FAULT_INJECT` (0x34) is a bench-only hook. It should be compiled out or locked before any build intended for more than bench experiments.
 - The supervisor shares clock, reset, power and silicon with what it monitors. It is not an independent supervisor.
