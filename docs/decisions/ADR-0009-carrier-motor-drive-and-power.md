@@ -45,7 +45,8 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
    to PL pins. Parts and pins are in `docs/hardware/k26-carrier-sensors.md`; six radar + ToF obstacle pods
    (TI IWR6843AOP + ST VL53L8CX) on two CAN-FD buses are in `docs/hardware/k26-carrier-obstacle-sensing.md`.
    New flight-sensor pins use HP banks 64 (channel A) and 65 (channel B) at VCCO = 1.8 V, because the
-   3.3 V HD banks are full.
+   3.3 V HD banks are full. The owner approved the pod plan on condition that one IWR6843AOP evaluation
+   board is bench-tested on small obstacles before six pods are built.
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # K26 carrier: radar and obstacle sensing
 
-Status: proposed 2026-12-21, after Terry asked that the FPGA keep the vehicle stable and avoid obstacles seen by radar and the other sensors. Terry then chose "FPGA flies everything" (ADR-0010, FSCP-F-014): the PL does estimation, stabilization, mixing and obstacle avoidance. Parts are subject to stock check.
+Status: approved by Terry 2026-12-21 (evaluation-board test first, see below). Started after Terry asked that the FPGA keep the vehicle stable and avoid obstacles seen by radar and the other sensors. Terry then chose "FPGA flies everything" (ADR-0010, FSCP-F-014): the PL does estimation, stabilization, mixing and obstacle avoidance. Parts are subject to stock check.
 
 ## What the FPGA needs
 
@@ -51,9 +51,13 @@ About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well
 
 **Power budget:** an IWR6843AOP pod is on the order of 1 to 2 W while chirping (confirm from TI's power calculator). Budget 2 W x 6 = **12 W on the 5 V rail**, about 2.4 A extra. The 5 V main buck must grow accordingly.
 
-## ArduPilot side
+## Ground station / A53 side
 
-ArduPilot also gets the obstacle picture: the FSCP forwards a fused 360 degree distance set over MAVLink `OBSTACLE_DISTANCE`, which ArduPilot reads through its `AP_Proximity_MAV` backend (checked in ArduPilot source) for its own avoidance. The FPGA's own avoidance does not depend on that path.
+ArduPilot is dropped (ADR-0010), so nothing outside the PL needs the obstacle data to fly. The PL may copy a fused 360 degree distance set to the A53 (status registers) for display and logging in the control station only.
+
+## Decision and next step
+
+- **Terry approved the six-pod plan on 2026-12-21**, on the condition that **one TI IWR6843AOP evaluation board is bought and bench-tested on small obstacles (wires, branches, thin poles) before six pods are built.** Pod board layout waits for that result.
 
 ## Still open
 
