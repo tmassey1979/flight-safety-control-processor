@@ -14,11 +14,12 @@ FSCP's end goal is a specialized computing system for a passenger eVTOL: it rece
 |---|---|---|
 | Prototype platform | AMD Kria K26 SOM (prototype, not the end-state chip) | ADR 0001, ADR 0002 |
 | RTL language and verification | SystemVerilog; Verilator/Icarus simulation, SVA assertions, golden vectors from the Python model | ADR 0005, `hw/README.md` |
-| Carrier board | Custom K26 carrier with all IMUs and sensors, power management and ESCs onboard (architecture in `docs/hardware/k26-carrier-architecture.md`; schematic tool Flux.ai if connected, otherwise KiCad) | ADR 0006 |
+| Carrier board | Custom K26 carrier with all IMUs and sensors, power management and ESCs onboard (architecture in `docs/hardware/k26-carrier-architecture.md`; schematic in KiCad under `hw/carrier/`, Flux.ai revisited later) | ADR 0006 |
 | PL pin plan | Sensor channel A in HD bank 43 and channel B in bank 44, generated from AMD board and package files | `docs/hardware/k26-custom-carrier-io-plan.md` |
 | Onboard ESCs | Allowed, driven only from the output-authority boundary, with a hardware motors-off safe state, an independent arming interlock and emergency cut, and a bench-test procedure | ADR 0007, FSCP-S-005 (revised), S-008, S-009, S-010 |
 | Motor count and layouts | Up to 8 motors; quad, hex, octo or coaxial X8 as a validated configuration. An invalid layout keeps every motor off | FSCP-F-011 |
 | Motor drive and power | 8 onboard 3-phase inverters with heavy-duty 60 V MOSFETs (design point up to 6S, 40 A per motor, proposed); hardware safe-state gate and arming/emergency-cut loop; onboard power management with separate A/B sensor rails | ADR 0009, `docs/hardware/k26-carrier-architecture.md` |
+| Logic power | TPS26630 eFuse input, LM5148 5 V, TPS62813 3.3 V I/O, one TPS7A2033 LDO per sensor channel, INA238 rail monitors; sequenced by the K26 (draft schematic) | `docs/hardware/k26-carrier-power-block.md` |
 | Sensors | Dissimilar A/B channels: IMUs ICM-45686 / BMI088 plus ASM330LHHX third vote, baros BMP390 / DPS310, dual NEO-F9P GNSS with GPS yaw, IIS2MDC onboard and RM3100 off-board mag, VL53L1X rangefinder, PMW3901 optical flow, INA228/INA238 power and TMP117 temperature monitors. All have ArduPilot drivers | `docs/hardware/k26-carrier-sensors.md` |
 | Flight processor | ArduPilot on the K26 built-in ARM (A53) cores; optional external ESP32-DevKit1 header as an experimental fallback, behind the same gate | ADR 0008, ADR 0009 |
 | Flight control laws | Integrated ArduPilot (chosen over PX4) running on the A53/Linux cores. Its motor setpoints pass through the FSCP governor and output boundary. The in-flight response to autopilot faults is still open for hazard analysis | ADR 0008, FSCP-F-012, F-013 |

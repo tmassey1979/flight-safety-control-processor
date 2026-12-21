@@ -28,7 +28,7 @@ allows onboard ESCs behind the output-authority boundary; ADR 0008 puts flight c
 5. **Arming and emergency cut (S-009).** ESC battery power goes through a high-side MOSFET switch with
    precharge. Its enable is a hardwired series loop (arming plug or key, emergency-stop input, bench-mode
    jumper). No FPGA, processor or software signal can close it; the K26 only reads its state.
-6. **Power management onboard.** Input protection (ideal diode, eFuse, TVS), digital rail monitors on a
+6. **Power management onboard.** Input protection (eFuse with reverse-blocking FET, TVS), digital rail monitors on a
    PS-side I2C, 5 V main for the SOM, 3.3 V VCCO for HD banks 43 to 45 sequenced after SOM power-good,
    separate low-noise 3.3 V rails for sensor channels A and B, and ESC-side logic powered from the
    switched ESC bus.

@@ -41,7 +41,7 @@ Still open (from ADR-0008): does ArduPilot read the sensors directly (SPI/I2C/UA
 
 ## 3. Power management
 
-- **Input**: battery cell count and max current **TBD** (sets FET ratings, bulk caps, connector). Reverse-polarity protection (ideal diode controller), eFuse/hot-swap on the logic branch, TVS for regen spikes from ESCs.
+- **Input**: battery cell count and max current **TBD** (sets FET ratings, bulk caps, connector). Reverse-polarity protection and eFuse in one part on the logic branch (see `k26-carrier-power-block.md`), TVS for regen spikes from ESCs.
 - **Sensing**: high-side shunt on the ESC bus plus digital power monitors (INA-class) on each logic rail. The external BMS stays on the RS-485 link already in the pin plan (`bms_*`, bank 45).
 - **Rails**:
   - 5 V main buck for K26 `VCC_SOM` and peripherals. Size from DS987 SOM max power plus margin (KV260/KR260 kits feed the SOM 5 V; confirm current from DS987).
