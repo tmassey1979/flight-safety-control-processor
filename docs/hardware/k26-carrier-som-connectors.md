@@ -29,5 +29,5 @@ K26 board; its 205 PL pins match AMD's board file. The other pins were compared 
 
 - KiCad ERC has not been run.
 - Compare the footprint and pin numbering with Samtec's drawing and AMD's mating rules before layout.
-- PS MIO SPI (ASM330LHHX, PMW3901) and its 1.8 V level shifting come with the sensor sheet. MIO 38 to 43 are kept for it.
+- PS MIO SPI on MIO 38 to 43 (ASM330LHHX, PMW3901) and its 1.8 V level shifting are on the [sensor sheet](k26-carrier-sensors.md).
 - USB is not connected.

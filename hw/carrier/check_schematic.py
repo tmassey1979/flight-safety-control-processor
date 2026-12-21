@@ -30,9 +30,34 @@ exp|={'U13':{'1':'ETH_MDI0_P','2':'ETH_MDI0_N','4':'ETH_MDI1_P','5':'ETH_MDI1_N'
 'J2':{'D40':'ETH_TXC','D41':'ETH_TXD0','D42':'ETH_TXD1','C42':'ETH_TXD2','C43':'ETH_TXD3','C44':'ETH_TX_CTL','B44':'ETH_RXC','B45':'ETH_RXD0','B46':'ETH_RXD1','A42':'ETH_RXD2','A43':'ETH_RXD3','A44':'ETH_RX_CTL','D44':'ETH_MDC','D45':'ETH_MDIO',
  'D34':'SD_D0_H','C34':'SD_D1_H','C35':'SD_D2_H','C36':'SD_D3_H','B36':'SD_CMD_H','B37':'SD_CLK_H','D33':'SD_CD_L','D32':'ETH_RST_L','D28':'SD_PWR_EN'}}
 ct=[pin.get(('J6',p)) for p in('12','6','1','7')]; ok(len(set(ct))==4 and 'GND' not in ct,'separate centre taps')
+# Sensors: pin numbers retyped from the data sheets
+gnd=lambda *p:{str(k):'GND' for k in p}
+exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_A','12':'imu_a_cs_n','13':'imu_a_sclk','14':'imu_a_mosi'},
+'U21':{'1':'V3V3_A','2':'air_a_sclk',**gnd(3,8,9),'4':'air_a_mosi','5':'air_a_miso','6':'air_a_cs_n','7':'air_a_drdy','10':'V3V3_A'},
+'U22':{'3':'V3V3_B','11':'V3V3_B',**gnd(2,4,6,7),'5':'imu_b_cs2_n','14':'imu_b_cs_n','8':'imu_b_sclk','9':'imu_b_mosi','10':'imu_b_miso','15':'imu_b_miso','16':'imu_b_drdy','12':'imu_b_drdy2'},
+'U23':{**gnd(1,7),'2':'air_b_cs_n','3':'air_b_mosi','4':'air_b_sclk','5':'air_b_miso','6':'V3V3_B','8':'V3V3_B'},
+'U26':{'1':'mag_scl','3':'V3V3_IO','4':'mag_sda','5':'MAG_C1',**gnd(6,8),'7':'mag_drdy','9':'V3V3_IO','10':'V3V3_IO'},
+'U27':{'1':'V3V3_IO','2':'mag_sda','4':'mag_scl','5':'GND','6':'MAG_DSCLM','7':'MAG_DSCLP','8':'MAG_DSDAP','9':'MAG_DSDAM','10':'V5_AUX'},
+'U28':{'1':'V3V3_IO','11':'V3V3_IO',**gnd(2,3,4,6,12),'9':'HK_I2C_SDA','10':'HK_I2C_SCL'},
+'U29':{'1':'HK_I2C_SCL','2':'GND','4':'GND','5':'V3V3_IO','6':'HK_I2C_SDA'},'U30':{'1':'HK_I2C_SCL','2':'GND','4':'V3V3_IO','5':'V3V3_IO','6':'HK_I2C_SDA'},
+'U33':{'12':'ASM_CS_N','13':'PS_SPI_SCK','14':'PS_SPI_MOSI','1':'PS_SPI_MISO','4':'ASM_INT1','5':'V3V3_IO','8':'V3V3_IO',**gnd(2,3,6,7)},
+'U34':{'19':'FLOW_CS_N','17':'PS_SPI_SCK','16':'PS_SPI_MOSI','18':'PS_SPI_MISO','2':'V1V9_FLOW','3':'V3V3_IO','4':'FLOW_VREG','7':'FLOW_RST_N',**gnd(1,21,29)},
+'U35':{'1':'V3V3_IO','2':'GND','3':'V3V3_IO','5':'V1V9_FLOW'}}
+for u,c,o in(('U24','A','B'),('U25','B','A')):
+    l=c.lower(); exp[u]={'2':f'GNSS_{c}_RFIN','7':f'GNSS_{c}_VRF','33':f'V3V3_{c}','34':f'V3V3_{c}','36':f'V3V3_{c}','42':f'gnss_{l}_rx','43':f'gnss_{l}_tx','49':f'gnss_{l}_rst_n','53':f'gnss_{l}_pps','26':f'GNSS_{c}_RXD2','27':f'GNSS_{c}_TXD2',**gnd(1,3,12,14,32,37,38,41,48,55)}
+# Level shifters end to end: MIO pin on SOM240_1 -> shifter A side -> B side, UG1085 SPI0 map on MIO 38-43
+for mio,a,u,pa,pb,b in(('B32','PS_SPI_SCK_1V8','U31','4','13','PS_SPI_SCK_R'),('A36','PS_SPI_MOSI_1V8','U31','5','12','PS_SPI_MOSI_R'),('A34','ASM_CS_1V8','U31','6','11','ASM_CS_R'),('B34','FLOW_CS_1V8','U31','7','10','FLOW_CS_R'),
+  ('A35','PS_SPI_MISO_1V8','U32','2','7','PS_SPI_MISO'),('B33','ASM_INT1_1V8','U32','3','6','ASM_INT1')):
+    exp['J2'][mio]=a; exp.setdefault(u,{}).update({pa:a,pb:b})
+exp['U31'].update({'1':'V1V8_PS','2':'V1V8_PS','3':'V1V8_PS',**gnd(8,9,14,15),'16':'V3V3_IO'}); exp['U32'].update({'1':'V1V8_PS',**gnd(4,5),'8':'V3V3_IO'})
+import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
-import pathlib
+# Channel separation: a part on V3V3_A must not also touch V3V3_B, and only the two moving-base resistors may join A and B nets
+side=lambda n:'A' if n=='V3V3_A' or re.match(r'(imu_a|air_a|gnss_a|GNSS_A)_',n) else 'B' if n=='V3V3_B' or re.match(r'(imu_b|air_b|gnss_b|GNSS_B)_',n) else ''
+part=collections.defaultdict(set)
+for (r,p),n in pin.items(): part[r].add(side(n))
+ok({r for r,s in part.items() if {'A','B'}<=s and r!='J3'}=={'R111','R121'},f"A/B coupling {[r for r,s in part.items() if {'A','B'}<=s]}")
 H=pathlib.Path(__file__).resolve().parent/'../../docs/hardware/k26-custom-carrier-io-table.md'
 tab={(m[2],f'{m[3]}{int(m[4]):02d}'):m[1] for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| SOM240_(\d)_([A-D])(\d+) \|',H.read_text(),re.M)}
 ok(len(tab)>=54,'pin table')
@@ -43,11 +68,13 @@ ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SO
 for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
-offsheet={'EFUSE_SHDN_N'}|set(tab.values())|{'imu_b_cs2_n','imu_b_drdy2'}
+sens=re.compile(r'(imu|air|gnss|mag)_')
+offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}
-a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}; print({k:hex(v) for k,v in a.items()}); ok(len(set(a.values()))==4 and 0x40 not in a.values(),'I2C clash')
+a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}; print({k:hex(v) for k,v in a.items()}); a|={'U28':0x29,**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}
+ok(len(set(a.values()))==7 and 0x40 not in a.values(),'I2C clash')
 Rt=887+75+40.2
 print('UVLO %.2f V, OVP %.2f V, eFuse limit %.2f A, PG %.2f V'%(1.2*Rt/115.2,1.2*Rt/40.2,18/3.65,1.2*(499+71.5)/71.5))
 v=.6*(1+88.7/19.6); r=.002*88.7/108.3
