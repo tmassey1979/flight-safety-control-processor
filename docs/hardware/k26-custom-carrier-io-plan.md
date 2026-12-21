@@ -120,3 +120,16 @@ python -I hw/scripts/gen_k26_io_plan.py XilinxBoardStore/boards/Xilinx/k26c/1.4/
 - AMD Kria platform XDCs used for cross-check: https://github.com/Xilinx/kria-vitis-platforms
 - AMD UG1091, Kria SOM Carrier Card Design Guide: https://docs.amd.com/r/en-US/ug1091-carrier-card-design
 - AMD DS987, K26 SOM Data Sheet: https://docs.amd.com/r/en-US/ds987-k26-som
+
+## Update 2026-12-21: flight sensors added for PL flight control (ADR 0009, ADR 0010)
+
+The FPGA now flies the vehicle (ADR 0010), so the carrier thread routed all flight sensors to the PL (PR 10, `docs/hardware/k26-carrier-sensors.md`). The generator now allocates a second group, `NEW_SIGNALS`, **after** the original signals, so no earlier pin moved:
+
+- Bank 44: BMI088 second chip select and gyro data-ready (`imu_b_cs2_n` AB14, `imu_b_drdy2` AB15 on the HDGC P pin).
+- HP bank 64 (channel A, VCCO 1.8 V, LVCMOS18): PMW3901 optical flow SPI, obstacle CAN-FD bus OBST-A, and pod enables 0 to 2.
+- HP bank 65 (channel B, VCCO 1.8 V, LVCMOS18): ASM330LHHX IMU_C SPI, obstacle CAN-FD bus OBST-B, pod enables 3 to 5, and the INA228 battery-monitor I2C.
+- The data-ready and motion inputs are on clock-capable pins (`_GC_`/`HDGC`).
+- `imu_a_rst_n`, `imu_b_rst_n` and `air_b_drdy` are no longer used. Their pins stay spare, and they are reserved so the allocation stays stable.
+- Bank 45 spares are reserved for the ESC output group. That group will be added as a separate reviewed output-authority group (ADR 0007).
+
+Still to check in Vivado: the I/O planning DRC, and the 1.8 V I/O levels of each part against its data sheet.
