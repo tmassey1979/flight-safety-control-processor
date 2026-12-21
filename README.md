@@ -19,10 +19,11 @@ FSCP's end goal is a specialized computing system for a passenger eVTOL: it rece
 | Onboard ESCs | Allowed, driven only from the output-authority boundary, with a hardware motors-off safe state, an independent arming interlock and emergency cut, and a bench-test procedure | ADR 0007, FSCP-S-005 (revised), S-008, S-009, S-010 |
 | Motor count and layouts | Up to 8 motors; quad, hex, octo or coaxial X8 as a validated configuration. An invalid layout keeps every motor off | FSCP-F-011 |
 | Motor drive and power | 8 onboard 3-phase inverters with heavy-duty 60 V MOSFETs (design point up to 6S, 40 A per motor, proposed); hardware safe-state gate and arming/emergency-cut loop; onboard power management with separate A/B sensor rails | ADR 0009, `docs/hardware/k26-carrier-architecture.md` |
+| Sensors | Dissimilar A/B channels: IMUs ICM-45686 / BMI088 plus ASM330LHHX third vote, baros BMP390 / DPS310, dual NEO-F9P GNSS with GPS yaw, IIS2MDC onboard and RM3100 off-board mag, VL53L1X rangefinder, PMW3901 optical flow, INA228/INA238 power and TMP117 temperature monitors. All have ArduPilot drivers | `docs/hardware/k26-carrier-sensors.md` |
 | Flight processor | ArduPilot on the K26 built-in ARM (A53) cores; optional external ESP32-DevKit1 header as an experimental fallback, behind the same gate | ADR 0008, ADR 0009 |
 | Flight control laws | Integrated ArduPilot (chosen over PX4) running on the A53/Linux cores. Its motor setpoints pass through the FSCP governor and output boundary. The in-flight response to autopilot faults is still open for hazard analysis | ADR 0008, FSCP-F-012, F-013 |
 | Chip emulator | Cycle-accurate C# model of `fscp_core`, checked cycle for cycle against the RTL, and shown in the app's CHIP tab | `hw/README.md`, `docs/control-station.md` |
-| Still open | SOM grade (commercial or industrial), Vivado version, ESC pins, sensor part numbers, battery cell count and per-motor current, single board vs. stacked logic/power boards, hazard analysis | `docs/roadmap.md` |
+| Still open | SOM grade (commercial or industrial), Vivado version, ESC pins, PS MIO pin choice for the extra sensors, stock check of selected parts, battery cell count and per-motor current, single board vs. stacked logic/power boards, hazard analysis | `docs/roadmap.md` |
 
 The full decision history is in [`docs/decisions/`](docs/decisions/README.md), and the requirements with their change notes are in [`docs/requirements/initial-requirements.md`](docs/requirements/initial-requirements.md).
 

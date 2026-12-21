@@ -1,6 +1,6 @@
 # K26 custom carrier board: architecture draft (v0.1)
 
-Status: draft v0.4 for Terry's review, 2026-12-21, updated for ADR-0007, ADR-0008 and FSCP-S-005/008/009/010, F-011, F-012. Nothing here is a schematic yet. Part numbers are candidates to check for stock and fit, not final picks. Numbers marked **TBD** are waiting on Terry.
+Status: draft v0.5 for Terry's review, 2026-12-21, updated for ADR-0007, ADR-0008 and FSCP-S-005/008/009/010, F-011, F-012; sensors selected 2026-12-21. Nothing here is a schematic yet. Part numbers are candidates to check for stock and fit, not final picks. Numbers marked **TBD** are waiting on Terry.
 
 Inputs: PR 8 pin plan (`docs/hardware/k26-custom-carrier-io-plan.md`, 54 PL pins on 3.3 V HD banks 43/44/45, channel A on bank 43, channel B on bank 44, shared/housekeeping on bank 45), AMD UG1091 (carrier card design), DS987 (K26 data sheet).
 
@@ -51,20 +51,23 @@ Still open (from ADR-0008): does ArduPilot read the sensors directly (SPI/I2C/UA
 - **ESC power switch**: see 5.2; separate from the logic rails.
 - **Sequencing/supervision**: a small sequencer or the PS-side PMU handles enable order; an independent windowed watchdog (TPS3431-class) closes the `sup_heartbeat` / `ext_wdt_ok` loop already in the pin plan.
 
-## 4. Sensors on board (maps to PR 8 pins)
+## 4. Sensors on board
 
-| Function | Channel A | Channel B | Candidate parts | Notes |
-|---|---|---|---|---|
-| IMU (SPI) | `imu_a_*` bank 43 | `imu_b_*` bank 44 | Use two *different* vendors for dissimilar redundancy, e.g. TDK ICM-4xxxx + Bosch BMI088 | Soft-mount or isolate from board flex; place over solid ground, far from ESC FETs |
-| Air data / baro (SPI) | `air_a_*` | `air_b_*` | Bosch BMP390, TE MS5611-class | Foam cover against prop wash and light |
-| GNSS (UART + PPS) | `gnss_a_*` | `gnss_b_*` | u-blox M10/F9-class modules | Antennas on u.FL; modules onboard, antennas can't be |
-| Magnetometer (I2C) | `mag_*` bank 45 | (single) | Bosch BMM350 / ST IIS2MDC-class | **Warning**: ESC currents on the same board will swamp an onboard mag. Plan a footprint for an off-board mag on a cable/mast as the fallback |
-| CAN-FD | `can_a_*` | `can_b_*` | TCAN1042-class transceivers | Feedback bus; ESC telemetry could come in here |
-| RS-485 (BMS) | `bms_*` | | THVD-class transceiver | |
-| Time ref | `time_pps_in` | | | |
-| Discretes | `disc_in[0:3]` | `disc_in[4:7]` | Protected inputs (series R + clamp) | |
+Parts were selected on 2026-12-21; the full table, ArduPilot driver for each, pin changes and rail budget are in [k26-carrier-sensors.md](k26-carrier-sensors.md). Summary:
 
-Spare HD pins: 2 on bank 43, 2 on bank 44, 11 on bank 45 (see pin table). PS MIO handles UART console, I2C housekeeping, SD/eMMC, Ethernet if wanted.
+| Function | Channel A (bank 43) | Channel B (bank 44) | Shared / PS MIO |
+|---|---|---|---|
+| IMU | TDK ICM-45686 | Bosch BMI088 (needs 2 extra pins) | ST ASM330LHHX (third vote, PS SPI) |
+| Baro | Bosch BMP390 | Infineon DPS310 | |
+| GNSS | u-blox NEO-F9P | u-blox NEO-F9P (moving-baseline GPS yaw with A) | |
+| Magnetometer | | | ST IIS2MDC onboard (`mag_*`), PNI RM3100 off-board on a cable |
+| Rangefinder / flow | | | ST VL53L1X, PixArt PMW3901 (PS I2C/SPI, facing down) |
+| Power / temp | | | TI INA228 (battery), 4x INA238 (rails), 2x TMP117 |
+| CAN-FD | TCAN1042-class (`can_a_*`) | TCAN1042-class (`can_b_*`) | |
+| RS-485 (BMS) | | | THVD-class (`bms_*`) |
+| Discretes | `disc_in[0:3]` | `disc_in[4:7]` | protected inputs (series R + clamp) |
+
+The onboard magnetometer will be disturbed by the motor drives; GPS yaw from the two F9Ps and the off-board RM3100 cover heading.
 
 ## 5. ESC section
 
