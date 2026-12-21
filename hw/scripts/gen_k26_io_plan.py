@@ -146,7 +146,11 @@ NEW_SIGNALS = [
 
 # Added 2026-12-21 for the crewed triple-lane architecture (ADR 0012; carrier thread
 # PR 10, docs/hardware/k26-lane-board.md). HP bank 66 at VCCO = 1.8 V. Phase 3, so no
-# earlier pin moves. "out_diff"/"in_diff" entries become a _p/_n pair on one IO pair (LVDS).
+# earlier pin moves. "out_diff"/"in_diff" entries reserve a whole IO pair. Since 2026-12-21
+# the CCDL runs over isolated full-duplex RS-485 (ISO1452, fail-safe when the other lane is
+# unpowered) instead of LVDS: the link is single-ended LVCMOS18 on the P pin, and the N pin
+# is left spare (kept reserved so a later move back to LVDS needs no re-pinning).
+CCDL_SINGLE_ENDED = True
 LANE_SIGNALS = [
     ("ccdl0_tx",   "out_diff", 66, False, "", "CCDL 0", "cross-channel link to the next lane, via isolated LVDS buffer"),
     ("ccdl0_rx",   "in_diff",  66, False, "", "CCDL 0", "cross-channel link from the next lane"),
@@ -162,6 +166,7 @@ LANE_SIGNALS = [
     ("vote_rx[3]", "in",  66, False, "", "Voter link", "voter 3"),
     ("lane_id[0]", "in",  66, False, "", "Lane identity", "board strap"),
     ("lane_id[1]", "in",  66, False, "", "Lane identity", "board strap"),
+    ("lane_id[2]", "in",  66, False, "", "Lane identity", "board strap; odd parity: valid codes [2:0] = 001, 010, 100 only (open wire reads 1)"),
 ]
 
 HD_BANKS = {43, 44, 45}
@@ -215,8 +220,14 @@ def allocate(som, pkg):
                 for side in ("P", "N"):
                     t = pairs[n][side]
                     pool.remove(t)
-                    plan.append(dict(port=f"{port}_{side.lower()}", dir=direction[:-5], bank=bank, pin=t[1], som=t[2],
-                                     pin_name=t[3], gc=False, chan=chan, iface=iface, note=note, diff=True))
+                    if CCDL_SINGLE_ENDED:
+                        plan.append(dict(port=port if side == "P" else f"{port}_nspare", bank=bank, pin=t[1], som=t[2],
+                                         dir=direction[:-5] if side == "P" else "spare", pin_name=t[3], gc=False,
+                                         chan=chan, iface=iface + (" (RS-485, single-ended)" if side == "P" else ""),
+                                         note=note.replace("LVDS", "RS-485") if side == "P" else "N pin of the reserved pair; spare"))
+                    else:
+                        plan.append(dict(port=f"{port}_{side.lower()}", dir=direction[:-5], bank=bank, pin=t[1], som=t[2],
+                                         pin_name=t[3], gc=False, chan=chan, iface=iface, note=note, diff=True))
                 continue
             pick = next((t for t in pool if t[0]), None) if gc else \
                 next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
@@ -230,7 +241,10 @@ def allocate(som, pkg):
             plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
                              pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
     order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS)}
-    plan.sort(key=lambda p: (order[p["port"][:-2]] if p.get("diff") else order[p["port"]], p["port"]))
+    def key(p):
+        base = p["port"][:-2] if p.get("diff") else p["port"].removesuffix("_nspare")
+        return (order[base], p["port"])
+    plan.sort(key=key)
     return plan, free
 
 
@@ -278,9 +292,10 @@ def write(plan, free, som, pkg):
     for kind in ("HD", "HP"):
         grp = ports(lambda p: (p["bank"] in HD_BANKS) == (kind == "HD") and not p.get("diff"))
         xdc.append(f"set_property IOSTANDARD {IOSTD[kind]} [get_ports {{{grp}}}]")
-    xdc += ["# Cross-channel links (ADR 0012): LVDS on HP bank 66 (VCCO 1.8 V), 100 ohm on-die input termination.",
-            f"set_property IOSTANDARD LVDS [get_ports {{{ports(lambda p: p.get('diff'))}}}]",
-            f"set_property DIFF_TERM_ADV TERM_100 [get_ports {{{ports(lambda p: p.get('diff') and p['dir'] == 'in')}}}]"]
+    if any(p.get("diff") for p in plan):
+        xdc += ["# Cross-channel links (ADR 0012): LVDS on HP bank 66 (VCCO 1.8 V), 100 ohm on-die input termination.",
+                f"set_property IOSTANDARD LVDS [get_ports {{{ports(lambda p: p.get('diff'))}}}]",
+                f"set_property DIFF_TERM_ADV TERM_100 [get_ports {{{ports(lambda p: p.get('diff') and p['dir'] == 'in')}}}]"]
     outs = ports(lambda p: p["dir"] != "in" and not p.get("diff"))
     xdc += [f"set_property DRIVE 8 [get_ports {{{outs}}}]",
             f"set_property SLEW SLOW [get_ports {{{outs}}}]"]
