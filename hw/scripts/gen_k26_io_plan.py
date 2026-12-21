@@ -144,8 +144,28 @@ NEW_SIGNALS = [
     ("mag_buf_en",   "out", 45, False, "", "MAG_A I2C", "TCA9617A enable, high = cable connected; lets the FPGA isolate a shorted cable"),
 ]
 
+# Added 2026-12-21 for the crewed triple-lane architecture (ADR 0012; carrier thread
+# PR 10, docs/hardware/k26-lane-board.md). HP bank 66 at VCCO = 1.8 V. Phase 3, so no
+# earlier pin moves. "out_diff"/"in_diff" entries become a _p/_n pair on one IO pair (LVDS).
+LANE_SIGNALS = [
+    ("ccdl0_tx",   "out_diff", 66, False, "", "CCDL 0", "cross-channel link to the next lane, via isolated LVDS buffer"),
+    ("ccdl0_rx",   "in_diff",  66, False, "", "CCDL 0", "cross-channel link from the next lane"),
+    ("ccdl1_tx",   "out_diff", 66, False, "", "CCDL 1", "cross-channel link to the other lane"),
+    ("ccdl1_rx",   "in_diff",  66, False, "", "CCDL 1", "cross-channel link from the other lane"),
+    ("vote_tx[0]", "out", 66, False, "", "Voter link", "motor commands to ESC-group voter 0 (isolated RS-485)"),
+    ("vote_tx[1]", "out", 66, False, "", "Voter link", "voter 1"),
+    ("vote_tx[2]", "out", 66, False, "", "Voter link", "voter 2"),
+    ("vote_tx[3]", "out", 66, False, "", "Voter link", "voter 3"),
+    ("vote_rx[0]", "in",  66, False, "", "Voter link", "status back from voter 0"),
+    ("vote_rx[1]", "in",  66, False, "", "Voter link", "voter 1"),
+    ("vote_rx[2]", "in",  66, False, "", "Voter link", "voter 2"),
+    ("vote_rx[3]", "in",  66, False, "", "Voter link", "voter 3"),
+    ("lane_id[0]", "in",  66, False, "", "Lane identity", "board strap"),
+    ("lane_id[1]", "in",  66, False, "", "Lane identity", "board strap"),
+]
+
 HD_BANKS = {43, 44, 45}
-HP_BANKS = {64, 65}
+HP_BANKS = {64, 65, 66}
 PL_BANKS = HD_BANKS | HP_BANKS
 IOSTD = {"HD": "LVCMOS33", "HP": "LVCMOS18"}
 
@@ -179,10 +199,25 @@ def allocate(som, pkg):
     # Two phases so later additions never move an earlier assignment. Within a phase,
     # clock-capable (GC) signals go first so they get the scarce GC pins. A GC request in
     # the second phase falls back to a plain pin (flagged) if its bank has no GC pin left.
-    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS)):
-        for sig in sorted(signals, key=lambda s: not s[3]):
+    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS)):
+        # differential pairs first in phase 3, so they get whole IO pairs
+        for sig in sorted(signals, key=lambda s: (not s[1].endswith("_diff"), not s[3])):
             port, direction, bank, gc, chan, iface, note = sig
             pool = free[bank]
+            if direction.endswith("_diff"):
+                pairs = {}
+                for t in pool:
+                    m = re.search(r"_L(\d+)([PN])_", t[3])
+                    pairs.setdefault(int(m.group(1)), {})[m.group(2)] = t
+                n = next((k for k in sorted(pairs) if len(pairs[k]) == 2 and not pairs[k]["P"][0]), None)
+                if n is None:
+                    raise SystemExit(f"bank {bank}: no free IO pair for {port}")
+                for side in ("P", "N"):
+                    t = pairs[n][side]
+                    pool.remove(t)
+                    plan.append(dict(port=f"{port}_{side.lower()}", dir=direction[:-5], bank=bank, pin=t[1], som=t[2],
+                                     pin_name=t[3], gc=False, chan=chan, iface=iface, note=note, diff=True))
+                continue
             pick = next((t for t in pool if t[0]), None) if gc else \
                 next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
             got_gc = gc
@@ -194,8 +229,8 @@ def allocate(som, pkg):
             pool.remove(pick)
             plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
                              pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
-    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS)}
-    plan.sort(key=lambda p: order[p["port"]])
+    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS)}
+    plan.sort(key=lambda p: (order[p["port"][:-2]] if p.get("diff") else order[p["port"]], p["port"]))
     return plan, free
 
 
@@ -209,6 +244,10 @@ def check(plan, som, pkg):
             assert re.search(r"_(HD)?GC(_|$)", p["pin_name"]), f"{p['port']}: needs a GC pin"
         # ESC outputs are added later as a separate reviewed output-authority group (ADR 0007).
         assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), "actuator signal"
+        if p.get("diff"):
+            mate = next(q for q in plan if q["port"] == p["port"][:-1] + ("n" if p["port"].endswith("p") else "p"))
+            assert re.search(r"_L(\d+)", p["pin_name"]).group(1) == re.search(r"_L(\d+)", mate["pin_name"]).group(1), \
+                f"{p['port']}: P/N not on one IO pair"
     banks = defaultdict(set)
     for p in plan:
         if p["chan"]:
@@ -225,7 +264,7 @@ def write(plan, free, som, pkg):
            "# hw/scripts/gen_k26_io_plan.py; edit the script, not this file.",
            "#",
            "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO: 43/44/45 = 3.3 V,",
-           "# 64/65 = 1.8 V on the carrier. All signals are sensor-bus or status",
+           "# 64/65/66 = 1.8 V on the carrier. All signals are sensor-bus or status",
            "# lines; ESC outputs are a separate group, not in this file yet (FSCP-S-005).",
            "# NOT yet checked in Vivado: run the I/O planning DRC before layout.",
            ""]
@@ -234,11 +273,15 @@ def write(plan, free, som, pkg):
         q = f"{{{port}}}" if "[" in port else port
         xdc.append(f"set_property PACKAGE_PIN {p['pin']:<5} [get_ports {q}]  ;# {p['som']}, bank {p['bank']}, {p['iface']}")
     xdc.append("")
+    def ports(sel):
+        return " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if sel(p))
     for kind in ("HD", "HP"):
-        grp = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan
-                       if (p["bank"] in HD_BANKS) == (kind == "HD"))
+        grp = ports(lambda p: (p["bank"] in HD_BANKS) == (kind == "HD") and not p.get("diff"))
         xdc.append(f"set_property IOSTANDARD {IOSTD[kind]} [get_ports {{{grp}}}]")
-    outs = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if p["dir"] != "in")
+    xdc += ["# Cross-channel links (ADR 0012): LVDS on HP bank 66 (VCCO 1.8 V), 100 ohm on-die input termination.",
+            f"set_property IOSTANDARD LVDS [get_ports {{{ports(lambda p: p.get('diff'))}}}]",
+            f"set_property DIFF_TERM_ADV TERM_100 [get_ports {{{ports(lambda p: p.get('diff') and p['dir'] == 'in')}}}]"]
+    outs = ports(lambda p: p["dir"] != "in" and not p.get("diff"))
     xdc += [f"set_property DRIVE 8 [get_ports {{{outs}}}]",
             f"set_property SLEW SLOW [get_ports {{{outs}}}]"]
     ins = [p["port"] for p in plan if p["dir"] == "in" and p["port"].startswith(("disc_in", "ext_wdt"))]
@@ -261,7 +304,7 @@ def write(plan, free, som, pkg):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
         kind, vcco = ("HD", "3.3 V") if bank in HD_BANKS else ("HP", "1.8 V")
         md.append(f"| {bank} | {kind} | {vcco} | {total} | {used[bank]} | {total - used[bank]} |")
-    for bank, kind in ((66, "HP"), (224, "GTH")):
+    for bank, kind in ((224, "GTH"),):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
         md.append(f"| {bank} | {kind} | see plan | {total} | 0 | {total} (reserved, see plan) |")
     md += ["", "Spare PL pins (unassigned; bank 45 spares are reserved for the ESC output group):", ""]

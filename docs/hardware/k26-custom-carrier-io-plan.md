@@ -133,3 +133,13 @@ The FPGA now flies the vehicle (ADR 0010), so the carrier thread routed all flig
 - Bank 45 spares are reserved for the ESC output group. That group will be added as a separate reviewed output-authority group (ADR 0007).
 
 Still to check in Vivado: the I/O planning DRC, and the 1.8 V I/O levels of each part against its data sheet.
+
+## Update 2026-12-21: lane-board pins for the crewed three-lane architecture (ADR 0012)
+
+A third allocation phase (`LANE_SIGNALS`) puts the lane-board group on HP bank 66 (VCCO 1.8 V). No earlier pin moved.
+
+- Two cross-channel links, `ccdl0_*` and `ccdl1_*`. Each is an LVDS TX pair and an RX pair on whole IO pairs, with 100 ohm on-die termination on the RX pairs. They run through isolated LVDS buffers on the lane board.
+- Four voter links: `vote_tx[0:3]` and `vote_rx[0:3]`, at LVCMOS18, into isolated RS-485 transceivers.
+- Lane-identity straps: `lane_id[1:0]`.
+
+On crewed builds, `obst_can_*_tx/stby` and `obst_pod_en` are unused, because lanes listen only. ESC outputs exist only on the subscale build. The CCDL protocol and the voter frame format are defined with the lane RTL.
