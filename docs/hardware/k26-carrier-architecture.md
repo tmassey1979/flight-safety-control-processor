@@ -1,6 +1,6 @@
 # K26 custom carrier board: architecture draft (v0.1)
 
-Status: draft v0.5 for Terry's review, 2026-12-21, updated for ADR-0007, ADR-0008 and FSCP-S-005/008/009/010, F-011, F-012; sensors selected 2026-12-21. Nothing here is a schematic yet. Part numbers are candidates to check for stock and fit, not final picks. Numbers marked **TBD** are waiting on Terry.
+Status: draft v0.6 for Terry's review, 2026-12-21, updated for ADR-0007, ADR-0010 (supersedes ADR-0008) and FSCP-S-005/008/009/010, F-011, F-014; sensors and obstacle pods selected 2026-12-21. Nothing here is a schematic yet. Part numbers are candidates to check for stock and fit, not final picks. Numbers marked **TBD** are waiting on Terry.
 
 Inputs: PR 8 pin plan (`docs/hardware/k26-custom-carrier-io-plan.md`, 54 PL pins on 3.3 V HD banks 43/44/45, channel A on bank 43, channel B on bank 44, shared/housekeeping on bank 45), AMD UG1091 (carrier card design), DS987 (K26 data sheet).
 
@@ -17,13 +17,11 @@ PR 8 (branch `feature/k26-custom-carrier-io-plan`) settles most of this. ADR-000
 - **FSCP-F-011**: up to 8 motor outputs; motor count/layout (quad, hex, octo, X8 coax) is a validated configuration parameter; bad config = motors off.
 - The FSCP still contains **no control laws or mixing**. The boundary gates an "independently specified command source that the governor has authorized".
 
-- **ADR-0008 / FSCP-F-012 (Terry's choice)**: flight control comes from **ArduPilot running on the K26 A53 cores** (Linux, PREEMPT_RT). It writes per-motor setpoints to a PL register block; the boundary forwards them to the ESC encoders only while the governor decision is fresh ACCEPT/CONSTRAIN and the arming interlock is closed. Motor layout is set in ArduPilot's frame settings and mirrored in an FSCP layout register; a mismatch means motors off.
+- **ADR-0010 / FSCP-F-014 (Terry's choice, 2026-12-21, supersedes ADR-0008)**: **the FPGA flies everything.** State estimation, stabilization, the 8-motor mixer and obstacle avoidance all run in the PL with no Linux dependency. ArduPilot is dropped. The A53 is non-critical (UI, telemetry, mission planning).
 
-So the board needs **no separate flight MCU**. Terry confirmed (2026-12-21) the flight processor should run on the built-in ARM cores; ADR-0008 places ArduPilot on the A53s (the R5F has no ArduPilot port).
+So: no separate flight MCU, no ArduPilot, and every sensor used for flight is wired to PL pins (see section 4 and [k26-carrier-sensors.md](k26-carrier-sensors.md)). Radar and obstacle sensing: [k26-carrier-obstacle-sensing.md](k26-carrier-obstacle-sensing.md).
 
-**Fallback: external ESP32-DevKit1.** The board gets an optional header (UART + SPI + 3.3 V + GND) so an ESP32 running ArduPilot can supply setpoints to the same PL setpoint block, behind the same governor, safe-state gate and arming loop. Note that ArduPilot's ESP32 port is marked experimental and targets the classic ESP32 only, so the A53 route is the primary.
-
-Still open (from ADR-0008): does ArduPilot read the sensors directly (SPI/I2C/UART exposed to Linux) or read FSCP's validated snapshot? The board wiring is the same either way, since every sensor already lands on PL pins; it's an RTL/software choice.
+The earlier ESP32-DevKit1 ArduPilot fallback header is removed. If an ESP32 is ever added, it would only be a minimal backup for FPGA loss (a residual hazard under FSCP-S-011), and it would still go through the same arming and emergency-cut path.
 
 ## 2. Block diagram
 
@@ -34,9 +32,11 @@ Still open (from ADR-0008): does ArduPilot read the sensors directly (SPI/I2C/UA
                                                                  |                 +-> 5V aux (GNSS, CAN, peripherals)
                                                                  Battery --> arming switch + precharge (hardware loop, S-009) --> ESC power bus
  5V main --> 3.3V buck --> VCCO HD banks 43/44/45 (after SOM power-good)
+ 5V main --> 1.8V buck --> VCCO HP banks 64/65 (obstacle pods, IMU C, flow, battery monitor)
+ 5V main --> 6 load switches --> obstacle pods (~12 W)
  5V main --> LDO 3.3V "A" --> IMU A, baro A, GNSS A
  5V main --> LDO 3.3V "B" --> IMU B, baro B, GNSS B
- Housekeeping: power monitors + rail sequencer on PS-side I2C (MIO), not on the PL safety pins
+ Housekeeping: rail monitors + temperature on PS-side I2C (MIO); battery monitor on PL (flight-critical)
 ```
 
 ## 3. Power management
@@ -53,38 +53,37 @@ Still open (from ADR-0008): does ArduPilot read the sensors directly (SPI/I2C/UA
 
 ## 4. Sensors on board
 
-Parts were selected on 2026-12-21; the full table, ArduPilot driver for each, pin changes and rail budget are in [k26-carrier-sensors.md](k26-carrier-sensors.md). Summary:
+Full table, pins and rail budget: [k26-carrier-sensors.md](k26-carrier-sensors.md). Every flight sensor goes to PL pins. Summary:
 
-| Function | Channel A (bank 43) | Channel B (bank 44) | Shared / PS MIO |
+| Function | Channel A | Channel B | Shared |
 |---|---|---|---|
-| IMU | TDK ICM-45686 | Bosch BMI088 (needs 2 extra pins) | ST ASM330LHHX (third vote, PS SPI) |
-| Baro | Bosch BMP390 | Infineon DPS310 | |
-| GNSS | u-blox NEO-F9P | u-blox NEO-F9P (moving-baseline GPS yaw with A) | |
-| Magnetometer | | | ST IIS2MDC onboard (`mag_*`), PNI RM3100 off-board on a cable |
-| Rangefinder / flow | | | ST VL53L1X, PixArt PMW3901 (PS I2C/SPI, facing down) |
-| Power / temp | | | TI INA228 (battery), 4x INA238 (rails), 2x TMP117 |
-| CAN-FD | TCAN1042-class (`can_a_*`) | TCAN1042-class (`can_b_*`) | |
-| RS-485 (BMS) | | | THVD-class (`bms_*`) |
-| Discretes | `disc_in[0:3]` | `disc_in[4:7]` | protected inputs (series R + clamp) |
-
-The onboard magnetometer will be disturbed by the motor drives; GPS yaw from the two F9Ps and the off-board RM3100 cover heading.
+| IMU | TDK ICM-45686 (bank 43) | Bosch BMI088 (bank 44, +2 pins) | ST ASM330LHHX third vote (HP bank 65) |
+| Baro | Bosch BMP390 (bank 43) | Infineon DPS310 (bank 44) | |
+| GNSS | u-blox ZED-F9P-04B | u-blox ZED-F9P-04B (moving-baseline GPS yaw) | |
+| Magnetometer | | | ST IIS2MDC onboard, PNI RM3100 off-board (bank 45) |
+| Optical flow | PixArt PMW3901 (HP bank 64) | | |
+| Radar + ToF pods | 3 pods on OBST-A CAN-FD (bank 64) | 3 pods on OBST-B CAN-FD (bank 65) | IWR6843AOP + VL53L8CX per pod |
+| Battery monitor | | | TI INA228 (HP bank 65) |
+| CAN-FD (ESC telemetry) | `can_a_*` | `can_b_*` | |
+| RS-485 (BMS) | | | `bms_*` |
+| Housekeeping (PS MIO) | | | 5x INA238, 2x TMP117 |
 
 ## 5. ESC section
 
 ### 5.1 Signal path (meets S-005, S-008, F-011)
 
 ```
-ArduPilot on A53 --(setpoint registers in PL)--> K26 governor --> output-authority boundary --> DShot encoder (PL)
+PL flight controller (estimation, stabilization, mixer, avoidance; ADR-0010) --> governor --> output-authority boundary --> DShot encoder (PL)
    --> esc_cmd[0:7] (PL pins, new "output authority" group) --> safe-state gate buffer --> 8 ESC MCUs
 ```
 
 - **esc_cmd[0:7]**: 8 PL outputs. Fits in bank 45's 11 spare HD pins (plus `esc_refresh` and `esc_oe_req`), or split 4/4 across A/B banks if channel independence is wanted. The pin generator only accepts these once this interface is reviewed (ADR-0007), as a separate group.
 - **Safe-state gate (S-008), all hardware, no software in the loop**: an 8-bit buffer with output enable (74LVC541-class) between the PL pins and the ESCs, with pull-downs on the ESC side. Its OE is the AND of:
-  1. FPGA configured (`DONE` from the SOM) and PS/PL out of reset,
-  2. `sup_fault_n` high,
-  3. `ext_wdt_ok` / a retriggerable refresh monitor fed by `esc_refresh`, which the boundary toggles only while authority is fresh (missed toggle = outputs off within a fixed time),
-  4. the arming interlock from 5.2 in the "armed" state.
+  1. FPGA configured (`DONE` from the SOM),
+  2. a retriggerable refresh monitor fed by `esc_refresh`, which the **PL flight controller itself** toggles every control cycle (no software, no A53 involvement),
+  3. the arming loop from 5.2 in the "armed" state.
   Disabled buffer = lines held low = ESCs see no DShot frames = motors stay off.
+- **In flight, faults don't cut the motors** (ADR-0010): an A53/Linux crash, a stale command source or a latched FSCP fault are handled by the PL flight controller, which keeps flying. The gate only drops the outputs when the vehicle is disarmed, on the bench, or the FPGA itself is lost (not configured or stopped refreshing). `sup_fault_n` is therefore *not* an input to the gate; it stays a status line to the external supervisor.
 - **Layout config (F-011)**: 8 numbered outputs with fixed silkscreen; motor count and geometry live in validated config, not hardware. Unpopulated channels are allowed.
 
 ### 5.2 Power path (meets S-009)

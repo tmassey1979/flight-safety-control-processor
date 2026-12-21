@@ -1,0 +1,62 @@
+# K26 carrier: radar and obstacle sensing
+
+Status: proposed 2026-12-21, after Terry asked that the FPGA keep the vehicle stable and avoid obstacles seen by radar and the other sensors. Terry then chose "FPGA flies everything" (ADR-0010, FSCP-F-014): the PL does estimation, stabilization, mixing and obstacle avoidance. Parts are subject to stock check.
+
+## What the FPGA needs
+
+- Read every obstacle sensor **directly from the PL**, with no Linux in the path.
+- 360 degree horizontal coverage plus down (and optionally up).
+- Keep A/B channel separation like the other sensors.
+- Survive cable runs from the arms or frame edges to the carrier, because forward/side-looking sensors can't see through the carrier or the frame.
+
+## Design: identical "obstacle pods" on two CAN-FD buses
+
+Each pod is a small satellite board:
+
+| Part on each pod | Role | Notes |
+|---|---|---|
+| TI **IWR6843AOP** 60-64 GHz radar, antenna on package | Obstacle range, angle and velocity (point cloud), works in dust, smoke, dark and glare | 3 TX / 4 RX, integrated Cortex-R4F + C674x DSP, I/O at 1.8 V or 3.3 V, CAN-FD built in, ACTIVE at TI |
+| ST **VL53L8CX** 8x8 multizone time-of-flight | Near-field (up to about 4 m) obstacle grid, catches thin or low-reflectivity things radar can miss | Read by the radar's R4F over SPI/I2C on the pod |
+| TI LP87524-class PMIC + QSPI flash + 40 MHz crystal | Radar power and boot | TI reference pattern for xWR6843 |
+| TCAN1044AV-class CAN-FD transceiver | Link to carrier | |
+
+The radar's R4F runs our pod firmware (TI mmWave SDK): it processes the radar frame, reads the ToF grid, and sends one timestamped obstacle frame per cycle on CAN-FD. Radars take turns on a schedule broadcast by the FPGA, so they don't interfere with each other.
+
+### Pod placement and channel split
+
+| Pod | Direction | Bus | Populate |
+|---|---|---|---|
+| P1 | Forward | OBST-A | always |
+| P2 | Left | OBST-A | always |
+| P3 | Down (can sit directly on the carrier underside) | OBST-A | always |
+| P4 | Rear | OBST-B | always |
+| P5 | Right | OBST-B | always |
+| P6 | Up | OBST-B | optional |
+
+Each channel alone covers forward/left/down or rear/right/up, so one bus failure leaves half the coverage instead of none. Radar azimuth field of view per pod is wide (AOP antennas, about 120 degrees class; confirm from the data sheet), so 4 horizontal pods give 360 degrees with overlap.
+
+### Data rate check
+
+About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well under 0.5 Mbit/s against a 5 Mbit/s CAN-FD data phase.
+
+## Carrier and pin plan changes
+
+**PL pins (new OBST group)**: 6 per channel on HP banks 64 (A) and 65 (B) at VCCO = 1.8 V: `obst_can_{a,b}_tx/rx/stby` and `obst_pod_en[0:5]`. The full new-pin list, with the other flight sensors that moved to the PL, is in [k26-carrier-sensors.md](k26-carrier-sensors.md#new-pl-pins-for-the-fpga-threads-pin-plan). SOM240 pin numbers come from the FPGA thread's regenerated pin table.
+
+**Carrier hardware:** 2 CAN-FD transceivers (TCAN1044AV class, VIO 1.8 V), 6 pod connectors, 6 current-limited load switches (TPS2553-class, ~1.2 A limit), 120 ohm termination at the carrier end of each bus.
+
+**Pod connector:** JST-GH 6-pin locking: 1 = +5 V, 2 = CAN-H, 3 = CAN-L, 4 = GND, 5 = GND, 6 = shield/spare. Supply 5 V; budget **1 A peak, 0.4 A average per pod** (radar chirp bursts plus PMIC losses; confirm with TI's mmWave power calculator).
+
+**Sensor figures for the FPGA thread:** radar frame rate 10 to 30 Hz (configurable), ToF 8x8 at up to 15 Hz; radar field of view about 120 x 120 degrees per AOP pod (confirm from the IWR6843AOP data sheet); 6 pods, 3 per bus; one obstacle frame per pod per cycle, about 1 kB.
+
+**Power budget:** an IWR6843AOP pod is on the order of 1 to 2 W while chirping (confirm from TI's power calculator). Budget 2 W x 6 = **12 W on the 5 V rail**, about 2.4 A extra. The 5 V main buck must grow accordingly.
+
+## ArduPilot side
+
+ArduPilot also gets the obstacle picture: the FSCP forwards a fused 360 degree distance set over MAVLink `OBSTACLE_DISTANCE`, which ArduPilot reads through its `AP_Proximity_MAV` backend (checked in ArduPilot source) for its own avoidance. The FPGA's own avoidance does not depend on that path.
+
+## Still open
+
+- Pod firmware is new work (TI mmWave SDK on the R4F); FPGA thread to define the obstacle frame format.
+- Whether to add a forward stereo/depth camera later on bank 66 / MIPI.
+- Exact radar range for small obstacles (wires, branches) needs bench measurement.

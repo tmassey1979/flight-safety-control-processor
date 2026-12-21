@@ -1,7 +1,8 @@
 # ADR 0009: Carrier Motor Drive, Power Stage and Flight-Processor Placement
 
 - **Status:** Accepted (owner decisions, 2026-12-21); power-stage design point Proposed until confirmed
-- **Relates to:** ADR 0006 (custom carrier), ADR 0007 (onboard ESCs), ADR 0008 (ArduPilot), FSCP-S-005, S-008, S-009, S-010, F-011, F-012, F-013
+- **Relates to:** ADR 0006 (custom carrier), ADR 0007 (onboard ESCs), ADR 0010 (FPGA flies the vehicle; supersedes ADR 0008), FSCP-S-005, S-008, S-009, S-010, S-011, F-011, F-014
+- **Revised:** 2026-12-21, decisions 2 to 4 aligned with ADR 0010; sensor and obstacle-pod picks added as decision 9
 - **Scope:** the custom K26 carrier's motor drive, power management and the command source for motor outputs
 - **Detail:** [`docs/hardware/k26-carrier-architecture.md`](../hardware/k26-carrier-architecture.md)
 
@@ -9,22 +10,25 @@
 
 The owner wants the carrier to drive the motors itself ("heavy duty MOSFETs"), with all IMUs and sensors
 and the power management onboard, for up to 8 motors in quad, hex, octo and coaxial X8 layouts. ADR 0007
-allows onboard ESCs behind the output-authority boundary; ADR 0008 puts flight control in ArduPilot.
+allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice, superseding ADR 0008's ArduPilot) puts all flight control in the PL.
 
 ## Decision
 
 1. **Onboard motor drive.** Each of the 8 channels is a full 3-phase inverter on the carrier: per-motor
    ESC MCU (AM32-class firmware, DShot input), 3-phase gate driver, MOSFET bridge, current and
    temperature sense. Channels are populated per airframe; layout is configuration, not hardware.
-2. **Flight processor on the built-in ARM cores** (owner decision): ArduPilot on the K26 A53/Linux cores,
-   as in ADR 0008. No separate flight MCU on the carrier.
-3. **Fallback: external ESP32-DevKit1** on an optional header (UART, SPI, 3.3 V, GND). It may supply
-   setpoints only into the same PL setpoint block, behind the same governor, safe-state gate and arming
-   loop. ArduPilot's ESP32 port is experimental and targets the classic ESP32 only, so it is not the
-   primary route.
+2. **Flight processor is the PL** (ADR 0010). Estimation, stabilization, mixing and obstacle avoidance
+   run in the FPGA fabric with no Linux dependency. No separate flight MCU on the carrier. *(Revised: was
+   ArduPilot on the A53 cores per ADR 0008.)*
+3. **No ESP32 fallback header.** *(Revised: was an ESP32-DevKit1 running ArduPilot.)* If an ESP32 is ever
+   added, it is only a minimal backup for FPGA loss (residual hazard under FSCP-S-011) and still goes
+   through the arming and emergency-cut path.
 4. **Hardware safe-state gate (S-008).** The PL ESC command pins pass through an output-enable buffer with
-   pull-downs. Its enable is a hardware AND of FPGA configured, `sup_fault_n` high, a refresh monitor fed
-   by the boundary, and the arming loop. Disabled means no DShot frames, so motors stay off.
+   pull-downs. Its enable is a hardware AND of FPGA configured (`DONE`), a refresh monitor fed by the PL
+   flight controller every control cycle, and the arming loop. Disabled means no DShot frames, so motors
+   stay off. In flight, A53/Linux faults, stale command sources and latched FSCP faults are handled by the
+   PL controller and do **not** cut the motors; the gate drops outputs only when disarmed, on the bench,
+   or when the FPGA itself is lost. *(Revised: `sup_fault_n` removed from the gate.)*
 5. **Arming and emergency cut (S-009).** ESC battery power goes through a high-side MOSFET switch with
    precharge. Its enable is a hardwired series loop (arming plug or key, emergency-stop input, bench-mode
    jumper). No FPGA, processor or software signal can close it; the K26 only reads its state.
@@ -37,6 +41,11 @@ allows onboard ESCs behind the output-authority boundary; ADR 0008 puts flight c
    architecture doc are candidates until stock and thermal checks are done.
 8. **Ethernet and microSD** (owner decision, 2026-12-21): one gigabit port and one microSD slot on PS MIO, for
    loading software and storing logs. They are not on the FPGA safety pins. No USB for now.
+9. **Sensors and obstacle pods** (picked at the owner's request, 2026-12-21): every flight sensor is wired
+   to PL pins. Parts and pins are in `docs/hardware/k26-carrier-sensors.md`; six radar + ToF obstacle pods
+   (TI IWR6843AOP + ST VL53L8CX) on two CAN-FD buses are in `docs/hardware/k26-carrier-obstacle-sensing.md`.
+   New flight-sensor pins use HP banks 64 (channel A) and 65 (channel B) at VCCO = 1.8 V, because the
+   3.3 V HD banks are full.
 
 ## Consequences
 
@@ -47,6 +56,9 @@ allows onboard ESCs behind the output-authority boundary; ADR 0008 puts flight c
   off-board magnetometer.
 - The pin plan gains a reviewed "output authority" group (8 ESC command pins plus refresh and enable
   request) once the ESC interface is reviewed; the generator rejects them until then (ADR 0007).
+- The pin plan also gains an HP-bank flight-sensor group (IMU C, optical flow, battery monitor, two
+  obstacle CAN-FD buses, pod power enables) and a 1.8 V VCCO rail for banks 64/65.
+- The obstacle pods add about 12 W on the 5 V rail and need their own firmware on the radar's R4F.
 - Motor outputs remain bench-only (S-010) until hazard analysis approves otherwise.
 
 ## Revisit when

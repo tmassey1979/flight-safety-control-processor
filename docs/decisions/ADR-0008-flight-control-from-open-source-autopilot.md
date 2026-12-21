@@ -1,6 +1,6 @@
 # ADR 0008: Flight Control Laws from an Integrated Open-Source Autopilot
 
-- **Status:** Accepted (owner decisions, 2026-12-21: integrate an autopilot; ArduPilot chosen over PX4)
+- **Status:** Superseded by ADR 0010 (owner decision, 2026-12-21: the FPGA flies the vehicle; ArduPilot is no longer the flight controller). Kept for history.
 - **Relates to:** ADR 0007 (onboard ESCs), FSCP-S-005, S-008, S-009, F-011, new F-012 and F-013
 - **Scope:** where flight control laws come from and how their outputs reach the ESCs
 

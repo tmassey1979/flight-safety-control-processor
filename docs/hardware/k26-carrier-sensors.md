@@ -1,46 +1,68 @@
 # K26 carrier: sensor selection
 
-Status: selected 2026-12-21 at Terry's request ("pick out all of those sensors now"). Every part is subject to a stock and price check before layout. Driver support was checked against ArduPilot `master` source (`libraries/AP_*`) on 2026-12-21.
+Status: selected 2026-12-21 at Terry's request ("pick out all of those sensors now"), revised the same day when Terry chose **"FPGA flies everything"** (ArduPilot dropped; the FPGA does state estimation, stabilization, mixing and obstacle avoidance). Every part is subject to a stock and price check before layout.
 
 Principles:
-- Redundant channels use **different vendors** (dissimilar redundancy), so one silicon bug or vibration resonance can't hit both.
-- Channel A sensors sit on PL bank 43, channel B on bank 44, shared ones on bank 45 (PR 8 pin plan). These are the FSCP-validated sensors.
-- Extra sensors that ArduPilot uses but the FSCP does not yet validate go on **PS MIO** SPI/I2C, read by Linux directly. They can move into the PL pin plan later.
+- **Every sensor used for flight is wired to PL pins** so the FPGA reads it directly, with no Linux in the path. Only housekeeping (rail monitors, board temperature) stays on PS MIO.
+- Redundant channels use **different vendors** (dissimilar redundancy).
+- Channel A on PL bank 43 (3.3 V) and HP bank 64 (1.8 V); channel B on bank 44 (3.3 V) and HP bank 65 (1.8 V); shared on bank 45.
+- Prefer SPI/UART/CAN-FD over I2C, since they are simpler and more deterministic to implement in RTL.
+- ArduPilot driver support no longer decides parts; the FPGA thread writes the interface RTL.
 
 ## Selected parts
 
-| # | Function | Part | Bus / pins | ArduPilot driver | Why this part |
-|---|---|---|---|---|---|
-| 1 | IMU A | TDK **ICM-45686** | SPI, `imu_a_*` (bank 43) | `AP_InertialSensor_Invensensev3` | Current TDK flagship, low noise, used on recent flight controllers |
-| 2 | IMU B | Bosch **BMI088** | SPI, `imu_b_*` (bank 44) **+2 pins** | `AP_InertialSensor_BMI088` | Different vendor, high vibration robustness, separate accel and gyro dies |
-| 3 | IMU C (third vote) | ST **ASM330LHHX** | SPI on PS MIO | `AP_InertialSensor_ASM330` | Third vendor, automotive grade; gives 2-of-3 voting |
-| 4 | Baro A | Bosch **BMP390** | SPI, `air_a_*` (bank 43) | `AP_Baro_BMP388` (handles BMP390) | Low noise, widely flown |
-| 5 | Baro B | Infineon **DPS310** | SPI, `air_b_*` (bank 44) | `AP_Baro_DPS280` (handles DPS310) | Different vendor |
-| 6 | GNSS A | u-blox **NEO-F9P** | UART + PPS, `gnss_a_*` | u-blox driver (`AP_GPS`) | Dual-band, RTK capable |
-| 7 | GNSS B | u-blox **NEO-F9P** | UART + PPS, `gnss_b_*` | u-blox driver, moving-baseline mode | With A gives **GPS yaw**, so heading doesn't depend on the magnetometer next to 8 motor drives. Needs two antennas >= 30 cm apart (on arms) |
-| 8 | Magnetometer (onboard) | ST **IIS2MDC** | I2C, `mag_*` (bank 45) | `AP_Compass_IIS2MDC` | Small, supported; expected to be noisy near the power stage |
-| 9 | Magnetometer (off-board) | PNI **RM3100** on a cable/mast | I2C connector on the same bus (through an I2C buffer) | `AP_Compass_RM3100` | Best-in-class mag, mounted away from motor currents |
-| 10 | Downward rangefinder | ST **VL53L1X** | I2C on PS MIO | `AP_RangeFinder_VL53L1X` | Up to ~4 m, for landing and low hover; needs a window in the bottom of the board/frame |
-| 11 | Optical flow | PixArt **PMW3901** with lens | SPI on PS MIO | `AP_OpticalFlow_Pixart` | GPS-denied position hold together with the rangefinder; faces down |
-| 12 | Battery voltage/current | TI **INA228** + bus shunt | I2C on PS MIO | `AP_BattMonitor_INA2xx` (INA228) | 85 V common mode, 20-bit, fine for up to 8S |
-| 13 | Rail monitors (5 V, 3.3 V, 3V3_A, 3V3_B) | TI **INA238** x4 | I2C on PS MIO | (Linux hwmon; ArduPilot supports INA238 too) | Power management telemetry for FSCP/Linux |
-| 14 | Board temperature | TI **TMP117** x2 (near IMUs, near power stage) | I2C on PS MIO | Linux IIO/hwmon | +/-0.1 C; IMU temperature calibration reference and thermal derate |
-| 15 | Motor telemetry | per-ESC MCU (AM32) current, temperature, RPM | to K26 over CAN-FD / DShot telemetry | `AP_ESC_Telem` | Comes with the motor drives, no extra part |
+| # | Function | Part | Bus / pins | Why this part |
+|---|---|---|---|---|
+| 1 | IMU A | TDK **ICM-45686** | SPI, `imu_a_*` (bank 43) | Low noise, current TDK flagship |
+| 2 | IMU B | Bosch **BMI088** | SPI, `imu_b_*` (bank 44) + `imu_b_cs2_n`, `imu_b_drdy2` | Different vendor, vibration robust; separate accel and gyro dies need 2 CS and 2 interrupts |
+| 3 | IMU C (third vote) | ST **ASM330LHHX** | SPI, `imu_c_*` (HP bank 65, 1.8 V) | Third vendor, automotive grade; 2-of-3 voting in the FPGA |
+| 4 | Baro A | Bosch **BMP390** | SPI, `air_a_*` (bank 43) | Low noise |
+| 5 | Baro B | Infineon **DPS310** | SPI, `air_b_*` (bank 44) | Different vendor |
+| 6 | GNSS A | u-blox **ZED-F9P-04B** | UART + PPS, `gnss_a_*` | Dual-band (L1/L2), RTK; the ZED (not NEO) firmware can act as a moving base, which GPS heading needs (schematic thread finding) |
+| 7 | GNSS B | u-blox **ZED-F9P-04B** | UART + PPS, `gnss_b_*` | With A gives moving-baseline **GPS yaw** (UBX RELPOSNED), so heading doesn't depend on a magnetometer next to 8 motor drives. Needs two L1/L2 antennas >= 30 cm apart; UART2 cross-linked between the receivers for RTCM |
+| 8 | Magnetometer (onboard) | ST **IIS2MDC** | I2C, `mag_*` (bank 45) | Small; expected to be noisy near the power stage |
+| 9 | Magnetometer (off-board) | PNI **RM3100** on a cable/mast | same `mag_*` bus through a PCA9615-class differential I2C buffer | Best-in-class, away from motor currents |
+| 10 | Optical flow | PixArt **PMW3901** with lens, facing down | SPI, `flow_*` (HP bank 64, 1.8 V) | GPS-denied position hold with the down radar/ToF pod |
+| 11 | Radar + near-field ToF | 6 obstacle pods (TI **IWR6843AOP** + ST **VL53L8CX** each) | 2 CAN-FD buses, `obst_*` (HP banks 64/65) | See [k26-carrier-obstacle-sensing.md](k26-carrier-obstacle-sensing.md). The down pod also replaces the earlier VL53L1X rangefinder |
+| 12 | Battery voltage/current | TI **INA228** + bus shunt | I2C, `batt_*` (HP bank 65, 1.8 V) | 85 V common mode, 20-bit; the FPGA needs it for low-battery and failsafe decisions |
+| 13 | Motor telemetry | per-ESC MCU (AM32) current, temperature, RPM | bidirectional DShot on `esc_cmd[*]` and/or CAN-FD | Comes with the motor drives |
+| 14 | Rail monitors (5 V, 3.3 V, 1.8 V, 3V3_A, 3V3_B) | TI **INA238** x5 | I2C on PS MIO | Housekeeping only |
+| 15 | Board temperature | TI **TMP117** x2 (near IMUs, near power stage) | I2C on PS MIO | Housekeeping; IMU temperature compensation can use each IMU's own sensor |
 
-Not included, on purpose: airspeed sensor (a multirotor has no use for a pitot; can be added on the I2C connector later), humidity, and a heated IMU enclosure (can be revisited after vibration tests).
+Removed in this revision: VL53L1X (covered by the down pod), the ESP32 ArduPilot fallback header, the ArduPilot driver column.
 
-## Pin plan changes (for the pin generator / PR 8 follow-up)
+Not included: airspeed (no use on a multirotor), humidity, heated IMU enclosure (revisit after vibration tests).
 
-- **BMI088 needs two chip selects and two interrupts.** Add `imu_b_cs2_n` and `imu_b_drdy2` on bank 44's two spare HD pins (AB15, AB14). That leaves bank 44 with no spares.
-- New PS MIO buses (not PL pins): one SPI (IMU C, optical flow, 2 chip selects) and one I2C (rangefinder, INA228, 4x INA238, 2x TMP117). Exact MIO pins to be chosen in the schematic from the SOM240 MIO map.
-- The off-board RM3100 shares `mag_*` through an I2C buffer (PCA9615 differential or similar) for a long cable.
+## New PL pins (for the FPGA thread's pin plan)
+
+Banks 43 and 44 are full (bank 44 used its 2 spares for the BMI088). Bank 45's spares go to the ESC outputs. So new flight sensors go on **HP banks 64 and 65 at VCCO = 1.8 V**; every part listed runs its I/O at 1.8 V (IWR6843AOP, ASM330LHHX, PMW3901 VDDIO, INA228 I2C, TCAN1044AV VIO). Confirm each in its data sheet.
+
+| Port | Dir | Bank | Channel |
+|---|---|---|---|
+| `imu_b_cs2_n` | out | 44 (AB15) | B |
+| `imu_b_drdy2` | in | 44 (AB14) | B |
+| `flow_sclk`, `flow_mosi`, `flow_cs_n` | out | 64 | A |
+| `flow_miso`, `flow_motion` | in | 64 | A |
+| `flow_rst_n` | out | 64 | A |
+| `obst_can_a_tx`, `obst_can_a_stby` / `obst_can_a_rx` | out / in | 64 | A |
+| `obst_pod_en[0:2]` | out | 64 | A |
+| `imu_c_sclk`, `imu_c_mosi`, `imu_c_cs_n` | out | 65 | B |
+| `imu_c_miso`, `imu_c_drdy` | in | 65 | B |
+| `obst_can_b_tx`, `obst_can_b_stby` / `obst_can_b_rx` | out / in | 65 | B |
+| `obst_pod_en[3:5]` | out | 65 | B |
+| `batt_scl`, `batt_sda` | inout | 65 | shared |
+| `batt_alert_n` | in | 65 | shared |
+
+Freed pins (nothing to drive, now spare): `imu_a_rst_n` (bank 43, SOM240_2 C46), `imu_b_rst_n` (bank 44, C54), `air_b_drdy` (bank 44, A56). With them, bank 43 has 3 spares and bank 44 has 2. They are kept as spares rather than used for the new sensors, because those need 26 pins and the HP banks keep the A/B split clean.
+
+Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs should go on clock-capable pins for timestamp capture, as in PR 8.
 
 ## Rail loads (budget, not measured)
 
 | Rail | Loads | Budget |
 |---|---|---|
-| 3V3_A (LDO) | ICM-45686, BMP390, NEO-F9P + active antenna | ~150 mA -> use a 300 mA+ LDO |
-| 3V3_B (LDO) | BMI088, DPS310, NEO-F9P + active antenna | ~150 mA -> use a 300 mA+ LDO |
-| 3.3 V main | IIS2MDC, ASM330LHHX, VL53L1X, PMW3901, INA228, 4x INA238, 2x TMP117, I2C buffer, off-board RM3100 | ~80 mA added |
-
-GNSS dominates: about 70 mA per NEO-F9P plus about 20 mA per active antenna. Check the data sheets for final numbers in the schematic.
+| 3V3_A (LDO) | ICM-45686, BMP390, ZED-F9P + active antenna | ~150 mA -> 300 mA+ LDO |
+| 3V3_B (LDO) | BMI088, DPS310, ZED-F9P + active antenna | ~150 mA -> 300 mA+ LDO |
+| 1.8 V (new) | VCCO banks 64/65, ASM330LHHX I/O, PMW3901 I/O, CAN VIO | ~100 mA |
+| 3.3 V main | IIS2MDC, ASM330LHHX, PMW3901, INA228, 5x INA238, 2x TMP117, I2C buffer, RM3100 | ~80 mA |
+| 5 V main | 6 obstacle pods | ~12 W (2 W each, confirm with TI power calculator) |

@@ -6,7 +6,7 @@
 
 FSCP's end goal is a specialized computing system for a passenger eVTOL: it receives and validates aircraft data, maintains a coherent view of system state, evaluates operator intent, supports dedicated real-time stability/control computing, and independently supervises critical computing behavior. The system—not the operator's raw input or a general-purpose mission computer—retains authority over which requests are permissible.
 
-> **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to control a real aircraft. As of ADR 0007 the custom K26 carrier may include onboard ESCs, but they may only be driven through the protected output-authority boundary with hardware safe-state and arming interlocks (FSCP-S-005, S-008 to S-010). As of ADR 0008, flight control laws come from an integrated ArduPilot, not from code authored here. Motor outputs are bench-only until a hazard analysis approves otherwise. Nothing here is flight-certified.
+> **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to control a real aircraft. As of ADR 0007 the custom K26 carrier may include onboard ESCs, but they may only be driven through the protected output-authority boundary with hardware safe-state and arming interlocks (FSCP-S-005, S-008 to S-010). As of ADR 0010, the FPGA itself runs flight control (stabilization, motor mixing, obstacle avoidance). That control code is authored and verified here. Motor outputs are bench-only until a hazard analysis and staged testing approve otherwise. Nothing here is flight-certified.
 
 ## Current decisions and specification (updated 2026-12-21)
 
@@ -22,11 +22,11 @@ FSCP's end goal is a specialized computing system for a passenger eVTOL: it rece
 | Logic power | TPS26630 eFuse input, LM5148 5 V, TPS62813 3.3 V I/O, one TPS7A2033 LDO per sensor channel, INA238 rail monitors; sequenced by the K26 (draft schematic) | `docs/hardware/k26-carrier-power-block.md` |
 | SOM connectors | QSPI boot, 1.8 V PS I2C level-shifted to 3.3 V, 1.8 V JTAG and Linux console headers (draft schematic) | `docs/hardware/k26-carrier-som-connectors.md` |
 | Ethernet and storage | One gigabit port (DP83867, RJ45 with magnetics) and one microSD slot on PS MIO, for loading software and logs. No USB for now (draft schematic) | ADR 0009, `docs/hardware/k26-carrier-ethernet-microsd.md` |
-| Sensors | Dissimilar A/B channels: IMUs ICM-45686 / BMI088 plus ASM330LHHX third vote, baros BMP390 / DPS310, dual NEO-F9P GNSS with GPS yaw, IIS2MDC onboard and RM3100 off-board mag, VL53L1X rangefinder, PMW3901 optical flow, INA228/INA238 power and TMP117 temperature monitors. All have ArduPilot drivers | `docs/hardware/k26-carrier-sensors.md` |
-| Flight processor | ArduPilot on the K26 built-in ARM (A53) cores; optional external ESP32-DevKit1 header as an experimental fallback, behind the same gate | ADR 0008, ADR 0009 |
-| Flight control laws | Integrated ArduPilot (chosen over PX4) running on the A53/Linux cores. Its motor setpoints pass through the FSCP governor and output boundary. The in-flight response to autopilot faults is still open for hazard analysis | ADR 0008, FSCP-F-012, F-013 |
+| Flight control | The FPGA flies the vehicle: state estimation, rate/attitude/altitude/position control, 8-motor mixing and radar obstacle avoidance in the PL, independent of Linux. Operator and mission inputs are setpoint requests checked by the governor. ArduPilot (ADR 0008) was superseded the same day | ADR 0010, FSCP-F-012, F-013, F-014, S-011 |
+| Sensors | Every flight sensor wired to FPGA pins. Dissimilar A/B: IMUs ICM-45686 / BMI088 plus ASM330LHHX third vote, baros BMP390 / DPS310, dual ZED-F9P-04B GNSS with GPS yaw, IIS2MDC onboard and RM3100 off-board mag, PMW3901 optical flow, INA228 battery monitor. Housekeeping INA238/TMP117 on PS MIO | `docs/hardware/k26-carrier-sensors.md` |
+| Radar and obstacle sensing | 6 obstacle pods (front, left, down on bus A; rear, right, up on bus B), each a TI IWR6843AOP 60 GHz radar plus ST VL53L8CX 8x8 ToF, on two CAN-FD buses read directly by the PL (HP banks 64/65 at 1.8 V) | `docs/hardware/k26-carrier-obstacle-sensing.md`, FSCP-F-014 |
 | Chip emulator | Cycle-accurate C# model of `fscp_core`, checked cycle for cycle against the RTL, and shown in the app's CHIP tab | `hw/README.md`, `docs/control-station.md` |
-| Still open | SOM grade (commercial or industrial), Vivado version, ESC pins, PS MIO pin choice for the extra sensors, stock check of selected parts, battery cell count and per-motor current, single board vs. stacked logic/power boards, hazard analysis | `docs/roadmap.md` |
+| Still open | SOM grade (commercial or industrial), Vivado version, ESC pins, SOM240 pins for the new HP-bank sensor group, obstacle pod firmware, stock check of selected parts, battery cell count and per-motor current, single board vs. stacked logic/power boards, hazard analysis | `docs/roadmap.md` |
 
 The full decision history is in [`docs/decisions/`](docs/decisions/README.md), and the requirements with their change notes are in [`docs/requirements/initial-requirements.md`](docs/requirements/initial-requirements.md).
 
@@ -41,7 +41,7 @@ Operator intent is evaluated against a separately specified and verified operati
 1. Parallel, time-aware acquisition and validation of multiple sensor/data sources.
 2. Coherent aircraft-state data with explicit freshness, validity, provenance, uncertainty, and disagreement status.
 3. A non-bypassable safety-governance boundary between operator intent and downstream control computation.
-4. Dedicated, bounded-latency compute resources for real-time stability/control functions. On the K26 prototype these run as an integrated ArduPilot (ADR 0008); this repository does not author control laws.
+4. Dedicated, bounded-latency compute resources for real-time stability/control functions. On the K26 prototype the flight controllers run in the FPGA PL (ADR 0010).
 5. Independent safety supervision, fault detection, containment, and explicit degraded/unavailable reporting.
 6. Deterministic data movement, bounded queues, deliberate memory hierarchy, and measurable worst-case timing.
 7. A protected output-authority boundary; the RTL currently uses a record-only mock sink, and onboard ESC outputs on the custom carrier may only be fed from that boundary (ADR 0007).
@@ -67,7 +67,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 1. Sensor acquisition, per-source bounded queues, timestamps, integrity, and data-quality monitoring.
 2. Timebase, coherent state-data assembly, and state-estimation interfaces.
 3. Non-bypassable command safety governance.
-4. Dedicated real-time stability/control compute partition: ArduPilot integration on the K26 (ADR 0008).
+4. Dedicated real-time stability/control compute partition: PL flight control and obstacle avoidance (ADR 0010).
 5. Independent safety supervision and fault containment.
 6. Memory hierarchy, local storage, interconnect, DMA/data movement, and resource topology.
 7. Protected output-authority boundary gating up to 8 onboard ESC outputs (ADR 0007, FSCP-F-011, F-013).
