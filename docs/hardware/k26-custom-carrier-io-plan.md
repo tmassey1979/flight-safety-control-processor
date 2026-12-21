@@ -6,7 +6,11 @@
 **Constraints:** [`hw/constraints/fscp_k26_custom_carrier_io.xdc`](../../hw/constraints/fscp_k26_custom_carrier_io.xdc) (generated)
 **Generator:** [`hw/scripts/gen_k26_io_plan.py`](../../hw/scripts/gen_k26_io_plan.py)
 
-> **Safety boundary:** This plan has no actuator, motor, ESC, PWM or servo outputs (FSCP-S-005).
+> **Update 2026-12-21 (ADR 0007):** onboard ESCs are now in scope for the carrier. Their pins are **not** in this
+> plan yet. They will be added as a reviewed "output authority" group once the carrier design defines the ESC
+> interface and its hardware safe-state/arming interlocks (FSCP-S-005 revised, S-008, S-009).
+>
+> **Safety boundary (this revision):** This plan has no actuator, motor, ESC, PWM or servo outputs.
 > Every output is either a sensor-bus control line (SPI clock, chip select, UART TX, CAN protocol TX, reset)
 > or a status line to an external supervisor. It is a bench/prototype interface plan, not an aircraft
 > interface control document.

@@ -51,7 +51,10 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-S-002 | A governor fault shall be detectable by a supervisory mechanism whose independence limitations are documented. | Fault injection and safety analysis |
 | FSCP-S-003 | Fault response shall be defined per fault class; no universal fallback is assumed. | Safety review |
 | FSCP-S-004 | Lockstep shall not be credited as independent computer redundancy. | Architecture review |
-| FSCP-S-005 | The K26 prototype shall have no physical actuator output path. | Repository/hardware interface review |
+| FSCP-S-005 | *(Revised 2026-12-21, owner decision, ADR 0007.)* Physical actuator outputs (onboard ESCs on the custom carrier) shall be driven **only** from the protected output-authority boundary, i.e. only by governor ACCEPT/CONSTRAIN decisions. No operator, software register, or debug path may drive them directly. *(Previous text: "The K26 prototype shall have no physical actuator output path.")* | Architecture review, negative-path tests, hardware interface review |
+| FSCP-S-008 | Actuator outputs shall default to a defined safe (motors-off) state on reset, unconfigured FPGA, supervisor fault, stale authority, or loss of the output boundary's refresh, enforced in hardware independent of software. | Fault injection, power-up/reset bench test |
+| FSCP-S-009 | ESC power shall require a separate hardware arming interlock and an emergency power-cut path that do not depend on the FPGA, the processors, or software. | Hardware review, bench test |
+| FSCP-S-010 | Bench testing of actuator outputs shall follow a documented procedure (props removed, current-limited supply, physical kill switch) until a hazard analysis approves otherwise. | Test procedure review |
 | FSCP-S-006 | No simulation result shall be described as flightworthiness or certification evidence. | Documentation review |
 | FSCP-S-007 | Common-cause and shared-resource failure modes shall be explicitly considered when claiming partition independence. | Safety architecture review |
 

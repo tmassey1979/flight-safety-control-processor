@@ -6,7 +6,7 @@
 
 FSCP's end goal is a specialized computing system for a passenger eVTOL: it receives and validates aircraft data, maintains a coherent view of system state, evaluates operator intent, supports dedicated real-time stability/control computing, and independently supervises critical computing behavior. The system—not the operator's raw input or a general-purpose mission computer—retains authority over which requests are permissible.
 
-> **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to command real actuators or control a real aircraft.
+> **Safety boundary:** This repository is for architecture research, requirements engineering, and offline simulation. It is not flight software, a certified airborne system, or instructions for building a passenger-carrying aircraft controller. No code here is approved to control a real aircraft. As of ADR 0007 the custom K26 carrier may include onboard ESCs, but they may only be driven through the protected output-authority boundary with hardware safe-state and arming interlocks (FSCP-S-005, S-008 to S-010). Nothing here is flight-certified.
 
 ## Core principle
 
@@ -22,7 +22,7 @@ Operator intent is evaluated against a separately specified and verified operati
 4. Dedicated, bounded-latency compute resources for real-time stability/control functions (architecture and abstract simulation only in this repository phase).
 5. Independent safety supervision, fault detection, containment, and explicit degraded/unavailable reporting.
 6. Deterministic data movement, bounded queues, deliberate memory hierarchy, and measurable worst-case timing.
-7. A protected output-authority boundary; this project phase uses only a mock sink.
+7. A protected output-authority boundary; the RTL currently uses a record-only mock sink, and onboard ESC outputs on the custom carrier may only be fed from that boundary (ADR 0007).
 8. A path toward genuinely independent computing, clock/reset, power, and data domains where required by future safety analysis.
 
 The target is not peak throughput alone. The design objective is predictable end-to-end behavior under normal load, overload, and defined faults. No numeric timing or safety target is assumed until justified by aircraft-level requirements and analysis.
