@@ -140,6 +140,8 @@ NEW_SIGNALS = [
     ("batt_scl",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
     ("batt_sda",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
     ("batt_alert_n", "in",  65, False, "", "BATT I2C", "alert, open-drain"),
+    # ---- Compass cable buffer (TCA9617A) enable, same bank as mag_* ----
+    ("mag_buf_en",   "out", 45, False, "", "MAG_A I2C", "TCA9617A enable, high = cable connected; lets the FPGA isolate a shorted cable"),
 ]
 
 HD_BANKS = {43, 44, 45}
