@@ -6,6 +6,9 @@ Inputs: PR 8 pin plan (`docs/hardware/k26-custom-carrier-io-plan.md`, 54 PL pins
 
 Terry's asks: ESCs on the board for up to 8 motors in various configurations (quad, hexa, octo, X8 coax), all IMUs and sensors on the board, power management on the board, Flux.ai if possible.
 
+
+> **Crewed redesign (2026-12-21, ADR-0012):** this document describes the **single-lane subscale uncrewed vehicle** (8 motors, onboard drives). For the crewed vehicle the carrier becomes a **lane board** built three times, with external ESCs behind voters; see [k26-lane-board.md](k26-lane-board.md). The board is split into a lane board plus a stacked subscale power board, so both configurations share one lane board design.
+
 ## 1. ESC drive: what the requirements now say
 
 PR 8 (branch `feature/k26-custom-carrier-io-plan`) settles most of this. ADR-0007 and the revised requirements say:
@@ -32,8 +35,8 @@ The earlier ESP32-DevKit1 ArduPilot fallback header is removed. If an ESP32 is e
                                                                  |                 +-> 5V aux (GNSS, CAN, peripherals)
                                                                  Battery --> arming switch + precharge (hardware loop, S-009) --> ESC power bus
  5V main --> 3.3V buck --> VCCO HD banks 43/44/45 (after SOM power-good)
- 5V main --> 2x 1.8V buck --> VCCO HP banks 64, 65 (obstacle pods, IMU C, flow, battery monitor)
- 5V main --> 2 eFuse switches --> 2 obstacle pod chains (~12 W)
+ 5V main --> 1.8V buck --> VCCO HP banks 64/65 (obstacle pods, IMU C, flow, battery monitor)
+ 5V main --> 6 load switches --> obstacle pods (~12 W)
  5V main --> LDO 3.3V "A" --> IMU A, baro A, GNSS A
  5V main --> LDO 3.3V "B" --> IMU B, baro B, GNSS B
  Housekeeping: rail monitors + temperature on PS-side I2C (MIO); battery monitor on PL (flight-critical)
@@ -58,15 +61,15 @@ Full table, pins and rail budget: [k26-carrier-sensors.md](k26-carrier-sensors.m
 | Function | Channel A | Channel B | Shared |
 |---|---|---|---|
 | IMU | TDK ICM-45686 (bank 43) | Bosch BMI088 (bank 44, +2 pins) | ST ASM330LHHX third vote (HP bank 65) |
-| Baro | Bosch BMP384 (bank 43) | TE MS5611-01BA03 (bank 44) | |
+| Baro | Bosch BMP390 (bank 43) | Infineon DPS310 (bank 44) | |
 | GNSS | u-blox ZED-F9P-04B | u-blox ZED-F9P-04B (moving-baseline GPS yaw) | |
-| Magnetometer | | | MEMSIC MMC5983MA onboard, PNI RM3100 off-board (bank 45) |
+| Magnetometer | | | ST IIS2MDC onboard, PNI RM3100 off-board (bank 45) |
 | Optical flow | PixArt PMW3901 (HP bank 64) | | |
 | Radar + ToF pods | 3 pods on OBST-A CAN-FD (bank 64) | 3 pods on OBST-B CAN-FD (bank 65) | IWR6843AOP + VL53L8CX per pod |
 | Battery monitor | | | TI INA228 (HP bank 65) |
 | CAN-FD (ESC telemetry) | `can_a_*` | `can_b_*` | |
 | RS-485 (BMS) | | | `bms_*` |
-| Housekeeping (PS MIO) | | | 6x INA226, 2x TMP117 |
+| Housekeeping (PS MIO) | | | 5x INA238, 2x TMP117 |
 
 ## 5. ESC section
 

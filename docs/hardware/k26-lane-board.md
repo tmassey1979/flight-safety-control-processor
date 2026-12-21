@@ -1,0 +1,78 @@
+# K26 lane board (crewed triple-lane architecture)
+
+Status: proposal 2026-12-21, following Terry's choice "Redesign for crewed now" (ADR-0012, FSCP-SYS-010 to SYS-013). FSCP-S-012 still applies: nothing built from this repository carries people until the lanes are built, the safety assessment is done and an airworthiness approval is granted. Sizing input (unreviewed): ~640 kg gross, 16 motors in 8 coaxial pairs, 28S (~108 V nominal, 117.6 V full), external ESCs with PWM and CAN, 4+ independent power buses, 440 lb limit for occupants and payload.
+
+## 1. Two configurations from one design
+
+The carrier splits into two stacked boards, which also settles the earlier "single vs stacked" question:
+
+| Board | Subscale uncrewed vehicle (8 motors) | Crewed vehicle (16 motors) |
+|---|---|---|
+| **Lane board** (K26 SOM, sensors, logic power, links) | 1 board | **3 boards, one per lane (L1, L2, L3)** |
+| **Subscale power board** (8 onboard 3-phase inverters, arming switch, ADR-0009) | 1 board, stacked under the lane board via a board-to-board connector | not fitted; B2B connector left empty |
+| **Voter board** (one per ESC group) | not used | 4 boards, one per power bus / ESC group |
+
+The lane board's board-to-board connector carries `esc_cmd[0:7]`, `esc_refresh` and the gate/arming signals to the subscale power board. In the crewed configuration those pins are unused and the voter links (section 4) carry the motor commands instead.
+
+## 2. Sensors per lane
+
+Each lane must fly alone (FSCP-SYS-010), so each lane keeps a full, self-checking sensor set. Every lane board carries the same parts:
+
+| Function | Per lane | Total (3 lanes) | Why per lane |
+|---|---|---|---|
+| IMU | ICM-45686 + BMI088 + ASM330LHHX | 9 | 2-of-3 voting inside the lane lets a lane flying alone still detect a bad IMU |
+| Baro | BMP390 + DPS310 | 6 | in-lane comparison |
+| GNSS | 2x ZED-F9P-04B, own antennas | 6 receivers, 6 antennas | GPS yaw needs two receivers; a lane flying alone must keep heading |
+| Magnetometer | IIS2MDC onboard + RM3100 on the lane's own mast cable | 3 + 3 | heading backup when GNSS is lost |
+| Optical flow | PMW3901 | optional on crewed | only useful within a few metres of the ground (landing); populate per test results |
+| Lane power monitor | INA228 on the lane's own input | 3 | lane health |
+| Obstacle pods | **shared**: 6 pods on the 2 OBST CAN-FD buses, every lane listens | 6 pods | see section 5 |
+| Battery strings / power buses | **shared**: isolated CAN, every lane listens | | ADR-0012: every string monitored by all lanes |
+| Pilot inceptors | **shared sensors, separate outputs**: each inceptor axis has triple sensors, one output per lane, on the lane's `can_a` | | ADR-0012 section 5 |
+| Parachute status | discrete inputs (`disc_in`) per lane, status only | | deployment logic is independent of the lanes |
+
+Dissimilarity (S-007): within a lane the IMUs and baros are already three or two different vendors. ADR-0012 also wants one dissimilar lane (other FPGA family or MCU). If the PSSA picks that, L3 becomes a different board design with the same connectors and sensor set.
+
+## 3. Lane power, clock and reset
+
+- **Input:** each lane is fed from a **different battery bus**. An isolated railway-class DC-DC (43 to 160 V input covers 28S from empty to full, about 50 W, TRACO TEP / RECOM RPA class; check stock) makes a 12 V lane rail, which feeds the existing logic power block (eFuse -> 5 V -> 3.3 V/1.8 V/LDOs).
+- **Holdup:** a small 2S Li-ion backup pack per lane, ideal-diode ORed with the DC-DC output, so a bus dropout doesn't reset the lane. Budget about 15 W per lane (SOM + sensors) for at least 10 minutes. Pods are powered separately (section 5).
+- **Clock and reset:** each lane has its own SOM clocks and its own reset supervisor and external watchdog (already in the pin plan as `sup_*`, `ext_wdt_ok`). Nothing is shared between lanes.
+- **Lane ID:** `lane_id[1:0]` straps set by the lane's harness connector, so identical boards know whether they are L1, L2 or L3.
+
+## 4. Links: CCDL between lanes and outputs to the voters
+
+| Link | Count per lane | Physical layer | Notes |
+|---|---|---|---|
+| CCDL (cross-channel data link) | 2 (to each other lane), full duplex | LVDS through an isolated LVDS buffer (ADI ADN4654-class), point-to-point cable | state/sensor exchange for consolidation; no lane needs another to fly |
+| Voter command links | 4 (one to each ESC-group voter), TX | isolated RS-485 (ISO1500 / THVD-class), point-to-point | motor command stream with sequence number and CRC (ADR-0012) |
+| Voter status links | 4, RX | isolated RS-485 | voted output and lane-voted-out status back to each lane |
+
+Voter board (separate design, one per ESC group): small CPLD/FPGA doing mid-value select of the three lane streams, output to its 4 ESCs over CAN (Cyphal) and/or PWM, powered from its own bus, with the arming interlock and emergency cut (S-009) at its output. To be drawn after the lane board.
+
+## 5. Shared obstacle pods with three listeners
+
+- Pods free-run: one pod per bus is the time master and runs the radar TDM schedule, so no lane has to transmit on the OBST buses.
+- **Lanes are listen-only in hardware**: each lane's OBST transceiver has TXD held recessive by default (jumper/0-ohm option to enable). A failed lane can't jam the obstacle buses. Pods acknowledge each other's frames.
+- `obst_pod_en[0:5]` are not used on crewed lane boards. Pod power comes from a dedicated ORed feed from two battery buses, through per-pod load switches on the pods.
+
+## 6. New and changed PL pins (for the FPGA thread)
+
+New group on **HP bank 66 at 1.8 V** (bank 66 was reserved; LVDS needs 1.8 V VCCO on HP banks). It can share the 1V8_A regulator or get its own 1V8_C.
+
+| Port | Dir | Standard | Count |
+|---|---|---|---|
+| `ccdl0_tx_p/n`, `ccdl0_rx_p/n` | out/in | LVDS | 4 |
+| `ccdl1_tx_p/n`, `ccdl1_rx_p/n` | out/in | LVDS | 4 |
+| `vote_tx[0:3]` | out | LVCMOS18 to isolated RS-485 | 4 |
+| `vote_rx[0:3]` | in | LVCMOS18 | 4 |
+| `lane_id[1:0]` | in | LVCMOS18, strap | 2 |
+
+Total 18 on bank 66. Existing pins keep their roles, except: `obst_can_*_tx/stby` and `obst_pod_en[*]` unused on crewed builds; `can_a` = pilot inceptors and annunciator, `can_b` = battery-string / power-bus monitoring (both through isolated CAN transceivers); `esc_cmd[*]` and `esc_refresh` subscale only.
+
+## 7. Open
+
+- Stock and production status of every part (pricing thread), and production-grade replacements where a part is consumer-grade.
+- Dissimilar lane design (PSSA).
+- Voter board design and its CPLD choice.
+- Harness and connector standard for a crewed vehicle (locking, vibration-rated).

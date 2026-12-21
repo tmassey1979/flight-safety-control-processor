@@ -48,11 +48,16 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
    3.3 V HD banks are full. The owner approved the pod plan on condition that one IWR6843AOP evaluation
    board is bench-tested on small obstacles before six pods are built.
 
+10. **Crewed redesign (owner decision, 2026-12-21, ADR 0012):** the onboard motor drive (decisions 1 and 7)
+    applies only to the 8-motor subscale uncrewed vehicle. The carrier splits into a **lane board** (SOM,
+    sensors, logic power, links) and a stacked **subscale power board** (the 8 inverters and arming switch).
+    The crewed vehicle uses three lane boards with external ESCs behind voters. Lane board details:
+    `docs/hardware/k26-lane-board.md`.
+
 ## Consequences
 
 - Full load is about 320 A on the battery bus: busbars or heavy copper, more than one battery connector,
-  forced airflow. A stacked split (logic board with SOM and sensors over a power board with the 8
-  inverters and arming switch) is recommended and still open.
+  forced airflow. The stacked split (lane board over a subscale power board) is now decided (decision 10).
 - An onboard magnetometer will be disturbed by motor currents; the carrier keeps a footprint for an
   off-board magnetometer.
 - The pin plan gains a reviewed "output authority" group (8 ESC command pins plus refresh and enable

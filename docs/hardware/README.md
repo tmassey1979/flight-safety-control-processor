@@ -4,6 +4,7 @@
 |---|---|
 | [k26-platform-baseline.md](k26-platform-baseline.md) | K26 SOM platform baseline |
 | [k26-carrier-architecture.md](k26-carrier-architecture.md) | Custom carrier architecture: power management, onboard sensors, 8-channel motor drive, safe-state gate, arming loop, candidate parts |
+| [k26-lane-board.md](k26-lane-board.md) | Crewed lane board (built 3x): per-lane sensors, isolated lane power, CCDL and voter links, bank 66 pins |
 | [k26-carrier-sensors.md](k26-carrier-sensors.md) | Selected sensor parts, new FPGA pins and rail budget |
 | [k26-carrier-obstacle-sensing.md](k26-carrier-obstacle-sensing.md) | Radar + ToF obstacle pods on two CAN-FD buses read by the PL |
 | [k26-carrier-power-block.md](k26-carrier-power-block.md) | Logic power block: parts, reasons, power-up sequence, open items (schematic in `hw/carrier/`) |
