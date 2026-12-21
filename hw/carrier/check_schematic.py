@@ -18,6 +18,18 @@ exp={'U1':{'1':'EF_IN','2':'EF_IN','3':'EF_BGATE','4':'EF_DRV','5':'VBAT_FUSED',
 'U6':{'1':'V5_BUCK','2':'GND','3':'PWROFF_C2M_L','4':'V5_AUX_FLT_N','5':'AUX_ILIM','6':'V5_AUX'}}
 for u,(hi,lo) in {'U7':('V5_BUCK','VCC_SOM_5V'),'U8':('IO_OUT','V3V3_IO'),'U9':('LDO_A','V3V3_A'),'U10':('LDO_B','V3V3_B')}.items():
     exp[u]={'10':hi,'9':lo,'8':lo,'7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
+# Ethernet and microSD: DP83867 RGZ, NVT4858 XQFN16, TLV757 DBV, KV260 MIO map on SOM240_1
+exp|={'U13':{'1':'ETH_MDI0_P','2':'ETH_MDI0_N','4':'ETH_MDI1_P','5':'ETH_MDI1_N','7':'ETH_MDI2_P','8':'ETH_MDI2_N','10':'ETH_MDI3_P','11':'ETH_MDI3_N','3':'V2V5_ETH','9':'V2V5_ETH',
+ '6':'V1V0_ETH','24':'V1V0_ETH','31':'V1V0_ETH','42':'V1V0_ETH','19':'V1V8_PS','30':'V1V8_PS','41':'V1V8_PS','49':'GND','12':'ETH_RBIAS','15':'ETH_CLK25','16':'ETH_MDC','17':'ETH_MDIO','43':'ETH_RST_L',
+ '29':'ETH_TXC','28':'ETH_TXD0','27':'ETH_TXD1','26':'ETH_TXD2','25':'ETH_TXD3','37':'ETH_TX_CTL','32':'ETH_RXC','33':'ETH_RXD0','34':'ETH_RXD1','35':'ETH_RXD2','36':'ETH_RXD3','38':'ETH_RX_CTL'},
+'J6':{'11':'ETH_MDI0_P','10':'ETH_MDI0_N','4':'ETH_MDI1_P','5':'ETH_MDI1_N','3':'ETH_MDI2_P','2':'ETH_MDI2_N','8':'ETH_MDI3_P','9':'ETH_MDI3_N'},
+'U14':{'1':'V3V3_IO','2':'GND','3':'V3V3_IO','5':'V2V5_ETH'},'U15':{'1':'V3V3_IO','2':'GND','3':'V3V3_IO','5':'V1V0_ETH'},
+'U16':{'1':'SD_D2_A','2':'SD_D3_A','3':'SD_D0_A','4':'SD_D1_A','5':'SD_CLK_A','7':'GND','8':'SD_CLK','9':'SD_D1','10':'SD_D0','11':'SD_D3','12':'SD_D2','13':'SD_CMD','14':'V3V3_SD','15':'V1V8_PS','16':'SD_CMD_A'},
+'J7':{'1':'SD_D2','2':'SD_D3','3':'SD_CMD','4':'V3V3_SD','5':'SD_CLK','6':'GND','7':'SD_D0','8':'SD_D1'},
+'U17':{'1':'V3V3_IO','2':'GND','3':'SD_PWR_EN','4':'SD_FLT_L','5':'SD_ILIM','6':'V3V3_SD'},
+'J2':{'D40':'ETH_TXC','D41':'ETH_TXD0','D42':'ETH_TXD1','C42':'ETH_TXD2','C43':'ETH_TXD3','C44':'ETH_TX_CTL','B44':'ETH_RXC','B45':'ETH_RXD0','B46':'ETH_RXD1','A42':'ETH_RXD2','A43':'ETH_RXD3','A44':'ETH_RX_CTL','D44':'ETH_MDC','D45':'ETH_MDIO',
+ 'D34':'SD_D0_H','C34':'SD_D1_H','C35':'SD_D2_H','C36':'SD_D3_H','B36':'SD_CMD_H','B37':'SD_CLK_H','D33':'SD_CD_L','D32':'ETH_RST_L','D28':'SD_PWR_EN'}}
+ct=[pin.get(('J6',p)) for p in('12','6','1','7')]; ok(len(set(ct))==4 and 'GND' not in ct,'separate centre taps')
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 import pathlib

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the K26 carrier KiCad project (root, power and SOM connector sheets).
+"""Generate the K26 carrier KiCad project (root, power, SOM connector and Ethernet/microSD sheets).
 
 Every pin is wired by net name, so NETS below is the readable form of the schematic.
 Usage: gen_schematic.py OUTDIR
@@ -66,11 +66,11 @@ SYM['carrier:TPS2553DBVR'] = custom('TPS2553DBVR', [('1','IN',PI),('3','EN',I),(
 GLOBAL = {'VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
           'VCCOEN_PL_M2C','V3V3_IO_PG','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N'}
 NC = 'NC'
-SHEETS = {'power': ([], []), 'som': ([], [])}
+SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], [])}
 PARTS, TEXT = SHEETS['power']
 def add(sym, ref, val, at, nets, fp='', mpn='', unit=1): PARTS.append((sym, ref, val, at, nets, fp, mpn, unit))
-RF = {'0402':'Resistor_SMD:R_0402_1005Metric','2512':'Resistor_SMD:R_2512_6332Metric','0612':'Resistor_SMD:R_0612_1632Metric'}
-CF = {'0402':'Capacitor_SMD:C_0402_1005Metric','0603':'Capacitor_SMD:C_0603_1608Metric','0805':'Capacitor_SMD:C_0805_2012Metric','1210':'Capacitor_SMD:C_1210_3225Metric'}
+RF = {'1206':'Resistor_SMD:R_1206_3216Metric','0402':'Resistor_SMD:R_0402_1005Metric','2512':'Resistor_SMD:R_2512_6332Metric','0612':'Resistor_SMD:R_0612_1632Metric'}
+CF = {'1206':'Capacitor_SMD:C_1206_3216Metric','0402':'Capacitor_SMD:C_0402_1005Metric','0603':'Capacitor_SMD:C_0603_1608Metric','0805':'Capacitor_SMD:C_0805_2012Metric','1210':'Capacitor_SMD:C_1210_3225Metric'}
 def R(ref, val, at, a, b, s='0402', mpn=''): add('Device:R', ref, val, at, {'1':a,'2':b}, RF[s], mpn)
 def C(ref, val, at, a, b='GND', s='0402', mpn=''): add('Device:C', ref, val, at, {'1':a,'2':b}, CF[s], mpn)
 def TP(ref, at, net): add('Connector:TestPoint', ref, net, at, {'1':net}, 'TestPoint:TestPoint_Pad_D1.0mm')
@@ -179,11 +179,17 @@ FIXED = {'GND':'GND','VCC_SOM':'VCC_SOM_5V','VCCO_HDA':'V3V3_IO','VCCO_HDB':'V3V
   'MIO24_I2C_SCK':'PS_I2C_SCL_1V8','MIO25_I2C_SDA':'PS_I2C_SDA_1V8','MIO36':'UART1_TXD_1V8','MIO37':'UART1_RXD_1V8',
   'MIO31_SHUTDOWN':'MIO31_SHUTDOWN','MIO35_WD_OUT':'MIO35_WD_OUT','PS_POR_L':'PS_POR_L','PS_SRST_C2M_L':'PS_SRST_L',
   'PWRGD_PL_M2C':'PWRGD_PL','PWRGD_LPD_M2C':'PWRGD_PS','PWRGD_FPD_M2C':'PWRGD_PS','PS_ERROR_OUT_M2C':'PS_ERR_OUT','PS_ERROR_STATUS_M2C':'PS_ERR_STATUS'}
+# PS MIO used by the Ethernet and microSD sheet: GEM3 RGMII on 64-77, SD1 on 45-51, as on AMD's KV260.
+# Reset and card power are GPIOs on 44 and 26 so that SPI0 on 38-43 and USB0 on 52-63 stay free.
+MIO = {26:'SD_PWR_EN',44:'ETH_RST_L',45:'SD_CD_L',46:'SD_D0_H',47:'SD_D1_H',48:'SD_D2_H',49:'SD_D3_H',50:'SD_CMD_H',51:'SD_CLK_H',
+  64:'ETH_TXC',65:'ETH_TXD0',66:'ETH_TXD1',67:'ETH_TXD2',68:'ETH_TXD3',69:'ETH_TX_CTL',
+  70:'ETH_RXC',71:'ETH_RXD0',72:'ETH_RXD1',73:'ETH_RXD2',74:'ETH_RXD3',75:'ETH_RX_CTL',76:'ETH_MDC',77:'ETH_MDIO'}
+FIXED |= {f'MIO{k}': v for k, v in MIO.items()}
 SOMNETS = {}
 for r in ROWS:
     k = (r['connector'], r['pin']); SOMNETS[k] = PL.get(k) or FIXED.get(r['signal'], NC)
     assert not (k in PL and not r['signal'].startswith('HD')), k
-GLOBAL |= set(PL.values()) | {'VCCOEN_PS_M2C','V1V8_PS'}
+GLOBAL |= set(PL.values()) | {'VCCOEN_PS_M2C','V1V8_PS'} | set(MIO.values())
 TEXT.append((20, 20, 'SOM240_1   columns A to D')); TEXT.append((300, 20, 'SOM240_2   columns A to D'))
 for j, (ref, conn) in enumerate((('J2','SOM240_1'),('J3','SOM240_2'))):
     for u, col in enumerate('ABCD', 1):
@@ -200,7 +206,7 @@ SYM['carrier:PCA9306DCUR'] = custom('PCA9306DCUR', [('2','VREF1',PI),('3','SCL1'
 TEXT.append((190, 205, 'PS I2C, 1.8 V to 3.3 V'))
 add('carrier:PCA9306DCUR','U11','PCA9306DCUR',(225,232),{'2':'V1V8_PS','3':'PS_I2C_SCL_1V8','4':'PS_I2C_SDA_1V8','1':'GND','7':'I2C_VREF2','8':'I2C_VREF2','6':'HK_I2C_SCL','5':'HK_I2C_SDA'},'Package_SO:VSSOP-8_2.3x2mm_P0.5mm','PCA9306DCUR')
 R('R44','200k',(270,232),'V3V3_IO','I2C_VREF2'); C('C48','100pF C0G',(285,232),'I2C_VREF2'); C('C49','100nF 25V',(300,232),'V1V8_PS')
-TEXT.append((190, 275, '1.8 V REFERENCE   for I2C, JTAG and UART headers only'))
+TEXT.append((190, 275, '1.8 V PS I/O RAIL   level shifters, Ethernet PHY I/O, JTAG and UART headers'))
 add('carrier:TPS7A2018PDBVR','U12','TPS7A2018PDBVR',(225,300),{'1':'VCC_SOM_5V','3':'VCCOEN_PS_M2C','2':'GND','5':'V1V8_PS','4':NC},'Package_TO_SOT_SMD:SOT-23-5','TPS7A2018PDBVR')
 C('C50','1uF 16V',(270,300),'VCC_SOM_5V',s='0603'); C('C51','2.2uF 16V',(285,300),'V1V8_PS',s='0603')
 SYM['Connector_Generic:Conn_02x07_Odd_Even'] = stock('Connector_Generic','Conn_02x07_Odd_Even'); SYM['Connector_Generic:Conn_01x04'] = stock('Connector_Generic','Conn_01x04')
@@ -211,6 +217,68 @@ add('Connector_Generic:Conn_01x04','J5','UART1 1V8',(470,232),{'1':'V1V8_PS','2'
 TEXT.append((350, 275, 'STATUS AND RESET TEST POINTS'))
 for k, n in enumerate(['PS_POR_L','PS_SRST_L','PWRGD_PS','PWRGD_PL','PS_ERR_OUT','PS_ERR_STATUS','MIO35_WD_OUT','VCCOEN_PS_M2C','VCCOEN_PL_M2C']): TP(f'TP{20+k}', (355+14*k, 300), n)
 
+# ==== Ethernet and microSD sheet ====
+PARTS, TEXT = SHEETS['io']
+for k in ['Regulator_Linear:TLV75725PDBV','Regulator_Linear:TLV75710PDBV','Transistor_BJT:MMBT3904','Connector:RJ45_JK0654219','Connector:Micro_SD_Card_Det_Hirose_DM3AT']: SYM[k] = stock(*k.split(':'))
+B = 'bidirectional'
+SYM['carrier:DP83867CRRGZR'] = custom('DP83867CRRGZR',
+  [('29','GTX_CLK',I),('28','TX_D0',I),('27','TX_D1',I),('26','TX_D2',I),('25','TX_D3',I),('37','TX_CTRL',I),None,('32','RX_CLK',O),('33','RX_D0',O),('34','RX_D1',O),('35','RX_D2',O),('36','RX_D3',O),('38','RX_CTRL',O),None,
+   ('16','MDC',I),('17','MDIO',B),('43','RESET_N',I),('44','INT/PWDN',B),None,('15','X_I',I),('14','X_O',P),('18','CLK_OUT',O),('12','RBIAS',P)],
+  [('1','TD_P_A',B),('2','TD_M_A',B),('4','TD_P_B',B),('5','TD_M_B',B),('7','TD_P_C',B),('8','TD_M_C',B),('10','TD_P_D',B),('11','TD_M_D',B),('47','LED_0',O),('46','LED_1',O),('45','LED_2',O),
+   ('39','GPIO_0',B),('40','GPIO_1',B),('20','JTAG_CLK',I),('21','JTAG_TDO',O),('22','JTAG_TMS',I),('23','JTAG_TDI',I),
+   ('3','VDDA2P5',PI),('9','VDDA2P5',PI),('6','VDD1P0',PI),('24','VDD1P0',PI),('31','VDD1P0',PI),('42','VDD1P0',PI),('19','VDDIO',PI),('30','VDDIO',PI),('41','VDDIO',PI),('13','VDDA1P8',P),('48','VDDA1P8',P),('49','EP',PI)])
+SYM['carrier:NVT4858HKZ'] = custom('NVT4858HKZ',
+  [('15','VCCA',PI),('3','DAT0A',B),('4','DAT1A',B),('1','DAT2A',B),('2','DAT3A',B),('16','CMDA',B),('5','CLKA',I),('6','CLK_FB',O)],
+  [('14','VCCB',PI),('10','DAT0B',B),('9','DAT1B',B),('12','DAT2B',B),('11','DAT3B',B),('13','CMDB',B),('8','CLKB',O),('7','GND',PI)])
+SYM['carrier:ECS-2520MV-250-CN-TR'] = custom('ECS-2520MV-250-CN-TR', [('1','EN',I),('2','GND',PI)], [('4','VDD',PI),('3','OUT',O)])
+
+TEXT.append((20, 20, '1. GIGABIT ETHERNET PHY   RGMII to PS GEM3, MDIO address 1, 1.8 V I/O'))
+pair = {'1':'ETH_MDI0_P','2':'ETH_MDI0_N','4':'ETH_MDI1_P','5':'ETH_MDI1_N','7':'ETH_MDI2_P','8':'ETH_MDI2_N','10':'ETH_MDI3_P','11':'ETH_MDI3_N'}
+add('carrier:DP83867CRRGZR','U13','DP83867CRRGZR',(75,80),{'29':'ETH_TXC','28':'ETH_TXD0','27':'ETH_TXD1','26':'ETH_TXD2','25':'ETH_TXD3','37':'ETH_TX_CTL','32':'ETH_RXC','33':'ETH_RXD0','34':'ETH_RXD1','35':'ETH_RXD2','36':'ETH_RXD3','38':'ETH_RX_CTL',
+    '16':'ETH_MDC','17':'ETH_MDIO','43':'ETH_RST_L','44':'ETH_INT_L','15':'ETH_CLK25','14':NC,'18':NC,'12':'ETH_RBIAS',**pair,'47':'ETH_LED_LINK','46':NC,'45':'ETH_LED_ACT','39':NC,'40':NC,
+    '20':'ETH_JTCK','21':NC,'22':'ETH_JTMS','23':'ETH_JTDI','3':'V2V5_ETH','9':'V2V5_ETH','6':'V1V0_ETH','24':'V1V0_ETH','31':'V1V0_ETH','42':'V1V0_ETH','19':'V1V8_PS','30':'V1V8_PS','41':'V1V8_PS','13':NC,'48':NC,'49':'GND'},
+    'Package_DFN_QFN:VQFN-48-1EP_7x7mm_P0.5mm_EP4.1x4.1mm_ThermalVias','DP83867CRRGZR')
+R('R50','11k 1%',(140,45),'ETH_RBIAS','GND')
+R('R51','10k 1%',(160,45),'V1V8_PS','ETH_RXD0'); R('R52','2.49k 1%',(160,80),'ETH_RXD0','GND')      # strap mode 2: address 1
+R('R53','5.76k 1%',(180,45),'V1V8_PS','ETH_RX_CTL'); R('R54','2.49k 1%',(180,80),'ETH_RX_CTL','GND')  # strap mode 3: required, autonegotiation on
+R('R55','2.2k',(200,45),'V1V8_PS','ETH_MDIO'); R('R56','2.2k',(215,45),'V1V8_PS','ETH_INT_L'); R('R57','10k',(230,45),'V1V8_PS','ETH_RST_L')
+for k, n in enumerate(('ETH_JTCK','ETH_JTMS','ETH_JTDI')): R(f'R{58+k}','4.7k',(200+15*k,80),'V1V8_PS',n)
+add('carrier:ECS-2520MV-250-CN-TR','Y1','ECS-2520MV-250-CN-TR',(180,120),{'1':'V1V8_PS','2':'GND','4':'V1V8_PS','3':'ETH_CLK25'},'Oscillator:Oscillator_SMD_ECS_2520MV-xxx-xx-4Pin_2.5x2.0mm','ECS-2520MV-250-CN-TR')
+C('C60','100nF 25V',(225,120),'V1V8_PS')
+
+TEXT.append((270, 20, '2. RJ45 WITH MAGNETICS   each centre tap has its own capacitor'))
+add('Connector:RJ45_JK0654219','J6','JK0654219NL',(320,60),{'11':'ETH_MDI0_P','10':'ETH_MDI0_N','4':'ETH_MDI1_P','5':'ETH_MDI1_N','3':'ETH_MDI2_P','2':'ETH_MDI2_N','8':'ETH_MDI3_P','9':'ETH_MDI3_N',
+    '12':'ETH_CT0','6':'ETH_CT1','1':'ETH_CT2','7':'ETH_CT3','16':'ETH_LED1_A','15':'ETH_LED1_K','14':'ETH_LED2_A','13':'ETH_LED2_K','SH':'ETH_SHIELD'},'Connector_RJ:RJ45_Pulse_JK0654219NL_Horizontal','JK0654219NL')
+for k in range(4): C(f'C{61+k}','100nF 50V',(290+15*k,120),f'ETH_CT{k}')
+C('C65','1nF 2kV',(360,120),'ETH_SHIELD',s='1206'); R('R61','1M',(375,120),'ETH_SHIELD','GND','1206')
+for k, (n, r1, r2) in enumerate((('LINK','R62','R63'),('ACT','R64','R65'))):
+    x = 410 + 60*k
+    R(r1,'330R',(x,45),'V3V3_IO',f'ETH_LED{k+1}_A'); R(r2,'10k',(x+15,45),f'ETH_LED_{n}',f'ETH_LED{k+1}_B')
+    add('Transistor_BJT:MMBT3904',f'Q{5+k}','MMBT3904',(x+5,90),{'1':f'ETH_LED{k+1}_B','2':'GND','3':f'ETH_LED{k+1}_K'},'Package_TO_SOT_SMD:SOT-23','MMBT3904')
+
+TEXT.append((20, 165, '3. PHY SUPPLIES   about 137 mA at 2.5 V and 108 mA at 1.0 V'))
+for u, v, x, c in ((14,'V2V5_ETH',55,66),(15,'V1V0_ETH',55,76)):
+    y = 190 if u == 14 else 245; q = {14:('TLV75725PDBV','TLV75725PDBVR'),15:('TLV75710PDBV','TLV75710PDBVR')}[u]
+    add('Regulator_Linear:'+q[0],f'U{u}',q[1],(x,y),{'1':'V3V3_IO','2':'GND','3':'V3V3_IO','4':NC,'5':v},'Package_TO_SOT_SMD:SOT-23-5',q[1])
+    C(f'C{c}','1uF 16V',(100,y),'V3V3_IO',s='0603'); C(f'C{c+1}','10uF 10V',(115,y),v,s='0805'); C(f'C{c+2}','10nF 25V',(130,y),v)
+    for k in range(2 if u == 14 else 3): C(f'C{c+3+2*k}','1uF 16V',(145+30*k,y),v,s='0603'); C(f'C{c+4+2*k}','100nF 25V',(160+30*k,y),v)
+C('C85','1uF 16V',(235,245),'V1V0_ETH',s='0603'); C('C86','100nF 25V',(250,245),'V1V0_ETH')
+TEXT.append((20, 275, 'PHY 1.8 V I/O DECOUPLING'))
+C('C87','10uF 10V',(30,300),'V1V8_PS',s='0805'); C('C88','10nF 25V',(45,300),'V1V8_PS')
+for k in range(3): C(f'C{89+2*k}','1uF 16V',(60+30*k,300),'V1V8_PS',s='0603'); C(f'C{90+2*k}','100nF 25V',(75+30*k,300),'V1V8_PS')
+FL(20,(265,190),'V2V5_ETH'); FL(21,(265,245),'V1V0_ETH')
+
+TEXT.append((300, 165, '4. MICROSD   PS SD1, 3.3 V high speed only (no-1-8-v in the device tree)'))
+for k, (h, t) in enumerate((('SD_D0_H','SD_D0_A'),('SD_D1_H','SD_D1_A'),('SD_D2_H','SD_D2_A'),('SD_D3_H','SD_D3_A'),('SD_CMD_H','SD_CMD_A'),('SD_CLK_H','SD_CLK_A'))): R(f'R{66+k}','33R',(310+15*k,195),h,t)
+add('carrier:NVT4858HKZ','U16','NVT4858HKZ',(430,195),{'15':'V1V8_PS','3':'SD_D0_A','4':'SD_D1_A','1':'SD_D2_A','2':'SD_D3_A','16':'SD_CMD_A','5':'SD_CLK_A','6':NC,'14':'V3V3_SD','10':'SD_D0','9':'SD_D1','12':'SD_D2','11':'SD_D3','13':'SD_CMD','8':'SD_CLK','7':'GND'},'carrier:NXP_SOT1161-2_XQFN16','NVT4858HKZ')
+add('Connector:Micro_SD_Card_Det_Hirose_DM3AT','J7','DM3AT-SF-PEJM5',(510,195),{'1':'SD_D2','2':'SD_D3','3':'SD_CMD','4':'V3V3_SD','5':'SD_CLK','6':'GND','7':'SD_D0','8':'SD_D1','9':'SD_CD_L','10':'GND','11':'GND'},'Connector_Card:microSD_HC_Hirose_DM3AT-SF-PEJM5','DM3AT-SF-PEJM5')
+C('C95','1uF 16V',(310,245),'V1V8_PS',s='0603'); C('C96','100nF 25V',(325,245),'V3V3_SD'); R('R72','10k',(340,245),'V1V8_PS','SD_CD_L')
+TEXT.append((300, 275, '5. CARD POWER   about 0.6 A limit, on by default, GPIO can power-cycle the card'))
+add('carrier:TPS2553DBVR','U17','TPS2553DBVR',(335,300),{'1':'V3V3_IO','3':'SD_PWR_EN','2':'GND','6':'V3V3_SD','4':'SD_FLT_L','5':'SD_ILIM'},'Package_TO_SOT_SMD:SOT-23-6','TPS2553DBVR')
+R('R73','10k',(380,300),'V1V8_PS','SD_PWR_EN'); R('R74','43.2k 1%',(395,300),'SD_ILIM','GND'); R('R75','10k',(410,300),'V3V3_IO','SD_FLT_L')
+C('C97','1uF 16V',(425,300),'V3V3_IO',s='0603'); C('C98','10uF 10V',(440,300),'V3V3_SD',s='0805'); R('R76','1k',(455,300),'V3V3_SD','GND')
+TP('TP30',(480,300),'SD_FLT_L'); TP('TP31',(494,300),'V2V5_ETH'); TP('TP32',(508,300),'V1V0_ETH'); TP('TP33',(522,300),'V3V3_SD'); FL(22,(536,300),'V3V3_SD')
+
 def pins(sym, unit=1):
     s = SYM[sym]; out = []
     if f'_{unit}_1"' in s and unit in MULTI.get(sym, ()): s = block(s, re.search(rf'\(symbol "[^"]*_{unit}_1"', s).start())
@@ -218,13 +286,13 @@ def pins(sym, unit=1):
         b = block(s, m.start()); out.append((re.search(r'\(number "([^"]*)"', b)[1], float(m[2]), float(m[3]), int(m[4]), m[1]))
     return out
 
-TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors'}
+TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors', 'io': 'K26 carrier: Ethernet and microSD'}
 GNDCOUNT = [0]
 def build(name):
     PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name)
     used = [k for k in SYM if k in {p[0] for p in PARTS} | {'power:GND'}]
     o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "A2")',
-         f'(title_block (title "{TITLE[name]}") (rev "0.2 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
+         f'(title_block (title "{TITLE[name]}") (rev "0.3 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
          '(lib_symbols ' + ' '.join(SYM[k] for k in used) + ')']
     seen = set(); xs = (lambda v: 215+(v-215)*1.5 if v > 215 else v) if name == 'power' else (lambda v: v)
     for x, y, t in [(xs(a), b, c) for a, b, c in TEXT]: o.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 2.5 2.5) bold) (justify left bottom)) (uuid {uid(t)}))')
@@ -276,11 +344,12 @@ def box(name, x, page):
  (property "Sheetfile" "{name}.kicad_sch" (at {x} 71 0) (effects (font (size 1.27 1.27)) (justify left top)))
  (instances (project "{PROJ}" (path "/{ROOT}" (page "{page}")))))'''
 root = f'''(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A4")
-(title_block (title "K26 flight controller carrier") (rev "0.2 DRAFT"))
+(title_block (title "K26 flight controller carrier") (rev "0.3 DRAFT"))
 (lib_symbols )
 (text "Still to come: sensors A/B, safe-state gate and arming loop, 8 motor channels" (at 30 100 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
 {box("power", 40, 2)}
 {box("som", 120, 3)}
+{box("io", 200, 4)}
 (sheet_instances (path "/" (page "1"))))
 '''
 if __name__ == '__main__':

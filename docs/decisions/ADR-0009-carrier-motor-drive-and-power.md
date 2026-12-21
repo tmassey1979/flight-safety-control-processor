@@ -35,6 +35,8 @@ allows onboard ESCs behind the output-authority boundary; ADR 0008 puts flight c
 7. **Power-stage design point (Proposed):** up to 6S LiPo, 40 A continuous / 60 A burst per motor,
    60 V MOSFETs (<= 2 mOhm, 5x6 mm PQFN class), two in parallel per switch (96 total). Part numbers in the
    architecture doc are candidates until stock and thermal checks are done.
+8. **Ethernet and microSD** (owner decision, 2026-12-21): one gigabit port and one microSD slot on PS MIO, for
+   loading software and storing logs. They are not on the FPGA safety pins. No USB for now.
 
 ## Consequences
 

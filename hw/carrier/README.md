@@ -6,6 +6,7 @@ Open `k26-carrier.kicad_pro` in KiCad 7 or newer. Status: draft. Not reviewed, s
 |---|---|---|
 | `power.kicad_sch` | Logic power and rail monitors | `docs/hardware/k26-carrier-power-block.md` |
 | `som.kicad_sch` | Both K26 connectors, boot straps, I2C level shift, JTAG, console | `docs/hardware/k26-carrier-som-connectors.md` |
+| `io.kicad_sch` | Gigabit Ethernet, microSD | `docs/hardware/k26-carrier-ethernet-microsd.md` |
 
 Still to draw: sensors, safe-state gate and arming loop, 8 motor channels.
 
@@ -25,6 +26,6 @@ replace KiCad's ERC, which has not been run.
 
 ## Third-party data
 
-`som240_pins.csv` and the connector footprint in `carrier.pretty/` are derived from Antmicro's `kria-k26-devboard`
+`som240_pins.csv` and the footprints in `carrier.pretty/` are derived from Antmicro's `kria-k26-devboard`
 (commit 9ead4df, Apache-2.0, see `carrier.pretty/LICENSE-Apache-2.0.txt`). Changes: two signals renamed to their K26
-names (HDA04, HDA09), and the 3D model link removed from the footprint.
+names (HDA04, HDA09), the level shifter footprint renamed, and the 3D model links removed.

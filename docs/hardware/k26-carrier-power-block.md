@@ -24,6 +24,8 @@ Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only
 3. The SOM raises `VCCOEN_PL_M2C`, which enables 3.3 V I/O.
 4. 3.3 V good enables the sensor LDOs. Sensors therefore never drive unpowered K26 pins.
 
+`V3V3_IO` also feeds the Ethernet PHY regulators (about 245 mA) and the microSD card (limited to about 0.6 A).
+
 ## Open
 
 - KiCad ERC, loop stability, thermal and TVS clamp checks have not been done. Datasheet values were read by tool: re-check at review.
