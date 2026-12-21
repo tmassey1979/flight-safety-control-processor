@@ -38,6 +38,7 @@ Fault injection affects model inputs and abstract status only. It cannot change 
 - Sensors: source validity, age, queue depth, capacity, high-watermark and overflow counters.
 - Propulsion: synthetic feedback-only values.
 - Compute: illustrative, explicitly non-hardware utilization status.
+- Chip: live cycle-accurate emulator of the `fscp_core` FPGA fabric (`src/Fscp.ChipEmulator`, checked cycle for cycle against the RTL by `hw/run_sims.sh`). Shows the governor decision and reason, boundary records, per-source validity and queues, supervisor latches, and the AXI4-Lite register map. Fault buttons drop IMU samples, corrupt GNSS integrity, hold the queue drain, stop the heartbeat, and push unknown-source samples. A power cycle clears latched faults. The chip runs time-scaled (100 µs per clock).
 - Mission: read-only example route.
 - Recorder: recent events, deterministic frame replay and local JSON export.
 

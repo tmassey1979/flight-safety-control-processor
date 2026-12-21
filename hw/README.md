@@ -62,6 +62,12 @@ Vivado synthesis is scripted (`vivado/synth_ooc.tcl`, part
 `xck26-sfvc784-2LV-c`, 100 MHz placeholder clock) but **has not been run**.
 No utilization or timing claims exist yet.
 
+## Chip emulator (C#)
+
+`src/Fscp.ChipEmulator` is a cycle-accurate C# model of `fscp_core` (same registers, encodings and latencies). `run_sims.sh` checks it against the RTL: `tb_fscp_core_trace` and `Fscp.ChipEmulator.TraceRunner` replay the same random traces (5 seeds, about 30k cycles each), and the outputs of every cycle must match exactly. `dotnet test src/Fscp.ChipEmulator.Tests` runs directed behavior tests, the 5,000 governor golden vectors (when `FSCP_GOVERNOR_VECTORS` is set, as `run_sims.sh` does), and the bench-session tests.
+
+The Control Station app's CHIP tab runs it through `ChipBenchSession`. It is time-scaled to 100 µs per clock so a phone keeps up; only the time base differs from the 10 ns equivalence check. It is an engineering emulator: it drives no outputs and is not flight evidence (FSCP-S-005, FSCP-S-006).
+
 ## Requirements traceability
 
 | Requirement | Where | Evidence |

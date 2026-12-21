@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "src/Fscp.ControlStation/**"
+      - "src/Fscp.ChipEmulator/**"
       - ".github/workflows/android-apk.yml"
   push:
     branches:
@@ -11,6 +12,7 @@ on:
       - experiment/resource-topology-model
     paths:
       - "src/Fscp.ControlStation/**"
+      - "src/Fscp.ChipEmulator/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 

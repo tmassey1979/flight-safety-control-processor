@@ -3,7 +3,7 @@ using Fscp.ControlStation.Views;
 namespace Fscp.ControlStation;
 public sealed class AppShell : Shell
 {
-    public AppShell(SimulationTelemetryService telemetry)
+    public AppShell(SimulationTelemetryService telemetry, ChipEmulatorService chip)
     {
         FlyoutBehavior = FlyoutBehavior.Disabled;
         var tabs = new TabBar();
@@ -12,6 +12,7 @@ public sealed class AppShell : Shell
         AddTab(tabs, "SENSORS", new SensorsPage(telemetry));
         AddTab(tabs, "PROPULSION", new PropulsionPage(telemetry));
         AddTab(tabs, "COMPUTE", new ComputePage(telemetry));
+        AddTab(tabs, "CHIP", new ChipPage(chip));
         AddTab(tabs, "MISSION", new MissionPage(telemetry));
         AddTab(tabs, "RECORDER", new RecorderPage(telemetry));
         Items.Add(tabs);
