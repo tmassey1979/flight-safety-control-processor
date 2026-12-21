@@ -240,3 +240,35 @@ class RequestGovernanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FixedPointMixerTests(unittest.TestCase):
+    """The bit-exact RTL twin must agree with the float reference (FSCP-F-011, F-012)."""
+
+    def test_fixed_matches_float_within_quantization(self):
+        import random
+        from fscp.flight.fixed_mixer import F_FRAC, LAYOUT_CODES, build_tables, mix_fixed, select
+        rng = random.Random(3)
+        tables = build_tables(0.30, 0.016)
+        one = 1 << F_FRAC
+        for _ in range(500):
+            code = rng.choice(list(LAYOUT_CODES))
+            layout, n = LAYOUT_CODES[code]
+            fail = rng.choice([None] * 3 + list(range(n)))
+            mask = 0 if fail is None else 1 << fail
+            tbl, valid, reconfig = select(tables, code, n, mask)
+            if not reconfig:
+                continue
+            thrust, l, m_, y = rng.uniform(0, 60), rng.uniform(-2, 2), rng.uniform(-2, 2), rng.uniform(-0.3, 0.3)
+            out, _ = mix_fixed(tbl, valid, int(thrust * one), int(l * one), int(m_ * one), int(y * one), 10 * one)
+            ref = Mixer(layout, 0.30, 0.016, 10.0, n, frozenset() if fail is None else {fail}).mix(thrust, l, m_, y)
+            for got, exp in zip(out, ref.thrusts):
+                self.assertAlmostEqual(got / one, exp, delta=1e-3)
+
+    def test_fixed_invalid_configurations_are_all_zero(self):
+        from fscp.flight.fixed_mixer import build_tables, mix_fixed, select
+        tables = build_tables(0.30, 0.016)
+        for code, count, mask in ((0, 4, 0), (3, 6, 0), (3, 8, 0b11), (1, 4, 0b10000)):
+            tbl, valid, _ = select(tables, code, count, mask)
+            self.assertFalse(valid)
+            self.assertEqual(mix_fixed(tbl, valid, 20 << 16, 0, 0, 0, 10 << 16)[0], [0] * 8)

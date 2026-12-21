@@ -4,7 +4,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 
 ## Change log
 
-- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. See `docs/decisions/README.md`.
+- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. S-012 added: no crewed use of this design (ADR 0011, owner's two-person intent). See `docs/decisions/README.md`.
 
 ## System-level goals
 
@@ -64,6 +64,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-S-009 | ESC power shall require a separate hardware arming interlock and an emergency power-cut path that do not depend on the FPGA, the processors, or software. | Hardware review, bench test |
 | FSCP-S-010 | Bench testing of actuator outputs shall follow a documented procedure (props removed, current-limited supply, physical kill switch) until a hazard analysis approves otherwise. | Test procedure review |
 | FSCP-S-011 | *(Added 2026-12-21, owner requirement, ADR 0010.)* The FPGA shall maintain stable flight and avoid obstacles detected by the radar and other sensors. The faults it cannot recover from (its own failure, power loss, loss of all IMUs, undetected obstacles, structural or propulsion failure) shall be documented with their mitigations. | Simulation, fault injection, formal properties, hazard analysis |
+| FSCP-S-012 | *(Added 2026-12-21, ADR 0011.)* Hardware and software from this repository shall not be used to carry people. Crewed use requires a separate architecture with independent redundant flight-control lanes, fault-tolerant propulsion and power, a whole-aircraft recovery system, a completed safety assessment, and an airworthiness approval. The current K26 single-lane flight controller is a subscale, uncrewed prototype. | Architecture review, configuration control |
 | FSCP-S-006 | No simulation result shall be described as flightworthiness or certification evidence. | Documentation review |
 | FSCP-S-007 | Common-cause and shared-resource failure modes shall be explicitly considered when claiming partition independence. | Safety architecture review |
 

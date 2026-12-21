@@ -95,6 +95,10 @@ class Mixer:
             raise LayoutError("geometry cannot control thrust, roll, pitch and yaw independently") from exc
         inv = [[cols[c][r] for c in range(4)] for r in range(4)]  # (B B^T)^-1
         self._p = [[sum(b[k][j] * inv[k][c] for k in range(4)) for c in range(4)] for j in range(len(self.active))]
+        for row in self._p:  # snap numerically-zero coefficients to exact zero
+            for c in range(4):
+                if abs(row[c]) < 1e-9:
+                    row[c] = 0.0
 
     def _alloc(self, wrench: tuple[float, float, float, float]) -> list[float]:
         return [sum(row[c] * wrench[c] for c in range(4)) for row in self._p]
@@ -106,9 +110,15 @@ class Mixer:
         for yaw_scale, att_scale in ((1.0, 1.0), (0.0, 1.0), (0.0, 0.5), (0.0, 0.25), (0.0, 0.0)):
             att = self._alloc((0.0, roll * att_scale, pitch * att_scale, yaw * yaw_scale))
             lo, hi = -math.inf, math.inf
-            for a, u in zip(att, unit):  # need 0 <= a + c*u <= t_max for every motor (u > 0)
-                lo = max(lo, -a / u)
-                hi = min(hi, (self.t_max - a) / u)
+            for a, u in zip(att, unit):  # need 0 <= a + c*u <= t_max for every active motor
+                if abs(u) < 1e-9:        # motor carries no collective share (e.g. hex with one out)
+                    if not 0.0 <= a <= self.t_max:
+                        lo, hi = math.inf, -math.inf
+                    continue
+                l_i, h_i = -a / u, (self.t_max - a) / u
+                if u < 0.0:
+                    l_i, h_i = h_i, l_i
+                lo, hi = max(lo, l_i), min(hi, h_i)
             if lo <= hi:
                 c = min(max(thrust, lo), hi)
                 saturated = saturated or c != thrust or yaw_scale < 1.0 or att_scale < 1.0

@@ -15,9 +15,16 @@ verilator --version
 echo "== lint (fscp_core, -Wall)"
 verilator --lint-only -Wall -Wno-UNUSEDPARAM "${RTL[@]}" --top-module fscp_core
 
+echo "== flight mixer (lint, table freshness)"
+FLIGHT_RTL=(hw/rtl/fscp_flight_pkg.sv hw/rtl/fscp_mixer.sv)
+verilator --lint-only -Wall -Ihw/rtl "${FLIGHT_RTL[@]}" --top-module fscp_mixer
+python3 -I hw/scripts/gen_mixer_tables.py "$BUILD/fscp_mixer_tables.svh"
+cmp "$BUILD/fscp_mixer_tables.svh" hw/rtl/fscp_mixer_tables.svh || { echo "fscp_mixer_tables.svh is stale: regenerate it"; exit 1; }
+
 echo "== golden vectors"
 python3 -I hw/scripts/gen_fabric_vectors.py "$BUILD/fabric_golden.txt"
 python3 -I hw/scripts/gen_governor_vectors.py "$BUILD/governor_golden.txt"
+python3 -I hw/scripts/gen_mixer_vectors.py "$BUILD/mixer_golden.txt"
 
 run_tb() {
   local top="$1"; shift
@@ -36,4 +43,8 @@ run_tb tb_fscp_core_stress +SEED=1 +OPS=3000
 for seed in 2 3 4 5; do
   "$BUILD/obj_tb_fscp_core_stress/Vtb_fscp_core_stress" +SEED=$seed +OPS=3000
 done
+echo "== tb_fscp_mixer_golden"
+verilator --binary --timing --assert -Wno-TIMESCALEMOD -Wno-fatal -Wno-WIDTH -Wno-UNUSED -Ihw/rtl \
+  "${FLIGHT_RTL[@]}" hw/tb/tb_fscp_mixer_golden.sv --top-module tb_fscp_mixer_golden -Mdir "$BUILD/obj_tb_fscp_mixer_golden" >/dev/null
+"$BUILD/obj_tb_fscp_mixer_golden/Vtb_fscp_mixer_golden" +VECTORS="$BUILD/mixer_golden.txt"
 echo "== all hardware testbenches passed"
