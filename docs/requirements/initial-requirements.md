@@ -2,6 +2,10 @@
 
 Preliminary requirements for architecture research and offline simulation only. These are not aircraft-level safety requirements and do not prove a design safe for flight. IDs are stable for traceability. K26 is a prototype platform; requirements describe the intended FSCP architecture unless explicitly marked prototype-specific.
 
+## Change log
+
+- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added (control laws from integrated ArduPilot, ADR 0008). See `docs/decisions/README.md`.
+
 ## System-level goals
 
 | ID | Requirement | Verification |

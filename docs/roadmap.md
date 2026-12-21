@@ -41,7 +41,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Add a simulation-only pilot-controls page with requested-versus-governed input display.
 - [ ] Add policy-decision trace and active-constraint visualization.
 - [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.
-- [ ] Add explicit simulated stability/control partition interface and timing/resource workload (no aircraft control laws).
+- [ ] Add explicit simulated stability/control partition interface and timing/resource workload. Control laws come from the integrated ArduPilot (ADR 0008), for example via ArduPilot SITL; none are authored here.
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
 - [ ] Build and run the MAUI app on Android and Windows; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
@@ -58,6 +58,10 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Map only selected experiments to FPGA, R5F, A53, BRAM/UltraRAM, and DDR.
 - [ ] Characterize prototype timing, memory contention, and resource use.
 - [ ] Evaluate clock, reset, isolation, and fault behavior on the bench.
+- [ ] Port ArduPilot to the K26 A53/Linux (board hwdef starting from upstream `hwdef/zynq`; RCOutput writing setpoints to the PL output-authority block) (ADR 0008, FSCP-F-012).
+- [ ] Add PL setpoint register block and ESC protocol encoders for up to 8 motors, gated by the output boundary, layout check and arming interlock (FSCP-F-011, F-013, S-008, S-009).
+- [ ] Write the actuator bench-test procedure (props off, current-limited supply, physical kill switch) (FSCP-S-010).
+- [ ] Hazard analysis of the in-flight response to autopilot and FSCP faults before any flight (FSCP-S-003, F-013).
 - [ ] Document which end-state requirements each K26 experiment can and cannot validate.
 
 ## Phase 4 — End-state architecture trade studies

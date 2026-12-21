@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+Newest decisions last. "Owner decision" means Terry made the call; the ADR records the reasoning and the consequences.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-fpga-first-architecture.md) | FPGA-first architecture on the AMD Kria K26 | Accepted |
+| [0002](0002-k26-prototype-not-end-state.md) | The K26 is a prototype platform, not the end-state chip | Accepted |
+| [0003](0003-hybrid-compute-memory-topology.md) | Hybrid clustered compute and tiered memory as a working hypothesis | Proposed |
+| [0004](ADR-0004-domain-oriented-compute-and-operator-authority.md) | Domain-oriented compute and operator authority | Accepted (direction) |
+| [0005](ADR-0005-rtl-language-and-verification.md) | SystemVerilog RTL; Verilator/Icarus, SVA, golden vectors | Accepted (owner decision, 2026-12-21) |
+| [0006](ADR-0006-custom-k26-carrier.md) | Custom K26 carrier and PL I/O allocation rules | Accepted (carrier), Proposed (pin plan) |
+| [0007](ADR-0007-onboard-escs-on-custom-carrier.md) | Onboard ESCs, gated by the output-authority boundary | Accepted (owner decision, 2026-12-21) |
+| [0008](ADR-0008-flight-control-from-open-source-autopilot.md) | Flight control laws from an integrated ArduPilot | Accepted (owner decision, 2026-12-21) |
+
+## Requirement changes from these decisions (2026-12-21)
+
+- FSCP-S-005 revised: actuator outputs only from the output-authority boundary (was: no physical actuator path).
+- Added FSCP-S-008 (hardware motors-off safe state), S-009 (independent arming interlock and emergency cut), S-010 (bench-test procedure).
+- Added FSCP-F-011 (up to 8 motors, validated layout), F-012 (control laws from the integrated autopilot), F-013 (autopilot outputs gated by the governor, interlock and layout match).

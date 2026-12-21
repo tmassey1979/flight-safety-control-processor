@@ -1,6 +1,6 @@
 # ADR 0005: RTL Language and Verification Approach
 
-- **Status:** Proposed
+- **Status:** Accepted (owner chose SystemVerilog, 2026-12-21)
 - **Date:** 2026-12-21
 - **Scope:** FPGA fabric RTL under `hw/`
 
