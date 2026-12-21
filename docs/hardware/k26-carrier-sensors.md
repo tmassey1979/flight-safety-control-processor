@@ -39,8 +39,8 @@ Banks 43 and 44 are full (bank 44 used its 2 spares for the BMI088). Bank 45's s
 
 | Port | Dir | Bank | Channel |
 |---|---|---|---|
-| `imu_b_cs2_n` | out | 44 (AB15) | B |
-| `imu_b_drdy2` | in | 44 (AB14) | B |
+| `imu_b_cs2_n` | out | 44 (AB14) | B |
+| `imu_b_drdy2` | in | 44 (AB15, HDGC, clock-capable) | B |
 | `flow_sclk`, `flow_mosi`, `flow_cs_n` | out | 64 | A |
 | `flow_miso`, `flow_motion` | in | 64 | A |
 | `flow_rst_n` | out | 64 | A |
@@ -54,6 +54,8 @@ Banks 43 and 44 are full (bank 44 used its 2 spares for the BMI088). Bank 45's s
 | `batt_alert_n` | in | 65 | shared |
 
 Freed pins (nothing to drive, now spare): `imu_a_rst_n` (bank 43, SOM240_2 C46), `imu_b_rst_n` (bank 44, C54), `air_b_drdy` (bank 44, A56). With them, bank 43 has 3 spares and bank 44 has 2. They are kept as spares rather than used for the new sensors, because those need 26 pins and the HP banks keep the A/B split clean.
+
+SOM240 pin numbers are in the regenerated pin table (PR 8, commit 1423b81, `docs/hardware/k26-custom-carrier-io-table.md`).
 
 Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs should go on clock-capable pins for timestamp capture, as in PR 8.
 
