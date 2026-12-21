@@ -11,12 +11,12 @@ Newest decisions last. "Owner decision" means Terry made the call; the ADR recor
 | [0005](ADR-0005-rtl-language-and-verification.md) | SystemVerilog RTL; Verilator/Icarus, SVA, golden vectors | Accepted (owner decision, 2026-12-21) |
 | [0006](ADR-0006-custom-k26-carrier.md) | Custom K26 carrier and PL I/O allocation rules | Accepted (carrier), Proposed (pin plan) |
 | [0007](ADR-0007-onboard-escs-on-custom-carrier.md) | Onboard ESCs, gated by the output-authority boundary | Accepted (owner decision, 2026-12-21) |
-| [0008](ADR-0008-flight-control-from-open-source-autopilot.md) | Flight control laws from an integrated ArduPilot | Accepted (owner decision, 2026-12-21) |
-| [0010](ADR-0010-fpga-runtime-assurance-stability-and-avoidance.md) | FPGA runtime assurance: keeps the vehicle stable and avoids obstacles, overriding ArduPilot when needed | Proposed (awaiting owner choice) |
+| [0008](ADR-0008-flight-control-from-open-source-autopilot.md) | Flight control laws from an integrated ArduPilot | Superseded by 0010 |
+| [0010](ADR-0010-fpga-runtime-assurance-stability-and-avoidance.md) | The FPGA flies the vehicle: estimation, stabilization, 8-motor mixing and obstacle avoidance in the PL | Accepted (owner decision, 2026-12-21) |
 
 ## Requirement changes from these decisions (2026-12-21)
 
 - FSCP-S-005 revised: actuator outputs only from the output-authority boundary (was: no physical actuator path).
 - Added FSCP-S-008 (hardware motors-off safe state), S-009 (independent arming interlock and emergency cut), S-010 (bench-test procedure).
-- Proposed FSCP-S-011 (FPGA maintains stable flight and obstacle avoidance; ADR 0010).
-- Added FSCP-F-011 (up to 8 motors, validated layout), F-012 (control laws from the integrated autopilot), F-013 (autopilot outputs gated by the governor, interlock and layout match).
+- Added FSCP-S-011 (FPGA maintains stable flight, documented coverage limits) and F-014 (PL-direct obstacle sensing and avoidance); revised F-012 and F-013 and clarified S-008 (ADR 0010).
+- Added FSCP-F-011 (up to 8 motors, validated layout), F-012 and F-013 (first written for ArduPilot, revised by ADR 0010).
