@@ -39,23 +39,26 @@ exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_
 'U26':{'1':'mag_scl','3':'V3V3_IO','4':'mag_sda','5':'MAG_C1',**gnd(6,8),'7':'mag_drdy','9':'V3V3_IO','10':'V3V3_IO'},
 'U27':{'1':'V3V3_IO','2':'mag_sda','4':'mag_scl','5':'GND','6':'MAG_DSCLM','7':'MAG_DSCLP','8':'MAG_DSDAP','9':'MAG_DSDAM','10':'V5_AUX'},
 'U29':{'1':'HK_I2C_SCL','2':'GND','4':'GND','5':'V3V3_IO','6':'HK_I2C_SDA'},'U30':{'1':'HK_I2C_SCL','2':'GND','4':'V3V3_IO','5':'V3V3_IO','6':'HK_I2C_SDA'},
-'U33':{'12':'imu_c_cs_n','13':'imu_c_sclk','14':'imu_c_mosi','1':'imu_c_miso','4':'imu_c_drdy','5':'V1V8_PL','8':'V3V3_IO',**gnd(2,3,6,7)},
+'U33':{'12':'imu_c_cs_n','13':'imu_c_sclk','14':'imu_c_mosi','1':'imu_c_miso','4':'imu_c_drdy','5':'V1V8_B','8':'V3V3_IO',**gnd(2,3,6,7)},
 'U34':{'19':'flow_cs_n','17':'flow_sclk','16':'flow_mosi','18':'flow_miso','15':'flow_motion','2':'V1V9_FLOW','3':'V1V9_FLOW','4':'FLOW_VREG','7':'flow_rst_n',**gnd(1,21,29)},
-'U35':{'1':'V3V3_IO','2':'GND','3':'V1V8_PL','5':'V1V9_FLOW'},'U31':{'1':'V5_BUCK','2':'V5_BUCK','3':'PL18_SW','4':'GND','5':'PL18_FB','6':'PL18_SS','7':'GND','8':'V3V3_IO_PG'},
-'U32':{'10':'PL18_OUT','9':'V1V8_PL','8':'V1V8_PL','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}}
-# Obstacle pods: pods 1-3 on bus A, 4-6 on bus B; connector order from k26-carrier-obstacle-sensing.md
+'U35':{'1':'V3V3_IO','2':'GND','3':'V1V8_A','5':'V1V9_FLOW'}}
+for u,m,c in(('U31','U32','A'),('U36','U37','B')):   # bank supplies and their monitors
+    exp[u]={'1':'V5_BUCK','2':'V5_BUCK','3':f'PL18{c}_SW','4':'GND','5':f'PL18{c}_FB','6':f'PL18{c}_SS','7':'GND','8':'V3V3_IO_PG'}
+    exp[m]={'10':f'PL18{c}_OUT','9':f'V1V8_{c}','8':f'V1V8_{c}','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
+# Obstacle chains, connector order from k26-carrier-obstacle-sensing.md
 for b,c in enumerate('ab'):
-    exp[f'U{40+b}']={'1':f'obst_can_{c}_tx','2':'GND','3':'V5_AUX','4':f'obst_can_{c}_rx','5':'V1V8_PL','6':f'OBST_{c.upper()}_L','7':f'OBST_{c.upper()}_H','8':f'obst_can_{c}_stby'}
-for k in range(6):
-    c='AAABBB'[k]; exp[f'U{42+k}']={'1':'V5_BUCK','2':'GND','3':f'obst_pod_en[{k}]','5':f'POD{k+1}_ILIM','6':f'V5_POD{k+1}'}
-    exp[f'J{20+k}']={'1':f'V5_POD{k+1}','2':f'OBST_{c}_H','3':f'OBST_{c}_L','4':'GND','5':'GND'}
+    C=c.upper(); u=40+4*b
+    exp[f'U{u}']={'1':f'obst_can_{c}_tx','2':'GND','3':'V5_AUX','4':f'obst_can_{c}_rx','5':f'V1V8_{C}','6':f'OBST_{C}_L','7':f'OBST_{C}_H','8':f'obst_can_{c}_stby'}
+    exp[f'U{u+1}']={'1':f'OBST_{C}_DVDT','2':f'obst_{c}_pwr_en','3':'V5_BUCK','4':'V5_BUCK','5':f'V5_OBST_{C}','6':'PWR_ALERT_N','7':f'OBST_{C}_ILM','8':'GND','9':'GND'}
+    exp[f'U{u+2}']={'1':f'V1V8_{C}','2':'GND','3':f'obst_{c}_chain_en','4':f'OBST_{C}_EN_B','5':f'V1V8_{C}','6':'V3V3_IO'}
+    exp[f'J{20+b}']={'1':f'V5_OBST_{C}','2':f'OBST_{C}_H','3':f'OBST_{C}_L','4':'GND','5':'GND','6':f'OBST_{C}_EN'}
 for u,c,o in(('U24','A','B'),('U25','B','A')):
     l=c.lower(); exp[u]={'2':f'GNSS_{c}_RFIN','7':f'GNSS_{c}_VRF','33':f'V3V3_{c}','34':f'V3V3_{c}','36':f'V3V3_{c}','42':f'gnss_{l}_rx','43':f'gnss_{l}_tx','49':f'gnss_{l}_rst_n','53':f'gnss_{l}_pps','26':f'GNSS_{c}_RXD2','27':f'GNSS_{c}_TXD2',**gnd(1,3,12,14,32,37,38,41,48,55)}
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 # Channel separation: a part on V3V3_A must not also touch V3V3_B, and only the two moving-base resistors may join A and B nets
-side=lambda n:'A' if n=='V3V3_A' or re.match(r'(imu_a|air_a|gnss_a|GNSS_A)_',n) else 'B' if n=='V3V3_B' or re.match(r'(imu_b|air_b|gnss_b|GNSS_B)_',n) else ''
+side=lambda n:'A' if n in('V3V3_A','V1V8_A') or re.match(r'(imu_a|air_a|gnss_a|GNSS_A|obst_a|obst_can_a|OBST_A|PL18A|flow)_',n) else 'B' if n in('V3V3_B','V1V8_B') or re.match(r'(imu_b|air_b|gnss_b|GNSS_B|obst_b|obst_can_b|OBST_B|PL18B|imu_c)_',n) else ''
 part=collections.defaultdict(set)
 for (r,p),n in pin.items(): part[r].add(side(n))
 ok({r for r,s in part.items() if {'A','B'}<=s and r!='J3'}=={'R111','R121'},f"A/B coupling {[r for r,s in part.items() if {'A','B'}<=s]}")
@@ -65,7 +68,7 @@ ok(len(tab)>=54,'pin table')
 for (c,p),n in tab.items(): ok(pin.get((f'J{int(c)+1}',p))==n,f'SOM240_{c} {p} is {pin.get((f"J{int(c)+1}",p))}, want {n}')
 ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SOM_5V','C60':'VCC_SOM_5V','D60':'VCC_SOM_5V','B13':'V3V3_IO','B14':'V3V3_IO','D01':'GND','D02':'GND','A01':'GND',
  'B26':'PWROFF_C2M_L','A20':'VCCOEN_PL_M2C','A19':'VCCOEN_PS_M2C','D24':'PWRGD_PS','D25':'PWRGD_PS','D26':'PWRGD_PL','C15':'PS_POR_L','C26':'PS_I2C_SCL_1V8','C27':'PS_I2C_SDA_1V8','B29':'UART1_TXD_1V8','B30':'UART1_RXD_1V8'},
- 'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'V1V8_PL','B42':'V1V8_PL','C44':'V1V8_PL','D42':'V1V8_PL'}}
+ 'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'V1V8_B','B42':'V1V8_B','C44':'V1V8_A','D42':'V1V8_A'}}
 for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
@@ -77,15 +80,15 @@ for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}
 a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}
-a|={'U32':0x40+4*adr[pin[('U32','1')]]+adr[pin[('U32','2')]],**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}; print({k:hex(v) for k,v in a.items()})
-ok(len(set(a.values()))==7 and 0x40 not in a.values(),'I2C clash')
+a|={**{u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U32','U37')},**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}; print({k:hex(v) for k,v in a.items()})
+ok(len(set(a.values()))==8 and 0x40 not in a.values(),'I2C clash')
 Rt=887+75+40.2
 print('UVLO %.2f V, OVP %.2f V, eFuse limit %.2f A, PG %.2f V'%(1.2*Rt/115.2,1.2*Rt/40.2,18/3.65,1.2*(499+71.5)/71.5))
 v=.6*(1+88.7/19.6); r=.002*88.7/108.3
 drop=1.0*3*.005/3*3
 lo,hi=v*(1-.01-r)-.015,v*(1+.01+r); print('3V3 %.3f..%.3f (limits 3.234..3.399)'%(lo,hi)); ok(lo>3.234 and hi<3.399,'3V3 window')
-v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lo8=v8*(1-.01-r8)-.3*.02; hi8=v8*(1+.01+r8); print('1V8 PL %.3f..%.3f at 0.3 A (limits 1.764..1.854)'%(lo8,hi8)); ok(lo8>1.764 and hi8<1.854,'1V8 window')
+v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lo8=v8*(1-.01-r8)-.3*.02; hi8=v8*(1+.01+r8); print('obstacle feed limit %.2f A (connector 3 A)'%(2000/806+.04)); print('1V8 bank supplies %.3f..%.3f at 0.3 A (limits 1.764..1.854)'%(lo8,hi8)); ok(lo8>1.764 and hi8<1.854,'1V8 window')
 # FPGA ports on banks 64/65: connected on the sensor side; connector side is checked once the pin table lists them
-hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==23,f'HP ports {len(hp)}')
+hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==21,f'HP ports {len(hp)}')
 wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait))
 print(len(nets),'nets',len(pin),'pins','FAILS',bad)

@@ -26,7 +26,7 @@ Principles:
 | 11 | Radar + near-field ToF | 6 obstacle pods (TI **IWR6843AOP** + ST **VL53L8CX** each) | 2 CAN-FD buses, `obst_*` (HP banks 64/65) | See [k26-carrier-obstacle-sensing.md](k26-carrier-obstacle-sensing.md). The down pod also replaces the earlier VL53L1X rangefinder |
 | 12 | Battery voltage/current | TI **INA228** + bus shunt | I2C, `batt_*` (HP bank 65, 1.8 V) | 85 V common mode, 20-bit; the FPGA needs it for low-battery and failsafe decisions |
 | 13 | Motor telemetry | per-ESC MCU (AM32) current, temperature, RPM | bidirectional DShot on `esc_cmd[*]` and/or CAN-FD | Comes with the motor drives |
-| 14 | Rail monitors (5 V, 3.3 V, 1.8 V, 3V3_A, 3V3_B) | TI **INA238** x5 | I2C on PS MIO | Housekeeping only |
+| 14 | Rail monitors (5 V, 3.3 V, 1V8_A, 1V8_B, 3V3_A, 3V3_B) | TI **INA238** x6 | I2C on PS MIO | Housekeeping only |
 | 15 | Board temperature | TI **TMP117** x2 (near IMUs, near power stage) | I2C on PS MIO | Housekeeping; IMU temperature compensation can use each IMU's own sensor |
 
 Removed in this revision: VL53L1X (covered by the down pod), the ESP32 ArduPilot fallback header, the ArduPilot driver column.
@@ -45,19 +45,19 @@ Banks 43 and 44 are full (bank 44 used its 2 spares for the BMI088). Bank 45's s
 | `flow_miso`, `flow_motion` | in | 64 | A |
 | `flow_rst_n` | out | 64 | A |
 | `obst_can_a_tx`, `obst_can_a_stby` / `obst_can_a_rx` | out / in | 64 | A |
-| `obst_pod_en[0:2]` | out | 64 | A |
+| `obst_a_pwr_en`, `obst_a_chain_en` | out | 64 | A |
 | `imu_c_sclk`, `imu_c_mosi`, `imu_c_cs_n` | out | 65 | B |
 | `imu_c_miso`, `imu_c_drdy` | in | 65 | B |
 | `obst_can_b_tx`, `obst_can_b_stby` / `obst_can_b_rx` | out / in | 65 | B |
-| `obst_pod_en[3:5]` | out | 65 | B |
+| `obst_b_pwr_en`, `obst_b_chain_en` | out | 65 | B |
 | `batt_scl`, `batt_sda` | inout | 65 | shared |
 | `batt_alert_n` | in | 65 | shared |
 
-Freed pins (nothing to drive, now spare): `imu_a_rst_n` (bank 43, SOM240_2 C46), `imu_b_rst_n` (bank 44, C54), `air_b_drdy` (bank 44, A56). With them, bank 43 has 3 spares and bank 44 has 2. They are kept as spares rather than used for the new sensors, because those need 26 pins and the HP banks keep the A/B split clean.
+Freed pins (nothing to drive, now spare): `imu_a_rst_n` (bank 43, SOM240_2 C46), `imu_b_rst_n` (bank 44, C54), `air_b_drdy` (bank 44, A56). With them, bank 43 has 3 spares and bank 44 has 2. They are kept as spares rather than used for the new sensors, because those need 24 pins and the HP banks keep the A/B split clean.
 
 SOM240 pin numbers are in the regenerated pin table (PR 8, commit 1423b81, `docs/hardware/k26-custom-carrier-io-table.md`).
 
-Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs should go on clock-capable pins for timestamp capture, as in PR 8.
+Totals: 2 on bank 44, 11 on bank 64, 13 on bank 65. `drdy`/`motion` inputs should go on clock-capable pins for timestamp capture, as in PR 8.
 
 ## Rail loads (budget, not measured)
 
@@ -68,7 +68,7 @@ Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs shoul
 | 1V8_A (new) | VCCO bank 64, PMW3901 I/O path, OBST-A CAN VIO | ~50 mA |
 | 1V8_B (new) | VCCO bank 65, ASM330LHHX I/O, INA228 I2C pull-ups, OBST-B CAN VIO | ~50 mA |
 | 1.9 V (PMW3901) | PMW3901 core and I/O (its VDDIO may not be below VDD, which needs >= 1.8 V; schematic thread runs both at 1.9 V) | ~10 mA |
-| 3.3 V main | IIS2MDC, ASM330LHHX, PMW3901, INA228, 5x INA238, 2x TMP117, I2C buffer, RM3100 | ~80 mA |
+| 3.3 V main | IIS2MDC, ASM330LHHX, PMW3901, INA228, 6x INA238, 2x TMP117, I2C buffer, RM3100 | ~80 mA |
 | 5 V main | 6 obstacle pods | ~12 W (2 W each, confirm with TI power calculator) |
 
 GNSS dominates the A and B rails: up to 130 mA per ZED-F9P while acquiring (data sheet) plus about 20 mA per antenna. Each channel LDO
@@ -90,20 +90,20 @@ moving-base application note. It needs **L1/L2** antennas, not L1/L5.
 | Chip selects | 10 k pull-up on every SPI sensor, so nothing answers while the FPGA is unconfigured |
 | Unused K26 pins | `imu_a_rst_n`, `imu_b_rst_n`, `air_b_drdy` end on test pads |
 | Off-board RM3100 | PCA9615 differential I2C buffer, 5 V on a 6-pin JST GH. The mast end needs its own PCA9615 and 3.3 V regulator |
-| 1.8 V bank supply | TPS62813 buck from 5 V, same circuit as the 3.3 V supply, enabled when `V3V3_IO` is good: calculated 1.780 to 1.826 V at 0.3 A, inside the K26 window of 1.764 to 1.854 V. Small LDOs were rejected: worst case 1.749 V (TLV75718) and 1.760 V (TPS7A2018 in SOT-23) |
+| 1.8 V bank supplies | One TPS62813 buck per bank (`V1V8_A` for bank 64, `V1V8_B` for bank 65), same circuit as the 3.3 V supply, enabled when `V3V3_IO` is good: calculated 1.780 to 1.826 V at 0.3 A, inside the K26 window of 1.764 to 1.854 V. Small LDOs were rejected: worst case 1.749 V (TLV75718) and 1.760 V (TPS7A2018 in SOT-23) |
 | ASM330LHHX | Core 3.3 V, I/O 1.8 V directly from bank 65, no level shifter |
 | PMW3901 | Core and I/O both at 1.9 V. Its I/O supply may not be below its core supply, and the core needs at least 1.8 V, so a 1.8 V rail with tolerance is too low. Starts after the bank supply. `flow_rst_n` is pulled low until the FPGA drives it. SPI 2 MHz maximum |
 | INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. Keep pull-ups weak enough to hold 0.4 V |
-| Housekeeping I2C | INA238 0x41, 0x42, 0x44, 0x45, 0x46 (1.8 V), TMP117 0x48 (IMUs), 0x49 (power stage) |
+| Housekeeping I2C | INA238 0x41, 0x42, 0x44, 0x45, 0x46 (1V8_A), 0x47 (1V8_B), TMP117 0x48 (IMUs), 0x49 (power stage) |
 
 The two IMUs and two barometers were also drawn separately in Flux by its agent, which checked the pins against the makers' data sheets.
 Its wiring matches this sheet.
 
 ### Open
 
-- The 23 new signals on banks 64 and 65 have no SOM240 pins yet, so they end on the sensor side.
-- Both HP banks share one 1.8 V supply, so its failure takes out the third IMU, optical flow, battery monitor and both obstacle buses.
-  Decide in the hazard analysis whether to split it per channel.
+- 21 new signals on banks 64 and 65 have no SOM240 pins yet, so they end on the sensor side.
+- Losing `V1V8_A` takes out optical flow and obstacle chain A. Losing `V1V8_B` takes out the third IMU, the battery monitor and chain B.
+  Both supplies come from the same 5 V rail. Cover these cases in the hazard analysis.
 - KiCad ERC has not been run.
 - To confirm from data sheets: BMI088 supply capacitors, PMW3901 VREG capacitor (4.7 uF + 100 nF drawn), antenna bias values, ZED-F9P
   `V_USB` to ground when unused.

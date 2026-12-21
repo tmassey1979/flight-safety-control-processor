@@ -32,8 +32,8 @@ The earlier ESP32-DevKit1 ArduPilot fallback header is removed. If an ESP32 is e
                                                                  |                 +-> 5V aux (GNSS, CAN, peripherals)
                                                                  Battery --> arming switch + precharge (hardware loop, S-009) --> ESC power bus
  5V main --> 3.3V buck --> VCCO HD banks 43/44/45 (after SOM power-good)
- 5V main --> 1.8V buck --> VCCO HP banks 64/65 (obstacle pods, IMU C, flow, battery monitor)
- 5V main --> 6 load switches --> obstacle pods (~12 W)
+ 5V main --> 2x 1.8V buck --> VCCO HP banks 64, 65 (obstacle pods, IMU C, flow, battery monitor)
+ 5V main --> 2 eFuse switches --> 2 obstacle pod chains (~12 W)
  5V main --> LDO 3.3V "A" --> IMU A, baro A, GNSS A
  5V main --> LDO 3.3V "B" --> IMU B, baro B, GNSS B
  Housekeeping: rail monitors + temperature on PS-side I2C (MIO); battery monitor on PL (flight-critical)
@@ -66,7 +66,7 @@ Full table, pins and rail budget: [k26-carrier-sensors.md](k26-carrier-sensors.m
 | Battery monitor | | | TI INA228 (HP bank 65) |
 | CAN-FD (ESC telemetry) | `can_a_*` | `can_b_*` | |
 | RS-485 (BMS) | | | `bms_*` |
-| Housekeeping (PS MIO) | | | 5x INA238, 2x TMP117 |
+| Housekeeping (PS MIO) | | | 6x INA238, 2x TMP117 |
 
 ## 5. ESC section
 

@@ -41,13 +41,13 @@ About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well
 
 ## Carrier and pin plan changes
 
-**PL pins (new OBST group)**: 6 per channel on HP banks 64 (A) and 65 (B) at VCCO = 1.8 V: `obst_can_{a,b}_tx/rx/stby` and `obst_pod_en[0:5]`. The full new-pin list, with the other flight sensors that moved to the PL, is in [k26-carrier-sensors.md](k26-carrier-sensors.md#new-pl-pins-for-the-fpga-threads-pin-plan). SOM240 pin numbers come from the FPGA thread's regenerated pin table.
+**PL pins (new OBST group)**: 5 per channel on HP banks 64 (A) and 65 (B) at VCCO = 1.8 V: `obst_can_{a,b}_tx/rx/stby`, `obst_{a,b}_pwr_en` and `obst_{a,b}_chain_en`. The full new-pin list, with the other flight sensors that moved to the PL, is in [k26-carrier-sensors.md](k26-carrier-sensors.md#new-pl-pins-for-the-fpga-threads-pin-plan). SOM240 pin numbers come from the FPGA thread's regenerated pin table.
 
-**Bus topology: daisy chain, not star.** Three separate cables per bus would form a star and reflect at CAN-FD speeds. Each pod has two connectors (in and out) and the bus runs carrier -> pod -> pod -> pod. The carrier terminates its end with 120 ohm; the last pod on each chain closes the bus with a jumper-selectable 120 ohm. Data phase is set to **2 Mbit/s** (load is under 0.5 Mbit/s), which leaves margin on long cables. Because power then also chains, each pod's load switch moves onto the pod (its enable is a separate wire in the chain), or the carrier keeps one switched 5 V feed per chain. Schematic thread to pick.
+**Bus topology: daisy chain, not star.** Three separate cables per bus would form a star and reflect at CAN-FD speeds. Each pod has two connectors (in and out) and the bus runs carrier -> pod -> pod -> pod. The carrier terminates its end with 120 ohm; the last pod on each chain closes the bus with a jumper-selectable 120 ohm. Data phase is set to **2 Mbit/s** (load is under 0.5 Mbit/s), which leaves margin on long cables. The carrier switches one 5 V feed per chain.
 
-**Carrier hardware:** 2 CAN-FD transceivers (TCAN1044AV class, VIO 1.8 V), 2 chain connectors (one per bus), current-limited 5 V feeds (TPS2553-class), 120 ohm termination at the carrier end of each bus.
+**Carrier hardware:** 2 CAN-FD transceivers (TCAN1044AV class, VIO 1.8 V), 2 chain connectors (one per bus), current-limited 5 V feeds (TPS259531), 120 ohm termination at the carrier end of each bus.
 
-**Pod connectors:** two JST-GH 6-pin locking per pod (in/out, same pinout): 1 = +5 V, 2 = CAN-H, 3 = CAN-L, 4 = GND, 5 = GND, 6 = pod enable/reset (per-pod line, or shared and pods addressed over CAN). Supply 5 V; budget **1 A peak, 0.4 A average per pod** (radar chirp bursts plus PMIC losses; confirm with TI's mmWave power calculator).
+**Pod connectors:** two JST XA 6-pin locking per pod (in/out, same pinout): 1 = +5 V, 2 = CAN-H, 3 = CAN-L, 4 = GND, 5 = GND, 6 = chain enable, passed on by each pod. Supply 5 V; budget **1 A peak, 0.4 A average per pod** (radar chirp bursts plus PMIC losses; confirm with TI's mmWave power calculator).
 
 **Sensor figures for the FPGA thread:** radar frame rate 10 to 30 Hz (configurable), ToF 8x8 at up to 15 Hz; radar field of view about 120 x 120 degrees per AOP pod (confirm from the IWR6843AOP data sheet); 6 pods, 3 per bus; one obstacle frame per pod per cycle, about 1 kB.
 
@@ -55,12 +55,17 @@ About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well
 
 ### Carrier side as drawn
 
-Draft, 2026-12-21, `hw/carrier/pods.kicad_sch`: one TCAN1044AVDRQ1 per bus (standby until the FPGA drives it), a TPS2553DBVR per pod with a
-20 k limit resistor (1.20 to 1.375 A per data sheet), off by default, and an ESD2CAN24 per connector. Switch faults share `PWR_ALERT_N`.
+Draft, 2026-12-21, `hw/carrier/pods.kicad_sch`, one copy per chain:
 
-- **Bus shape:** three separate cables per bus make a star, which reflects at high CAN-FD speeds. The load is under 0.5 Mbit/s, so plan
-  for a 1 to 2 Mbit/s data phase, or daisy-chain the pods, instead of 5 Mbit/s.
-- **Termination:** the carrier has 120 ohm (split). The farthest pod on each bus needs the second 120 ohm.
+- **5 V feed:** the carrier switches one feed per chain with a TPS259531 eFuse, off by default, 2.5 A limit (806 ohm). Its fault output
+  joins `PWR_ALERT_N`.
+- **Connector: JST XA 6-pin (2.5 mm, locking, 3 A), not JST GH.** The first cable carries all three pods, about 1.2 A average and up to
+  3 A, and GH contacts are rated 1 A. The pods need XA on both ends too. Pin order is unchanged.
+- **Pin 6, chain enable:** 3.3 V, driven by the FPGA to the first pod only. Each pod starts when its input goes high and raises its output
+  to the next pod once it is running. This starts pods one at a time and tells each pod its place in the chain.
+- **CAN-FD:** TCAN1044AVDRQ1, in standby until the FPGA drives it, split 120 ohm at the carrier, ESD2CAN24 at the connector.
+- A cut cable also cuts off every pod behind it. The FPGA must treat a silent pod as an unknown direction, not a clear one.
+- The 2.5 A limit relies on the radars taking turns and the pods starting in sequence. Measure both on the evaluation board.
 
 ## Ground station / A53 side
 

@@ -24,9 +24,9 @@ Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only
 3. The SOM raises `VCCOEN_PL_M2C`, which enables 3.3 V I/O.
 4. 3.3 V good enables the sensor LDOs. Sensors therefore never drive unpowered K26 pins.
 
-3.3 V good also starts the 1.8 V bank supply `V1V8_PL` (second TPS62813, on the sensor sheet, monitor at 0x46). `V5_BUCK` feeds six obstacle-pod
-switches: about 2.4 A average and up to 6 A if every pod peaks together, out of the buck's 10 A. The K26's own 5 V load must be
-measured against that, and at a 10.4 V battery the 4.9 A eFuse passes about 51 W in total. Pods should start one at a time.
+3.3 V good also starts the two 1.8 V bank supplies `V1V8_A` and `V1V8_B` (TPS62813, on the sensor sheet, monitors at 0x46 and 0x47).
+`V5_BUCK` feeds two obstacle chains, about 2.4 A average in total and limited to 2.5 A each, out of the buck's 10 A. The K26's own 5 V
+load must be measured against that. At a 10.4 V battery the 4.9 A eFuse passes about 51 W in total.
 
 `V3V3_IO` also feeds the Ethernet PHY regulators (about 245 mA) and the microSD card (limited to about 0.6 A).
 
