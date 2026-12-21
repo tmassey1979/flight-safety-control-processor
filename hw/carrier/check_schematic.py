@@ -38,18 +38,19 @@ exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_
 'U23':{**gnd(1,7),'2':'air_b_cs_n','3':'air_b_mosi','4':'air_b_sclk','5':'air_b_miso','6':'V3V3_B','8':'V3V3_B'},
 'U26':{'1':'mag_scl','3':'V3V3_IO','4':'mag_sda','5':'MAG_C1',**gnd(6,8),'7':'mag_drdy','9':'V3V3_IO','10':'V3V3_IO'},
 'U27':{'1':'V3V3_IO','2':'mag_sda','4':'mag_scl','5':'GND','6':'MAG_DSCLM','7':'MAG_DSCLP','8':'MAG_DSDAP','9':'MAG_DSDAM','10':'V5_AUX'},
-'U28':{'1':'V3V3_IO','11':'V3V3_IO',**gnd(2,3,4,6,12),'9':'HK_I2C_SDA','10':'HK_I2C_SCL'},
 'U29':{'1':'HK_I2C_SCL','2':'GND','4':'GND','5':'V3V3_IO','6':'HK_I2C_SDA'},'U30':{'1':'HK_I2C_SCL','2':'GND','4':'V3V3_IO','5':'V3V3_IO','6':'HK_I2C_SDA'},
-'U33':{'12':'ASM_CS_N','13':'PS_SPI_SCK','14':'PS_SPI_MOSI','1':'PS_SPI_MISO','4':'ASM_INT1','5':'V3V3_IO','8':'V3V3_IO',**gnd(2,3,6,7)},
-'U34':{'19':'FLOW_CS_N','17':'PS_SPI_SCK','16':'PS_SPI_MOSI','18':'PS_SPI_MISO','2':'V1V9_FLOW','3':'V3V3_IO','4':'FLOW_VREG','7':'FLOW_RST_N',**gnd(1,21,29)},
-'U35':{'1':'V3V3_IO','2':'GND','3':'V3V3_IO','5':'V1V9_FLOW'}}
+'U33':{'12':'imu_c_cs_n','13':'imu_c_sclk','14':'imu_c_mosi','1':'imu_c_miso','4':'imu_c_drdy','5':'V1V8_PL','8':'V3V3_IO',**gnd(2,3,6,7)},
+'U34':{'19':'flow_cs_n','17':'flow_sclk','16':'flow_mosi','18':'flow_miso','15':'flow_motion','2':'V1V9_FLOW','3':'V1V9_FLOW','4':'FLOW_VREG','7':'flow_rst_n',**gnd(1,21,29)},
+'U35':{'1':'V3V3_IO','2':'GND','3':'V1V8_PL','5':'V1V9_FLOW'},'U31':{'1':'V5_BUCK','2':'V5_BUCK','3':'PL18_SW','4':'GND','5':'PL18_FB','6':'PL18_SS','7':'GND','8':'V3V3_IO_PG'},
+'U32':{'10':'PL18_OUT','9':'V1V8_PL','8':'V1V8_PL','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}}
+# Obstacle pods: pods 1-3 on bus A, 4-6 on bus B; connector order from k26-carrier-obstacle-sensing.md
+for b,c in enumerate('ab'):
+    exp[f'U{40+b}']={'1':f'obst_can_{c}_tx','2':'GND','3':'V5_AUX','4':f'obst_can_{c}_rx','5':'V1V8_PL','6':f'OBST_{c.upper()}_L','7':f'OBST_{c.upper()}_H','8':f'obst_can_{c}_stby'}
+for k in range(6):
+    c='AAABBB'[k]; exp[f'U{42+k}']={'1':'V5_BUCK','2':'GND','3':f'obst_pod_en[{k}]','5':f'POD{k+1}_ILIM','6':f'V5_POD{k+1}'}
+    exp[f'J{20+k}']={'1':f'V5_POD{k+1}','2':f'OBST_{c}_H','3':f'OBST_{c}_L','4':'GND','5':'GND'}
 for u,c,o in(('U24','A','B'),('U25','B','A')):
     l=c.lower(); exp[u]={'2':f'GNSS_{c}_RFIN','7':f'GNSS_{c}_VRF','33':f'V3V3_{c}','34':f'V3V3_{c}','36':f'V3V3_{c}','42':f'gnss_{l}_rx','43':f'gnss_{l}_tx','49':f'gnss_{l}_rst_n','53':f'gnss_{l}_pps','26':f'GNSS_{c}_RXD2','27':f'GNSS_{c}_TXD2',**gnd(1,3,12,14,32,37,38,41,48,55)}
-# Level shifters end to end: MIO pin on SOM240_1 -> shifter A side -> B side, UG1085 SPI0 map on MIO 38-43
-for mio,a,u,pa,pb,b in(('B32','PS_SPI_SCK_1V8','U31','4','13','PS_SPI_SCK_R'),('A36','PS_SPI_MOSI_1V8','U31','5','12','PS_SPI_MOSI_R'),('A34','ASM_CS_1V8','U31','6','11','ASM_CS_R'),('B34','FLOW_CS_1V8','U31','7','10','FLOW_CS_R'),
-  ('A35','PS_SPI_MISO_1V8','U32','2','7','PS_SPI_MISO'),('B33','ASM_INT1_1V8','U32','3','6','ASM_INT1')):
-    exp['J2'][mio]=a; exp.setdefault(u,{}).update({pa:a,pb:b})
-exp['U31'].update({'1':'V1V8_PS','2':'V1V8_PS','3':'V1V8_PS',**gnd(8,9,14,15),'16':'V3V3_IO'}); exp['U32'].update({'1':'V1V8_PS',**gnd(4,5),'8':'V3V3_IO'})
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
@@ -64,20 +65,27 @@ ok(len(tab)>=54,'pin table')
 for (c,p),n in tab.items(): ok(pin.get((f'J{int(c)+1}',p))==n,f'SOM240_{c} {p} is {pin.get((f"J{int(c)+1}",p))}, want {n}')
 ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SOM_5V','C60':'VCC_SOM_5V','D60':'VCC_SOM_5V','B13':'V3V3_IO','B14':'V3V3_IO','D01':'GND','D02':'GND','A01':'GND',
  'B26':'PWROFF_C2M_L','A20':'VCCOEN_PL_M2C','A19':'VCCOEN_PS_M2C','D24':'PWRGD_PS','D25':'PWRGD_PS','D26':'PWRGD_PL','C15':'PS_POR_L','C26':'PS_I2C_SCL_1V8','C27':'PS_I2C_SDA_1V8','B29':'UART1_TXD_1V8','B30':'UART1_RXD_1V8'},
- 'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'GND','B42':'GND','C44':'GND','D42':'GND'}}
+ 'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'V1V8_PL','B42':'V1V8_PL','C44':'V1V8_PL','D42':'V1V8_PL'}}
 for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
 sens=re.compile(r'(imu|air|gnss|mag)_')
 offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
+hpnet=re.compile(r'(imu_c|flow|obst)_')   # no SOM240 pin yet: counted below, not failed
+offsheet|={n for n in nets if hpnet.match(n) and n not in tab.values()}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}
-a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}; print({k:hex(v) for k,v in a.items()}); a|={'U28':0x29,**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}
+a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}
+a|={'U32':0x40+4*adr[pin[('U32','1')]]+adr[pin[('U32','2')]],**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}; print({k:hex(v) for k,v in a.items()})
 ok(len(set(a.values()))==7 and 0x40 not in a.values(),'I2C clash')
 Rt=887+75+40.2
 print('UVLO %.2f V, OVP %.2f V, eFuse limit %.2f A, PG %.2f V'%(1.2*Rt/115.2,1.2*Rt/40.2,18/3.65,1.2*(499+71.5)/71.5))
 v=.6*(1+88.7/19.6); r=.002*88.7/108.3
 drop=1.0*3*.005/3*3
 lo,hi=v*(1-.01-r)-.015,v*(1+.01+r); print('3V3 %.3f..%.3f (limits 3.234..3.399)'%(lo,hi)); ok(lo>3.234 and hi<3.399,'3V3 window')
+v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lo8=v8*(1-.01-r8)-.3*.02; hi8=v8*(1+.01+r8); print('1V8 PL %.3f..%.3f at 0.3 A (limits 1.764..1.854)'%(lo8,hi8)); ok(lo8>1.764 and hi8<1.854,'1V8 window')
+# FPGA ports on banks 64/65: connected on the sensor side; connector side is checked once the pin table lists them
+hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==23,f'HP ports {len(hp)}')
+wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait))
 print(len(nets),'nets',len(pin),'pins','FAILS',bad)

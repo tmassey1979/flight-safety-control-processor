@@ -53,6 +53,15 @@ About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well
 
 **Power budget:** an IWR6843AOP pod is on the order of 1 to 2 W while chirping (confirm from TI's power calculator). Budget 2 W x 6 = **12 W on the 5 V rail**, about 2.4 A extra. The 5 V main buck must grow accordingly.
 
+### Carrier side as drawn
+
+Draft, 2026-12-21, `hw/carrier/pods.kicad_sch`: one TCAN1044AVDRQ1 per bus (standby until the FPGA drives it), a TPS2553DBVR per pod with a
+20 k limit resistor (1.20 to 1.375 A per data sheet), off by default, and an ESD2CAN24 per connector. Switch faults share `PWR_ALERT_N`.
+
+- **Bus shape:** three separate cables per bus make a star, which reflects at high CAN-FD speeds. The load is under 0.5 Mbit/s, so plan
+  for a 1 to 2 Mbit/s data phase, or daisy-chain the pods, instead of 5 Mbit/s.
+- **Termination:** the carrier has 120 ohm (split). The farthest pod on each bus needs the second 120 ohm.
+
 ## Ground station / A53 side
 
 ArduPilot is dropped (ADR-0010), so nothing outside the PL needs the obstacle data to fly. The PL may copy a fused 360 degree distance set to the A53 (status registers) for display and logging in the control station only.

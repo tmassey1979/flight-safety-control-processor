@@ -7,9 +7,10 @@ Open `k26-carrier.kicad_pro` in KiCad 7 or newer. Status: draft. Not reviewed, s
 | `power.kicad_sch` | Logic power and rail monitors | `docs/hardware/k26-carrier-power-block.md` |
 | `som.kicad_sch` | Both K26 connectors, boot straps, I2C level shift, JTAG, console | `docs/hardware/k26-carrier-som-connectors.md` |
 | `io.kicad_sch` | Gigabit Ethernet, microSD | `docs/hardware/k26-carrier-ethernet-microsd.md` |
-| `sensors.kicad_sch` | IMUs, barometers, GNSS, magnetometers, rangefinder, optical flow, board temperature | `docs/hardware/k26-carrier-sensors.md` |
+| `sensors.kicad_sch` | IMUs, barometers, GNSS, magnetometers, optical flow, board temperature, 1.8 V bank supply | `docs/hardware/k26-carrier-sensors.md` |
+| `pods.kicad_sch` | Two CAN-FD buses and six switched 5 V ports for the radar pods | `docs/hardware/k26-carrier-obstacle-sensing.md` |
 
-Still to draw: CAN and RS-485 interfaces, safe-state gate and arming loop, 8 motor channels.
+Still to draw: battery monitor, CAN and RS-485 interfaces, safe-state gate and arming loop, 8 motor channels.
 
 The sheets are generated, so change `gen_schematic.py` rather than the drawings:
 

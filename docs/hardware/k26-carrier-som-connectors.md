@@ -29,5 +29,6 @@ K26 board; its 205 PL pins match AMD's board file. The other pins were compared 
 
 - KiCad ERC has not been run.
 - Compare the footprint and pin numbering with Samtec's drawing and AMD's mating rules before layout.
-- PS MIO SPI on MIO 38 to 43 (ASM330LHHX, PMW3901) and its 1.8 V level shifting are on the [sensor sheet](k26-carrier-sensors.md).
+- HP banks 64 and 65 (`VCCO_HPC`, `VCCO_HPB`) now run at 1.8 V from `V1V8_PL` for the third IMU, optical flow, battery monitor and obstacle buses. `VCCO_HPA` (bank 66) stays grounded. The signal pins are connected once the generated pin table lists them.
+- MIO 38 to 43 are free.
 - USB is not connected.

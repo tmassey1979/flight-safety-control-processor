@@ -70,3 +70,42 @@ Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs shoul
 | 1.9 V (PMW3901) | PMW3901 core and I/O (its VDDIO may not be below VDD, which needs >= 1.8 V; schematic thread runs both at 1.9 V) | ~10 mA |
 | 3.3 V main | IIS2MDC, ASM330LHHX, PMW3901, INA228, 5x INA238, 2x TMP117, I2C buffer, RM3100 | ~80 mA |
 | 5 V main | 6 obstacle pods | ~12 W (2 W each, confirm with TI power calculator) |
+
+GNSS dominates the A and B rails: up to 130 mA per ZED-F9P while acquiring (data sheet) plus about 20 mA per antenna. Each channel LDO
+then burns about 0.3 W in a SOT-23-5, so its copper area matters.
+
+## Schematic (as drawn)
+
+Draft, 2026-12-21, `hw/carrier/sensors.kicad_sch`. Not reviewed, simulated or built. The INA228 goes on the motor-bus sheet, next to its
+shunt.
+
+**Why ZED-F9P and not NEO-F9P.** GPS heading needs one receiver to act as a moving base. An ArduPilot forum thread on the NEO-F9P based
+Here4 says u-blox's public NEO firmware does not support that, and u-blox's NEO release note does not mention it. ZED-F9P has an official
+moving-base application note. It needs **L1/L2** antennas, not L1/L5.
+
+| Topic | As drawn |
+|---|---|
+| GPS heading link | UART2 of each receiver crosses to the other through 1 k resistors. This is the only planned signal path between the A and B sensors besides ground |
+| Antennas | SMA edge connectors, bias from VCC_RF through 15 ohm and 47 nH, 47 pF DC block, ESD diode |
+| Chip selects | 10 k pull-up on every SPI sensor, so nothing answers while the FPGA is unconfigured |
+| Unused K26 pins | `imu_a_rst_n`, `imu_b_rst_n`, `air_b_drdy` end on test pads |
+| Off-board RM3100 | PCA9615 differential I2C buffer, 5 V on a 6-pin JST GH. The mast end needs its own PCA9615 and 3.3 V regulator |
+| 1.8 V bank supply | TPS62813 buck from 5 V, same circuit as the 3.3 V supply, enabled when `V3V3_IO` is good: calculated 1.780 to 1.826 V at 0.3 A, inside the K26 window of 1.764 to 1.854 V. Small LDOs were rejected: worst case 1.749 V (TLV75718) and 1.760 V (TPS7A2018 in SOT-23) |
+| ASM330LHHX | Core 3.3 V, I/O 1.8 V directly from bank 65, no level shifter |
+| PMW3901 | Core and I/O both at 1.9 V. Its I/O supply may not be below its core supply, and the core needs at least 1.8 V, so a 1.8 V rail with tolerance is too low. Starts after the bank supply. `flow_rst_n` is pulled low until the FPGA drives it. SPI 2 MHz maximum |
+| INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. Keep pull-ups weak enough to hold 0.4 V |
+| Housekeeping I2C | INA238 0x41, 0x42, 0x44, 0x45, 0x46 (1.8 V), TMP117 0x48 (IMUs), 0x49 (power stage) |
+
+The two IMUs and two barometers were also drawn separately in Flux by its agent, which checked the pins against the makers' data sheets.
+Its wiring matches this sheet.
+
+### Open
+
+- The 23 new signals on banks 64 and 65 have no SOM240 pins yet, so they end on the sensor side.
+- Both HP banks share one 1.8 V supply, so its failure takes out the third IMU, optical flow, battery monitor and both obstacle buses.
+  Decide in the hazard analysis whether to split it per channel.
+- KiCad ERC has not been run.
+- To confirm from data sheets: BMI088 supply capacitors, PMW3901 VREG capacitor (4.7 uF + 100 nF drawn), antenna bias values, ZED-F9P
+  `V_USB` to ground when unused.
+- Footprints still to be added: BMP390, DPS310, BMI088, PMW3901, TPS62813.
+- Flux found no LCSC stock for ICM-45686 and BMP390 on 2026-12-21. Other distributors not checked.
