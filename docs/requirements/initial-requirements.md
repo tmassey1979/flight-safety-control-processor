@@ -4,7 +4,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 
 ## Change log
 
-- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. S-012 added: no crewed use of this design (ADR 0011, owner's two-person intent). See `docs/decisions/README.md`.
+- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. S-012 added: no crewed use of this design (ADR 0011, owner's two-person intent). SYS-010 to SYS-013 added for the crewed triple-lane architecture (ADR 0012, owner chose the crewed redesign). See `docs/decisions/README.md`.
 
 ## System-level goals
 
@@ -19,6 +19,10 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-SYS-007 | The eventual system architecture shall identify required independent computing, clock/reset, power, and data domains through safety analysis. | Fault-containment and common-cause review |
 | FSCP-SYS-008 | The final physical processor count shall remain open until functional workloads, timing, resource, power/thermal, and independence evidence justify an allocation. | Architecture trade-study review |
 | FSCP-SYS-009 | Operator stick, throttle, and mission inputs shall be treated as intent requests subject to non-bypassable safety governance. | Interface review and negative-path simulation |
+| FSCP-SYS-010 | *(Added 2026-12-21, owner decision, ADR 0012.)* The crewed vehicle shall have at least three independent flight-control lanes. Each lane shall be capable of controlled flight on its own, with independent sensors, power, clock and reset, and with cross-lane monitoring and voting at the actuators. | Architecture review, PSSA, lane-failure injection |
+| FSCP-SYS-011 | *(Added 2026-12-21, ADR 0012.)* Crewed propulsion and power shall keep controlled flight after the loss of any single motor, coaxial pair, ESC or power bus. | Simulation, PSSA, ground and tethered tests |
+| FSCP-SYS-012 | *(Added 2026-12-21, ADR 0012.)* The crewed vehicle shall have a whole-aircraft recovery system that is independent of the flight-control lanes, with its deployment envelope (including the low-altitude gap) addressed by hazard analysis. | Hazard analysis, system test |
+| FSCP-SYS-013 | *(Added 2026-12-21, ADR 0012.)* An FHA, PSSA and SSA, with a development assurance level per function, shall be completed before any crewed flight. | Safety assessment review |
 
 ## Functional
 
