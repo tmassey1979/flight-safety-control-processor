@@ -42,13 +42,13 @@ SIGNALS = [
     ("imu_a_miso",   "in",  43, False, "A", "IMU_A SPI", ""),
     ("imu_a_cs_n",   "out", 43, False, "A", "IMU_A SPI", ""),
     ("imu_a_drdy",   "in",  43, True,  "A", "IMU_A SPI", "data-ready; timestamp capture"),
-    ("imu_a_rst_n",  "out", 43, False, "A", "IMU_A SPI", "sensor reset"),
+    ("imu_a_rst_n",  "spare", 43, False, "A", "spare", "freed 2026-12-21 (ICM-45686 has no reset pin); pin kept as spare"),
     ("imu_b_sclk",   "out", 44, False, "B", "IMU_B SPI", "SPI clock"),
     ("imu_b_mosi",   "out", 44, False, "B", "IMU_B SPI", ""),
     ("imu_b_miso",   "in",  44, False, "B", "IMU_B SPI", ""),
     ("imu_b_cs_n",   "out", 44, False, "B", "IMU_B SPI", ""),
     ("imu_b_drdy",   "in",  44, True,  "B", "IMU_B SPI", "data-ready; timestamp capture"),
-    ("imu_b_rst_n",  "out", 44, False, "B", "IMU_B SPI", "sensor reset"),
+    ("imu_b_rst_n",  "spare", 44, False, "B", "spare", "freed 2026-12-21 (BMI088 has no reset pin); pin kept as spare"),
     # ---- GNSS receivers, UART + PPS (GNSS_A / GNSS_B) ----
     ("gnss_a_tx",    "out", 43, False, "A", "GNSS_A UART", "to receiver RX"),
     ("gnss_a_rx",    "in",  43, False, "A", "GNSS_A UART", "from receiver TX"),
@@ -68,7 +68,7 @@ SIGNALS = [
     ("air_b_mosi",   "out", 44, False, "B", "AIR_DATA_B SPI", ""),
     ("air_b_miso",   "in",  44, False, "B", "AIR_DATA_B SPI", ""),
     ("air_b_cs_n",   "out", 44, False, "B", "AIR_DATA_B SPI", ""),
-    ("air_b_drdy",   "in",  44, False, "B", "AIR_DATA_B SPI", ""),
+    ("air_b_drdy",   "spare", 44, False, "B", "spare", "freed 2026-12-21; pin kept as spare"),
     # ---- Propulsion + energy feedback, CAN-FD transceivers (feedback only) ----
     ("can_a_tx",     "out", 43, False, "A", "CAN-FD bus A", "protocol TX (ack/frames); feedback bus, no motor commands"),
     ("can_a_rx",     "in",  43, False, "A", "CAN-FD bus A", ""),
@@ -101,7 +101,51 @@ SIGNALS = [
     ("time_pps_in",  "in",  45, True,  "", "Time reference", "independent PPS reference (timebase)"),
 ]
 
+# Added 2026-12-21 (carrier thread, PR 10; ADR 0009/0010: all flight sensors to the PL).
+# Allocated after SIGNALS so every earlier assignment keeps its pin. Banks 43/44 are full
+# and bank 45's spares are reserved for the ESC outputs, so the new sensors use HP banks
+# 64 (channel A) and 65 (channel B) at VCCO = 1.8 V (LVCMOS18).
+NEW_SIGNALS = [
+    # ---- BMI088 second chip select and data-ready (IMU_B) ----
+    ("imu_b_cs2_n",  "out", 44, False, "B", "IMU_B SPI", "BMI088 gyro chip select"),
+    ("imu_b_drdy2",  "in",  44, True,  "B", "IMU_B SPI", "BMI088 gyro data-ready; timestamp capture"),
+    # ---- Optical flow, SPI (PMW3901) ----
+    ("flow_sclk",    "out", 64, False, "A", "FLOW SPI", "2 MHz max"),
+    ("flow_mosi",    "out", 64, False, "A", "FLOW SPI", ""),
+    ("flow_miso",    "in",  64, False, "A", "FLOW SPI", ""),
+    ("flow_cs_n",    "out", 64, False, "A", "FLOW SPI", ""),
+    ("flow_motion",  "in",  64, True,  "A", "FLOW SPI", "motion interrupt; timestamp capture"),
+    ("flow_rst_n",   "out", 64, False, "A", "FLOW SPI", "sensor reset"),
+    # ---- Obstacle pods, CAN-FD bus OBST-A (front, left, down) ----
+    ("obst_can_a_tx",   "out", 64, False, "A", "OBST-A CAN-FD", "obstacle frames in, TDM schedule out"),
+    ("obst_can_a_rx",   "in",  64, False, "A", "OBST-A CAN-FD", ""),
+    ("obst_can_a_stby", "out", 64, False, "A", "OBST-A CAN-FD", "transceiver standby"),
+    ("obst_pod_en[0]",  "out", 64, False, "A", "OBST pod power", "front pod enable"),
+    ("obst_pod_en[1]",  "out", 64, False, "A", "OBST pod power", "left pod enable"),
+    ("obst_pod_en[2]",  "out", 64, False, "A", "OBST pod power", "down pod enable"),
+    # ---- Third IMU, SPI (ASM330LHHX, IMU_C) ----
+    ("imu_c_sclk",   "out", 65, False, "B", "IMU_C SPI", "SPI clock"),
+    ("imu_c_mosi",   "out", 65, False, "B", "IMU_C SPI", ""),
+    ("imu_c_miso",   "in",  65, False, "B", "IMU_C SPI", ""),
+    ("imu_c_cs_n",   "out", 65, False, "B", "IMU_C SPI", ""),
+    ("imu_c_drdy",   "in",  65, True,  "B", "IMU_C SPI", "data-ready; timestamp capture"),
+    # ---- Obstacle pods, CAN-FD bus OBST-B (rear, right, up) ----
+    ("obst_can_b_tx",   "out", 65, False, "B", "OBST-B CAN-FD", "obstacle frames in, TDM schedule out"),
+    ("obst_can_b_rx",   "in",  65, False, "B", "OBST-B CAN-FD", ""),
+    ("obst_can_b_stby", "out", 65, False, "B", "OBST-B CAN-FD", "transceiver standby"),
+    ("obst_pod_en[3]",  "out", 65, False, "B", "OBST pod power", "rear pod enable"),
+    ("obst_pod_en[4]",  "out", 65, False, "B", "OBST pod power", "right pod enable"),
+    ("obst_pod_en[5]",  "out", 65, False, "B", "OBST pod power", "up pod enable (optional pod)"),
+    # ---- Battery monitor, I2C (INA228) ----
+    ("batt_scl",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
+    ("batt_sda",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
+    ("batt_alert_n", "in",  65, False, "", "BATT I2C", "alert, open-drain"),
+]
+
 HD_BANKS = {43, 44, 45}
+HP_BANKS = {64, 65}
+PL_BANKS = HD_BANKS | HP_BANKS
+IOSTD = {"HD": "LVCMOS33", "HP": "LVCMOS18"}
 
 
 def load(part0_pins: str, pkg_txt: str):
@@ -122,26 +166,33 @@ def allocate(som, pkg):
     free = defaultdict(list)       # bank -> [(is_gc, pkg_pin, som_pin, name)]
     for pin, som_pin in som.items():
         name, bank, kind = pkg[pin]
-        if bank in HD_BANKS:
-            assert kind == "HD", (pin, kind)
-            free[bank].append(("HDGC" in name, pin, som_pin, name))
+        if bank in PL_BANKS:
+            assert kind == ("HD" if bank in HD_BANKS else "HP"), (pin, kind)
+            free[bank].append((bool(re.search(r"_(HD)?GC(_|$)", name)), pin, som_pin, name))
     for bank in free:
         # deterministic order: by IO pair number, P before N
         free[bank].sort(key=lambda t: (int(re.search(r"_L(\d+)", t[3]).group(1)), "N" in t[3].split("_")[1]))
 
     plan = []
-    # GC signals first, so they get the scarce HDGC pins.
-    for sig in sorted(SIGNALS, key=lambda s: not s[3]):
-        port, direction, bank, gc, chan, iface, note = sig
-        pool = free[bank]
-        pick = next((t for t in pool if t[0] == gc), None) if gc else \
-            next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
-        if pick is None:
-            raise SystemExit(f"bank {bank}: no {'HDGC ' if gc else ''}pin left for {port}")
-        pool.remove(pick)
-        plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
-                         pin_name=pick[3], gc=gc, chan=chan, iface=iface, note=note))
-    order = {s[0]: i for i, s in enumerate(SIGNALS)}
+    # Two phases so later additions never move an earlier assignment. Within a phase,
+    # clock-capable (GC) signals go first so they get the scarce GC pins. A GC request in
+    # the second phase falls back to a plain pin (flagged) if its bank has no GC pin left.
+    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS)):
+        for sig in sorted(signals, key=lambda s: not s[3]):
+            port, direction, bank, gc, chan, iface, note = sig
+            pool = free[bank]
+            pick = next((t for t in pool if t[0]), None) if gc else \
+                next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
+            got_gc = gc
+            if pick is None and gc and phase == 2:
+                pick, got_gc = next((t for t in pool), None), False
+                note = (note + "; " if note else "") + "no GC pin left in bank: sampled in fabric"
+            if pick is None:
+                raise SystemExit(f"bank {bank}: no {'GC ' if gc else ''}pin left for {port}")
+            pool.remove(pick)
+            plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
+                             pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
+    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS)}
     plan.sort(key=lambda p: order[p["port"]])
     return plan, free
 
@@ -150,9 +201,11 @@ def check(plan, som, pkg):
     assert len({p["pin"] for p in plan}) == len(plan), "duplicate pin"
     for p in plan:
         assert p["pin"] in som, f"{p['port']}: not a SOM PL pin"
-        assert pkg[p["pin"]][2] == "HD", f"{p['port']}: LVCMOS33 needs an HD bank"
+        kind = pkg[p["pin"]][2]
+        assert kind == ("HD" if p["bank"] in HD_BANKS else "HP"), f"{p['port']}: wrong bank type {kind}"
         if p["gc"]:
-            assert "HDGC" in p["pin_name"], f"{p['port']}: needs an HDGC pin"
+            assert re.search(r"_(HD)?GC(_|$)", p["pin_name"]), f"{p['port']}: needs a GC pin"
+        # ESC outputs are added later as a separate reviewed output-authority group (ADR 0007).
         assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), "actuator signal"
     banks = defaultdict(set)
     for p in plan:
@@ -162,20 +215,27 @@ def check(plan, som, pkg):
 
 
 def write(plan, free, som, pkg):
+    spares = [p for p in plan if p["dir"] == "spare"]
+    plan = [p for p in plan if p["dir"] != "spare"]
+    for p in spares:
+        free[p["bank"]].append((False, p["pin"], p["som"], p["pin_name"]))
     xdc = ["# FSCP K26 custom-carrier PL I/O plan. GENERATED by",
            "# hw/scripts/gen_k26_io_plan.py; edit the script, not this file.",
            "#",
-           "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO for 43/44/45",
-           "# must be 3.3 V on the carrier. All signals are sensor-bus or status",
-           "# lines; there are no actuator or motor-command outputs (FSCP-S-005).",
+           "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO: 43/44/45 = 3.3 V,",
+           "# 64/65 = 1.8 V on the carrier. All signals are sensor-bus or status",
+           "# lines; ESC outputs are a separate group, not in this file yet (FSCP-S-005).",
            "# NOT yet checked in Vivado: run the I/O planning DRC before layout.",
            ""]
     for p in plan:
         port = p["port"]
         q = f"{{{port}}}" if "[" in port else port
         xdc.append(f"set_property PACKAGE_PIN {p['pin']:<5} [get_ports {q}]  ;# {p['som']}, bank {p['bank']}, {p['iface']}")
-    allp = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan)
-    xdc += ["", f"set_property IOSTANDARD LVCMOS33 [get_ports {{{allp}}}]"]
+    xdc.append("")
+    for kind in ("HD", "HP"):
+        grp = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan
+                       if (p["bank"] in HD_BANKS) == (kind == "HD"))
+        xdc.append(f"set_property IOSTANDARD {IOSTD[kind]} [get_ports {{{grp}}}]")
     outs = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if p["dir"] != "in")
     xdc += [f"set_property DRIVE 8 [get_ports {{{outs}}}]",
             f"set_property SLEW SLOW [get_ports {{{outs}}}]"]
@@ -195,13 +255,14 @@ def write(plan, free, som, pkg):
                   f"{p['pin_name']} | {p['iface']} | {p['note']} |")
     used = Counter(p["bank"] for p in plan)
     md += ["", "## Bank usage", "", "| Bank | Type | VCCO | SOM pins | Used | Spare |", "|---|---|---|---|---|---|"]
-    for bank in sorted(HD_BANKS):
+    for bank in sorted(PL_BANKS):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
-        md.append(f"| {bank} | HD | 3.3 V | {total} | {used[bank]} | {total - used[bank]} |")
-    for bank, kind in ((64, "HP"), (65, "HP"), (66, "HP"), (224, "GTH")):
+        kind, vcco = ("HD", "3.3 V") if bank in HD_BANKS else ("HP", "1.8 V")
+        md.append(f"| {bank} | {kind} | {vcco} | {total} | {used[bank]} | {total - used[bank]} |")
+    for bank, kind in ((66, "HP"), (224, "GTH")):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
         md.append(f"| {bank} | {kind} | see plan | {total} | 0 | {total} (reserved, see plan) |")
-    md += ["", "Spare HD pins (unassigned):", ""]
+    md += ["", "Spare PL pins (unassigned; bank 45 spares are reserved for the ESC output group):", ""]
     for bank in sorted(free):
         md.append(f"- Bank {bank}: " + ", ".join(f"{t[1]} ({t[2].upper()})" for t in free[bank]))
     (ROOT / "docs/hardware/k26-custom-carrier-io-table.md").write_text("\n".join(md) + "\n")
