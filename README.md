@@ -14,13 +14,15 @@ FSCP's end goal is a specialized computing system for a passenger eVTOL: it rece
 |---|---|---|
 | Prototype platform | AMD Kria K26 SOM (prototype, not the end-state chip) | ADR 0001, ADR 0002 |
 | RTL language and verification | SystemVerilog; Verilator/Icarus simulation, SVA assertions, golden vectors from the Python model | ADR 0005, `hw/README.md` |
-| Carrier board | Custom K26 carrier with all IMUs and sensors, power management and ESCs onboard (being designed in Flux.ai) | ADR 0006 |
+| Carrier board | Custom K26 carrier with all IMUs and sensors, power management and ESCs onboard (architecture in `docs/hardware/k26-carrier-architecture.md`; schematic tool Flux.ai if connected, otherwise KiCad) | ADR 0006 |
 | PL pin plan | Sensor channel A in HD bank 43 and channel B in bank 44, generated from AMD board and package files | `docs/hardware/k26-custom-carrier-io-plan.md` |
 | Onboard ESCs | Allowed, driven only from the output-authority boundary, with a hardware motors-off safe state, an independent arming interlock and emergency cut, and a bench-test procedure | ADR 0007, FSCP-S-005 (revised), S-008, S-009, S-010 |
 | Motor count and layouts | Up to 8 motors; quad, hex, octo or coaxial X8 as a validated configuration. An invalid layout keeps every motor off | FSCP-F-011 |
+| Motor drive and power | 8 onboard 3-phase inverters with heavy-duty 60 V MOSFETs (design point up to 6S, 40 A per motor, proposed); hardware safe-state gate and arming/emergency-cut loop; onboard power management with separate A/B sensor rails | ADR 0009, `docs/hardware/k26-carrier-architecture.md` |
+| Flight processor | ArduPilot on the K26 built-in ARM (A53) cores; optional external ESP32-DevKit1 header as an experimental fallback, behind the same gate | ADR 0008, ADR 0009 |
 | Flight control laws | Integrated ArduPilot (chosen over PX4) running on the A53/Linux cores. Its motor setpoints pass through the FSCP governor and output boundary. The in-flight response to autopilot faults is still open for hazard analysis | ADR 0008, FSCP-F-012, F-013 |
 | Chip emulator | Cycle-accurate C# model of `fscp_core`, checked cycle for cycle against the RTL, and shown in the app's CHIP tab | `hw/README.md`, `docs/control-station.md` |
-| Still open | SOM grade (commercial or industrial), Vivado version, ESC protocol and pins, sensor part numbers, hazard analysis | `docs/roadmap.md` |
+| Still open | SOM grade (commercial or industrial), Vivado version, ESC pins, sensor part numbers, battery cell count and per-motor current, single board vs. stacked logic/power boards, hazard analysis | `docs/roadmap.md` |
 
 The full decision history is in [`docs/decisions/`](docs/decisions/README.md), and the requirements with their change notes are in [`docs/requirements/initial-requirements.md`](docs/requirements/initial-requirements.md).
 
@@ -73,7 +75,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `docs/architecture/` — end-state goals, system decomposition, interfaces, and data-flow concepts.
 - `docs/requirements/` — preliminary measurable functional, timing, and safety requirements.
 - `docs/decisions/` — architecture decision records and rationale.
-- `docs/hardware/` — K26 prototype platform baseline and the custom-carrier PL pin plan.
+- `docs/hardware/` — K26 prototype platform baseline, custom-carrier architecture and PL pin plan (index in `docs/hardware/README.md`).
 - `hw/` — SystemVerilog RTL for the FSCP fabric, testbenches, constraints and `run_sims.sh`.
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.

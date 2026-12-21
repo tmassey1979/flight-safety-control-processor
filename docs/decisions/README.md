@@ -12,6 +12,7 @@ Newest decisions last. "Owner decision" means Terry made the call; the ADR recor
 | [0006](ADR-0006-custom-k26-carrier.md) | Custom K26 carrier and PL I/O allocation rules | Accepted (carrier), Proposed (pin plan) |
 | [0007](ADR-0007-onboard-escs-on-custom-carrier.md) | Onboard ESCs, gated by the output-authority boundary | Accepted (owner decision, 2026-12-21) |
 | [0008](ADR-0008-flight-control-from-open-source-autopilot.md) | Flight control laws from an integrated ArduPilot | Accepted (owner decision, 2026-12-21) |
+| [0009](ADR-0009-carrier-motor-drive-and-power.md) | Onboard 8-channel motor drive, power stage, flight processor on the A53 (ESP32 fallback) | Accepted (owner decisions, 2026-12-21); design point Proposed |
 
 ## Requirement changes from these decisions (2026-12-21)
 
