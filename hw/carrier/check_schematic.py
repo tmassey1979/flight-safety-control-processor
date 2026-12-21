@@ -20,7 +20,18 @@ for u,(hi,lo) in {'U7':('V5_BUCK','VCC_SOM_5V'),'U8':('IO_OUT','V3V3_IO'),'U9':(
     exp[u]={'10':hi,'9':lo,'8':lo,'7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
-offsheet={'EFUSE_SHDN_N'}
+import pathlib
+H=pathlib.Path(__file__).resolve().parent/'../../docs/hardware/k26-custom-carrier-io-table.md'
+tab={(m[2],f'{m[3]}{int(m[4]):02d}'):m[1] for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| SOM240_(\d)_([A-D])(\d+) \|',H.read_text(),re.M)}
+ok(len(tab)>=54,'pin table')
+for (c,p),n in tab.items(): ok(pin.get((f'J{int(c)+1}',p))==n,f'SOM240_{c} {p} is {pin.get((f"J{int(c)+1}",p))}, want {n}')
+ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SOM_5V','C60':'VCC_SOM_5V','D60':'VCC_SOM_5V','B13':'V3V3_IO','B14':'V3V3_IO','D01':'GND','D02':'GND','A01':'GND',
+ 'B26':'PWROFF_C2M_L','A20':'VCCOEN_PL_M2C','A19':'VCCOEN_PS_M2C','D24':'PWRGD_PS','D25':'PWRGD_PS','D26':'PWRGD_PL','C15':'PS_POR_L','C26':'PS_I2C_SCL_1V8','C27':'PS_I2C_SDA_1V8','B29':'UART1_TXD_1V8','B30':'UART1_RXD_1V8'},
+ 'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'GND','B42':'GND','C44':'GND','D42':'GND'}}
+for r,ps in ds.items():
+    for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
+print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
+offsheet={'EFUSE_SHDN_N'}|set(tab.values())|{'imu_b_cs2_n','imu_b_drdy2'}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}

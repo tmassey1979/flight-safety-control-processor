@@ -1,0 +1,32 @@
+# K26 carrier: SOM connectors
+
+Status: draft schematic, 2026-12-21, `hw/carrier/som.kicad_sch`. Not reviewed or built.
+
+J2 (SOM240_1) and J3 (SOM240_2) are Samtec ADM6-60-01.5-L-4-2-A, 240 pins each.
+
+| Item | Choice | Why |
+|---|---|---|
+| PL signals | Taken from the [pin table](k26-custom-carrier-io-table.md) | One source for pins |
+| BMI088 second chip select, second interrupt | `imu_b_cs2_n` on SOM240_2 B57, `imu_b_drdy2` on B58 | Needed by [the sensor choice](k26-carrier-sensors.md). Not in the generated pin table yet |
+| VCCO banks 43, 44, 45 | `V3V3_IO` | HD banks, 3.3 V |
+| HP bank VCCO, `VCC_BATT` | GND | Data sheet rule for unused supplies |
+| Boot mode | 0010, QSPI. R40 to R42 (0R) pull MODE0, 2 and 3 low; MODE1 floats high | QSPI is on the SOM. Lift R41 for eMMC (0110) |
+| PS I2C (MIO24/25) | PCA9306, 1.8 V to the 3.3 V `HK_I2C` bus | PS MIO is 1.8 V. Addresses 0x30-0x33, 0x50, 0x58, 0x68 and 0x70 are used on the SOM |
+| 1.8 V reference | TPS7A2018, enabled by `VCCOEN_PS_M2C` | Level shifter, JTAG and console only |
+| JTAG | J4, 2x7, 2 mm, 1.8 V | Xilinx cable pinout |
+| Linux console | J5, MIO36/37, 1.8 V | A 3.3 V USB serial cable can damage the SOM |
+| Reset and status | Test points TP20 to TP28 | Bring-up |
+
+ESC pins stay unconnected: ADR 0007 requires a reviewed ESC interface before pins are assigned.
+
+## Checks
+
+The checker finds no mismatch between the netlist and the pin table. The connector pinout comes from Antmicro's open
+K26 board; its 205 PL pins match AMD's board file. The other pins were compared with the data sheet only where used.
+
+## Open
+
+- KiCad ERC has not been run.
+- Compare the footprint and pin numbering with Samtec's drawing and AMD's mating rules before layout.
+- PS MIO SPI (ASM330LHHX, PMW3901) pins and their 1.8 V level shifting come with the sensor sheet.
+- Ethernet, USB and SD are not connected. ArduPilot on Linux will need at least one way to load software and logs.

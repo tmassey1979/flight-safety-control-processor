@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Generate the K26 carrier KiCad project (root sheet + power sheet).
+"""Generate the K26 carrier KiCad project (root, power and SOM connector sheets).
 
 Every pin is wired by net name, so NETS below is the readable form of the schematic.
-Usage: gen_power.py OUTDIR
+Usage: gen_schematic.py OUTDIR
 """
-import re, sys, uuid, pathlib
+import csv, re, sys, uuid, pathlib
 LIB = pathlib.Path('/usr/share/kicad/symbols')
 NS = uuid.UUID('6f1d2a52-5d0b-4d0e-9d6c-0c26ca221e09')
 uid = lambda s: str(uuid.uuid5(NS, s))
 PROJ = 'k26-carrier'
-ROOT, SHEET = uid('root'), uid('sheet-power')
+ROOT = uid('root')
+HERE = pathlib.Path(__file__).resolve().parent
 
 def block(t, i):
     d = 0; q = False; j = i
@@ -65,8 +66,9 @@ SYM['carrier:TPS2553DBVR'] = custom('TPS2553DBVR', [('1','IN',PI),('3','EN',I),(
 GLOBAL = {'VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
           'VCCOEN_PL_M2C','V3V3_IO_PG','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N'}
 NC = 'NC'
-PARTS = []; TEXT = []
-def add(sym, ref, val, at, nets, fp='', mpn='', dnp=False): PARTS.append((sym, ref, val, at, nets, fp, mpn))
+SHEETS = {'power': ([], []), 'som': ([], [])}
+PARTS, TEXT = SHEETS['power']
+def add(sym, ref, val, at, nets, fp='', mpn='', unit=1): PARTS.append((sym, ref, val, at, nets, fp, mpn, unit))
 RF = {'0402':'Resistor_SMD:R_0402_1005Metric','2512':'Resistor_SMD:R_2512_6332Metric','0612':'Resistor_SMD:R_0612_1632Metric'}
 CF = {'0402':'Capacitor_SMD:C_0402_1005Metric','0603':'Capacitor_SMD:C_0603_1608Metric','0805':'Capacitor_SMD:C_0805_2012Metric','1210':'Capacitor_SMD:C_1210_3225Metric'}
 def R(ref, val, at, a, b, s='0402', mpn=''): add('Device:R', ref, val, at, {'1':a,'2':b}, RF[s], mpn)
@@ -105,7 +107,6 @@ for k in range(4): C(f'C{8+k}','47uF 10V X7S',(345+15*k,95),'V5_BUCK',s='1210',m
 C('C12','2.2uF 16V',(225,130),'BK_VCC',s='0603'); C('C13','100nF 25V',(240,130),'BK_VDDA')
 R('R11','24.9k 1%',(255,130),'BK_VDDA','BK_FB'); R('R12','49.9k 1%',(270,130),'BK_RT','GND'); R('R13','41.2k 1%',(285,130),'BK_CNFG','GND')
 R('R14','4.22k 1%',(300,130),'BK_COMP','BK_COMP_RC'); C('C14','15nF',(315,130),'BK_COMP_RC'); C('C15','150pF C0G',(330,130),'BK_COMP')
-R('R15','10k',(345,130),'VCC_SOM_5V','PWROFF_C2M_L')
 R('R16','5mR 1% 1W',(360,130),'V5_BUCK','VCC_SOM_5V','2512'); C('C16','22uF 10V',(375,130),'VCC_SOM_5V',s='1210'); C('C17','100nF 25V',(390,130),'VCC_SOM_5V')
 FL(5,(400,95),'VBAT_LOGIC'); FL(6,(405,130),'VCC_SOM_5V'); FL(7,(415,95),'V5_BUCK')
 
@@ -142,19 +143,92 @@ for k,(n,r) in enumerate((('VCC_SOM_5V','2.2k'),('V3V3_IO','1k'),('V3V3_A','1k')
     x = 278 + 34*k
     R(f'R{27+k}',r,(x,340),n,f'LED{k+1}_A'); add('Device:LED',f'D{2+k}','green',(x+15,340),{'2':f'LED{k+1}_A','1':'GND'},'LED_SMD:LED_0603_1608Metric')
 
-def pins(sym):
+# ==== SOM sheet ====
+PARTS, TEXT = SHEETS['som']
+MULTI = {}
+ROWS = [r for r in csv.DictReader(open(HERE/'som240_pins.csv'))]
+def som_symbol(conn):
+    """One connector, one unit per column A..D, 60 pins each. Pin names are the SOM signal names."""
+    w = 15.24; units = []
+    for u, col in enumerate('ABCD', 1):
+        ps = []
+        for r in ROWS:
+            if r['connector'] == conn and r['pin'][0] == col:
+                y = 76.2 - 2.54 * int(r['pin'][1:])
+                ps.append(f'(pin passive line (at {w+2.54:.2f} {y:.2f} 180) (length 2.54) (name "{r["signal"]}" (effects (font (size 1 1)))) (number "{r["pin"]}" (effects (font (size 1 1)))))')
+        assert len(ps) == 60
+        units.append(f'(symbol "{conn}_{u}_1" (rectangle (start {-w} 76.2) (end {w} -78.74) (stroke (width 0.254) (type default)) (fill (type background))) {" ".join(ps)})')
+    f = lambda k, v, y, h='': f'(property "{k}" "{v}" (at 0 {y} 0) (effects (font (size 1.27 1.27)){h}))'
+    return f'(symbol "carrier:{conn}" (in_bom yes) (on_board yes) {f("Reference","J",80)} {f("Value",conn,-81)} {f("Footprint","",0," hide")} {f("Datasheet","",0," hide")} {" ".join(units)})'
+for c in ('SOM240_1', 'SOM240_2'): SYM['carrier:'+c] = som_symbol(c); MULTI['carrier:'+c] = (1, 2, 3, 4)
+
+# PL port -> pin comes from the generated pin table; do not repeat it here.
+def pin_table():
+    t = (HERE/'../../docs/hardware/k26-custom-carrier-io-table.md').read_text(); d = {}
+    for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| (SOM240_\d)_([A-D])(\d+) \|', t, re.M): d[(m[2], f'{m[3]}{int(m[4]):02d}')] = m[1]
+    return d
+PL = pin_table(); assert len(PL) >= 54
+# BMI088 second chip select and interrupt (k26-carrier-sensors.md), not in the generated table yet.
+for k, v in {('SOM240_2','B57'):'imu_b_cs2_n', ('SOM240_2','B58'):'imu_b_drdy2'}.items():
+    assert PL.get(k, v) == v; PL[k] = v
+FIXED = {'GND':'GND','VCC_SOM':'VCC_SOM_5V','VCCO_HDA':'V3V3_IO','VCCO_HDB':'V3V3_IO','VCCO_HDC':'V3V3_IO',
+  'VCCO_HPA':'GND','VCCO_HPB':'GND','VCCO_HPC':'GND','VCC_BATT':'GND',   # unused HP banks and battery: data sheet says tie to GND
+  'PWROFF_C2M_L':'PWROFF_C2M_L','VCCOEN_PL_M2C':'VCCOEN_PL_M2C','VCCOEN_PS_M2C':'VCCOEN_PS_M2C',
+  'MODE0_C2M':'MODE0','MODE2_C2M':'MODE2','MODE3_C2M':'MODE3',           # MODE1 floats high on the SOM pull-up: 0010 = QSPI
+  'JTAG_TMS_C2M':'JTAG_TMS','JTAG_TCK_C2M':'JTAG_TCK','JTAG_TDO_M2C':'JTAG_TDO','JTAG_TDI_C2M':'JTAG_TDI',
+  'MIO24_I2C_SCK':'PS_I2C_SCL_1V8','MIO25_I2C_SDA':'PS_I2C_SDA_1V8','MIO36':'UART1_TXD_1V8','MIO37':'UART1_RXD_1V8',
+  'MIO31_SHUTDOWN':'MIO31_SHUTDOWN','MIO35_WD_OUT':'MIO35_WD_OUT','PS_POR_L':'PS_POR_L','PS_SRST_C2M_L':'PS_SRST_L',
+  'PWRGD_PL_M2C':'PWRGD_PL','PWRGD_LPD_M2C':'PWRGD_PS','PWRGD_FPD_M2C':'PWRGD_PS','PS_ERROR_OUT_M2C':'PS_ERR_OUT','PS_ERROR_STATUS_M2C':'PS_ERR_STATUS'}
+SOMNETS = {}
+for r in ROWS:
+    k = (r['connector'], r['pin']); SOMNETS[k] = PL.get(k) or FIXED.get(r['signal'], NC)
+    assert not (k in PL and not r['signal'].startswith('HD')), k
+GLOBAL |= set(PL.values()) | {'VCCOEN_PS_M2C','V1V8_PS'}
+TEXT.append((20, 20, 'SOM240_1   columns A to D')); TEXT.append((300, 20, 'SOM240_2   columns A to D'))
+for j, (ref, conn) in enumerate((('J2','SOM240_1'),('J3','SOM240_2'))):
+    for u, col in enumerate('ABCD', 1):
+        add('carrier:'+conn, ref, 'ADM6-60-01.5-L-4-2-A', (40+70*(u-1)+280*j, 105), {p: n for (c, p), n in SOMNETS.items() if c == conn and p[0] == col},
+            'carrier:Samtec_ADM6-60-01.5-L-4-2-A', 'ADM6-60-01.5-L-4-2-A', unit=u)
+TEXT.append((20, 205, 'BOOT MODE   0010 = QSPI (MODE1 floats high on the SOM)'))
+for k, n in enumerate(('MODE0','MODE2','MODE3')): R(f'R{40+k}', '0R', (30+20*k, 230), n, 'GND')
+R('R43', '10k', (90, 230), 'MIO31_SHUTDOWN', 'GND')
+TEXT.append((20, 275, 'SOM DECOUPLING'))
+for k in range(3): C(f'C{40+k}', '10uF 10V', (30+15*k, 300), 'V3V3_IO', s='0805'); C(f'C{43+k}', '100nF 25V', (75+15*k, 300), 'V3V3_IO')
+C('C46', '47uF 10V X7S', (125, 300), 'VCC_SOM_5V', s='1210', mpn='CGA6P1X7S1A476M250AC'); C('C47', '100nF 25V', (140, 300), 'VCC_SOM_5V')
+SYM['carrier:TPS7A2018PDBVR'] = SYM['carrier:TPS7A2033PDBVR'].replace('TPS7A2033', 'TPS7A2018')
+SYM['carrier:PCA9306DCUR'] = custom('PCA9306DCUR', [('2','VREF1',PI),('3','SCL1','bidirectional'),('4','SDA1','bidirectional'),('1','GND',PI)], [('7','VREF2',P),('8','EN',I),('6','SCL2','bidirectional'),('5','SDA2','bidirectional')])
+TEXT.append((190, 205, 'PS I2C, 1.8 V to 3.3 V'))
+add('carrier:PCA9306DCUR','U11','PCA9306DCUR',(225,232),{'2':'V1V8_PS','3':'PS_I2C_SCL_1V8','4':'PS_I2C_SDA_1V8','1':'GND','7':'I2C_VREF2','8':'I2C_VREF2','6':'HK_I2C_SCL','5':'HK_I2C_SDA'},'Package_SO:VSSOP-8_2.3x2mm_P0.5mm','PCA9306DCUR')
+R('R44','200k',(270,232),'V3V3_IO','I2C_VREF2'); C('C48','100pF C0G',(285,232),'I2C_VREF2'); C('C49','100nF 25V',(300,232),'V1V8_PS')
+TEXT.append((190, 275, '1.8 V REFERENCE   for I2C, JTAG and UART headers only'))
+add('carrier:TPS7A2018PDBVR','U12','TPS7A2018PDBVR',(225,300),{'1':'VCC_SOM_5V','3':'VCCOEN_PS_M2C','2':'GND','5':'V1V8_PS','4':NC},'Package_TO_SOT_SMD:SOT-23-5','TPS7A2018PDBVR')
+C('C50','1uF 16V',(270,300),'VCC_SOM_5V',s='0603'); C('C51','2.2uF 16V',(285,300),'V1V8_PS',s='0603')
+SYM['Connector_Generic:Conn_02x07_Odd_Even'] = stock('Connector_Generic','Conn_02x07_Odd_Even'); SYM['Connector_Generic:Conn_01x04'] = stock('Connector_Generic','Conn_01x04')
+TEXT.append((350, 205, 'JTAG (Xilinx 2x7, 1.8 V)'))
+add('Connector_Generic:Conn_02x07_Odd_Even','J4','JTAG',(380,232),{**{str(i):'GND' for i in range(1,13,2)},'13':NC,'2':'V1V8_PS','4':'JTAG_TMS','6':'JTAG_TCK','8':'JTAG_TDO','10':'JTAG_TDI','12':NC,'14':NC},'Connector_PinHeader_2.00mm:PinHeader_2x07_P2.00mm_Vertical')
+TEXT.append((440, 205, 'LINUX CONSOLE (1.8 V only)'))
+add('Connector_Generic:Conn_01x04','J5','UART1 1V8',(470,232),{'1':'V1V8_PS','2':'UART1_TXD_1V8','3':'UART1_RXD_1V8','4':'GND'},'Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical')
+TEXT.append((350, 275, 'STATUS AND RESET TEST POINTS'))
+for k, n in enumerate(['PS_POR_L','PS_SRST_L','PWRGD_PS','PWRGD_PL','PS_ERR_OUT','PS_ERR_STATUS','MIO35_WD_OUT','VCCOEN_PS_M2C','VCCOEN_PL_M2C']): TP(f'TP{20+k}', (355+14*k, 300), n)
+
+def pins(sym, unit=1):
     s = SYM[sym]; out = []
+    if f'_{unit}_1"' in s and unit in MULTI.get(sym, ()): s = block(s, re.search(rf'\(symbol "[^"]*_{unit}_1"', s).start())
     for m in re.finditer(r'\(pin (\w+) \w+\s+\(at ([-\d.]+) ([-\d.]+) (\d+)\)', s):
         b = block(s, m.start()); out.append((re.search(r'\(number "([^"]*)"', b)[1], float(m[2]), float(m[3]), int(m[4]), m[1]))
     return out
 
-def build():
-    o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid("power-file")}) (paper "A2")',
-         '(title_block (title "K26 carrier: logic power") (rev "0.1 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_power.py"))',
-         '(lib_symbols ' + ' '.join(SYM.values()) + ')']
-    ngnd = 0; seen = set()
-    for x, y, t in [(a if a <= 215 else 215+(a-215)*1.5, b, c) for a, b, c in TEXT]: o.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 2.5 2.5) bold) (justify left bottom)) (uuid {uid(t)}))')
-    def inst(sym, ref, val, x, y, fp, mpn, ps):
+TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors'}
+GNDCOUNT = [0]
+def build(name):
+    PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name)
+    used = [k for k in SYM if k in {p[0] for p in PARTS} | {'power:GND'}]
+    o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "A2")',
+         f'(title_block (title "{TITLE[name]}") (rev "0.2 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
+         '(lib_symbols ' + ' '.join(SYM[k] for k in used) + ')']
+    seen = set(); xs = (lambda v: 215+(v-215)*1.5 if v > 215 else v) if name == 'power' else (lambda v: v)
+    for x, y, t in [(xs(a), b, c) for a, b, c in TEXT]: o.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 2.5 2.5) bold) (justify left bottom)) (uuid {uid(t)}))')
+    def inst(sym, ref, val, x, y, fp, mpn, ps, unit):
         p = lambda k, v, dy, h='': f'(property "{k}" "{v}" (at {x+(3 if sym.startswith("Device:") and "TVS" not in sym and "LED" not in sym else 0):.2f} {y+dy:.2f} 0) (effects (font (size 1.27 1.27)){" (justify left)" if sym.startswith("Device:") else ""}{h}))' if False else f'(property "{k}" "{v}" (at {x+lx:.2f} {y+dy:.2f} 0) (effects (font (size {fs} {fs})){lj}{h}))'
         ys = [a[2] for a in ps]; big = len(ps) > 4 and 'FET' not in sym
         vert2 = sym.startswith('Device:') and sym.split(':')[1] not in ('D_TVS','LED')
@@ -164,18 +238,20 @@ def build():
         elif 'FET' in sym: lx = 5; r, v = -1.3, 1.3
         elif big: r, v = -max(ys)-7, max(-min(ys), 0)+7
         else: r, v = -5, 5
+        if sym.startswith('carrier:SOM240'): r, v = -80, 81
+        if ref == 'J5': r, v = -7, 10
         if sym == 'Power_Management:TPS26630RGE': lx = 18; r, v = -24, 24
         if ref.startswith('TP'): r, v = -7, 8
         hide = ' hide' if ref[0] == '#' or ref.startswith('TP') else ''
-        o.append(f'(symbol (lib_id "{sym}") (at {x} {y} 0) (unit 1) (in_bom {"no" if ref[0]=="#" else "yes"}) (on_board yes) (dnp no) (uuid {uid(ref)}) '
+        o.append(f'(symbol (lib_id "{sym}") (at {x} {y} 0) (unit {unit}) (in_bom {"no" if ref[0]=="#" else "yes"}) (on_board yes) (dnp no) (uuid {uid(ref+('' if unit == 1 else f'u{unit}'))}) '
           + p('Reference', ref, r, ' hide' if ref[0]=='#' else '') + p('Value', val, v, hide) + p('Footprint', fp, 0, ' hide') + p('Datasheet', '', 0, ' hide') + (p('MPN', mpn, 0, ' hide') if mpn else '')
           + ' '.join(f'(pin "{a[0]}" (uuid {uid(ref+"."+a[0])}))' for a in ps)
-          + f'(instances (project "{PROJ}" (path "/{ROOT}/{SHEET}" (reference "{ref}") (unit 1)))))')
+          + f'(instances (project "{PROJ}" (path "/{ROOT}/{SHEET}" (reference "{ref}") (unit {unit})))))')
     g = lambda v: round(round(v / 1.27) * 1.27, 2)
-    for sym, ref, val, (x, y), nets, fp, mpn in PARTS:
-        assert ref not in seen, ref; seen.add(ref); x, y = g(x if x < 215 or 275 < y < 350 and x < 262 else 215+(x-215)*1.5), g(y); ps = pins(sym)
+    for sym, ref, val, (x, y), nets, fp, mpn, unit in PARTS:
+        assert (ref, unit) not in seen, ref; seen.add((ref, unit)); x, y = g(x if 275 < y < 350 and x < 262 else xs(x)), g(y); ps = pins(sym, unit)
         assert {a[0] for a in ps} == set(nets), (ref, {a[0] for a in ps} ^ set(nets))
-        inst(sym, ref, val, x, y, fp, mpn, ps); done = set()
+        inst(sym, ref, val, x, y, fp, mpn, ps, unit); done = set()
         for num, px, py, ang, typ in ps:
             net = nets[num]; X, Y = round(x+px, 2), round(y-py, 2)
             if (X, Y) in done: continue
@@ -185,7 +261,7 @@ def build():
             X2, Y2 = round(X+dx*L, 2), round(Y+dy*L, 2)
             o.append(f'(wire (pts (xy {X} {Y}) (xy {X2} {Y2})) (stroke (width 0) (type default)) (uuid {uid(ref+num+"w")}))')
             if net == 'GND':
-                ngnd += 1; a = {(0,1):0,(0,-1):180,(-1,0):270,(1,0):90}[(dx,dy)]
+                GNDCOUNT[0] += 1; ngnd = GNDCOUNT[0]; a = {(0,1):0,(0,-1):180,(-1,0):270,(1,0):90}[(dx,dy)]
                 n = f'#PWR{ngnd:03d}'
                 o.append(f'(symbol (lib_id "power:GND") (at {X2} {Y2} {a}) (unit 1) (in_bom yes) (on_board yes) (dnp no) (uuid {uid(n)}) (property "Reference" "{n}" (at {X2} {Y2} 0) (effects (font (size 1.27 1.27)) hide)) (property "Value" "GND" (at {X2} {Y2+3} 0) (effects (font (size 1 1)) hide)) (property "Footprint" "" (at {X2} {Y2} 0) (effects (font (size 1 1)) hide)) (property "Datasheet" "" (at {X2} {Y2} 0) (effects (font (size 1 1)) hide)) (pin "1" (uuid {uid(n+"p")})) (instances (project "{PROJ}" (path "/{ROOT}/{SHEET}" (reference "{n}") (unit 1)))))')
                 continue
@@ -194,21 +270,26 @@ def build():
             o.append(f'({kind} "{net}"{shp} (at {X2} {Y2} {la}) (effects (font (size 1 1)) (justify {j}{"" if net in GLOBAL else " bottom"})) (uuid {uid(ref+num+"l")}))')
     o.append(')'); return '\n'.join(o)
 
+def box(name, x, page):
+    return f'''(sheet (at {x} 40) (size 60 30) (stroke (width 0.15) (type solid)) (fill (color 0 0 0 0)) (uuid {uid("sheet-"+name)})
+ (property "Sheetname" "{name}" (at {x} 39 0) (effects (font (size 1.27 1.27)) (justify left bottom)))
+ (property "Sheetfile" "{name}.kicad_sch" (at {x} 71 0) (effects (font (size 1.27 1.27)) (justify left top)))
+ (instances (project "{PROJ}" (path "/{ROOT}" (page "{page}")))))'''
 root = f'''(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A4")
-(title_block (title "K26 flight controller carrier") (rev "0.1 DRAFT"))
+(title_block (title "K26 flight controller carrier") (rev "0.2 DRAFT"))
 (lib_symbols )
-(text "Sheets still to come: SOM connectors, sensors A/B, safe-state gate and arming loop, 8 motor channels" (at 30 100 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
-(sheet (at 40 40) (size 60 30) (stroke (width 0.15) (type solid)) (fill (color 0 0 0 0)) (uuid {SHEET})
- (property "Sheetname" "Power" (at 40 39 0) (effects (font (size 1.27 1.27)) (justify left bottom)))
- (property "Sheetfile" "power.kicad_sch" (at 40 71 0) (effects (font (size 1.27 1.27)) (justify left top)))
- (instances (project "{PROJ}" (path "/{ROOT}" (page "2")))))
+(text "Still to come: sensors A/B, safe-state gate and arming loop, 8 motor channels" (at 30 100 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
+{box("power", 40, 2)}
+{box("som", 120, 3)}
 (sheet_instances (path "/" (page "1"))))
 '''
 if __name__ == '__main__':
     d = pathlib.Path(sys.argv[1]); d.mkdir(parents=True, exist_ok=True)
-    (d/'power.kicad_sch').write_text(build()); (d/f'{PROJ}.kicad_sch').write_text(root)
+    for n in SHEETS: (d/f'{n}.kicad_sch').write_text(build(n))
+    (d/f'{PROJ}.kicad_sch').write_text(root)
     if not (d/f'{PROJ}.kicad_pro').exists(): (d/f'{PROJ}.kicad_pro').write_text('{"meta":{"filename":"k26-carrier.kicad_pro","version":1}}\n')
-    lib = '(kicad_symbol_lib (version 20220914) (generator gen_power)\n' + '\n'.join(v.replace('(symbol "carrier:', '(symbol "', 1) for k, v in SYM.items() if k.startswith('carrier:')) + '\n)\n'
+    lib = '(kicad_symbol_lib (version 20220914) (generator gen_schematic)\n' + '\n'.join(v.replace('(symbol "carrier:', '(symbol "', 1) for k, v in SYM.items() if k.startswith('carrier:')) + '\n)\n'
     (d/'carrier.kicad_sym').write_text(lib)
     (d/'sym-lib-table').write_text('(sym_lib_table (version 7) (lib (name "carrier")(type "KiCad")(uri "${KIPRJMOD}/carrier.kicad_sym")(options "")(descr "K26 carrier parts")))\n')
-    print(len(PARTS), 'parts')
+    (d/'fp-lib-table').write_text('(fp_lib_table (version 7) (lib (name "carrier")(type "KiCad")(uri "${KIPRJMOD}/carrier.pretty")(options "")(descr "K26 carrier footprints")))\n')
+    print(sum(len({p[1] for p in v[0]}) for v in SHEETS.values()), 'parts')

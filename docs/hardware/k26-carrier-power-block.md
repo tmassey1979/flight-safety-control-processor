@@ -27,8 +27,13 @@ Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only
 ## Open
 
 - KiCad ERC, loop stability, thermal and TVS clamp checks have not been done. Datasheet values were read by tool: re-check at review.
-- `PWROFF_C2M_L` pull-up: the K26 data sheet does not make clear whether it is on the SOM. A 10 k to 5 V is fitted.
-- K26 PS MIO I/O voltage must be confirmed; the monitor I2C bus is 3.3 V and may need a level shifter.
 - Fuse part and interrupt rating, L2, C6 and most small passives have no part number yet.
-- Footprints missing for U2, U3, L1, L2 and F1. The SOM connector ADM6-60-01.5-L-4-2-A is not in Flux's library either.
-- PS-side VCCO rails and `VCC_BATT` are not covered. Stock was not checked for every part.
+- Footprints missing for U2, U3, L1, L2 and F1.
+- Stock was not checked for every part.
+
+## Settled from the K26 data sheet
+
+- `PWROFF_C2M_L` has its 10 k pull-up to 5 V on the SOM, so the carrier fits none.
+- PS MIO is 1.8 V and powered by the SOM. The 3.3 V monitor I2C bus reaches it through a PCA9306 level shifter, see
+  [k26-carrier-som-connectors.md](k26-carrier-som-connectors.md).
+- `VCC_BATT` is tied to GND because no battery-backed key or clock is used.
