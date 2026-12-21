@@ -1,0 +1,101 @@
+# FPGA Flight Control: Plan and Reference Model
+
+**Status:** Plan plus a first reference model, 2026-12-21. Implements ADR 0010 (the FPGA flies the vehicle). Requirements: FSCP-F-011, F-012, F-013, F-014, S-003, S-008, S-011.
+
+Simulation only so far. No gain, rate or limit in this document has been validated on an airframe. The example vehicle is illustrative.
+
+## 1. Data flow in the PL
+
+```
+IMU_A/B/C SPI ─┐                                     operator / GCS / A53 mission
+baro SPI ──────┤                                              │ setpoint requests
+GNSS UART+PPS ─┼─> sensor front ends ─> validators ──> estimator ─┐   ▼
+flow SPI ──────┤   (existing fscp      (existing      (attitude,  │  request governor
+OBST-A/B CAN ──┘    ingress FIFOs)      fscp_sample_   altitude,  │  (accept/constrain/
+                                        validator)     position,  │   reject, envelope)
+                                                       obstacles) │       │
+                                                                  ▼       ▼
+                                   mode manager (per-fault-class response, F-013)
+                                                                  │
+                              position -> velocity -> obstacle limiter -> acceleration
+                              -> attitude + collective -> rate -> torque -> mixer (<= 8 motors)
+                                                                  │
+                                     output-authority boundary (armed, layout valid, refresh)
+                                                                  │
+                                                     ESC protocol encoders -> ESCs
+```
+
+The A53/Linux side is non-critical. It runs the UI, telemetry, logging and mission planning, and it only sends requests. Losing it never removes stabilization (FSCP-F-007).
+
+## 2. Blocks and planned loop rates
+
+All rates are parameters. The values below are the planning baseline used by the reference model and should be confirmed by analysis.
+
+| Block | Rate | Reference model | Notes for RTL |
+|---|---|---|---|
+| IMU front end + averaging of valid IMUs | 1 kHz or more (data-ready driven) | `estimator.py` | timestamp on GC pin capture |
+| Attitude filter (quaternion, Mahony-style, gyro-bias integral, GNSS linear-acceleration compensation) | 1 kHz | `estimator.py` | Q2.30 quaternion, renormalize each step |
+| Vertical filter (range > baro > GNSS height) | 1 kHz predict, per-sample correct | `estimator.py` | |
+| Horizontal filter (GNSS 10 Hz) | 1 kHz predict | `estimator.py` | optical flow fusion: future |
+| Obstacle picture (per-sector minimum range) | per pod frame (10 to 30 Hz) | `vehicle.py` radar model, `control.py` limiter | see section 4 |
+| Rate loop (PI, inertia-scaled) | 1 kHz | `control.py` | |
+| Attitude loop (quaternion error, P) | 1 kHz (could be 500 Hz) | `control.py` | |
+| Velocity/altitude loops (PI) and position loop (P) | 1 kHz (could be 100 to 250 Hz) | `control.py` | |
+| Mixer (pseudo-inverse, attitude-priority saturation) | 1 kHz | `mixer.py` | pseudo-inverse precomputed per layout; recompute on motor loss |
+| Mode manager and request governor | 1 kHz | `manager.py` | |
+
+## 3. Fault responses (FSCP-S-003, F-013)
+
+| Condition | Response |
+|---|---|
+| Request malformed, stale or from the future | rejected; the active setpoint is kept |
+| Request outside the envelope (geofence, ceiling, speed, climb) | constrained, with the reason recorded |
+| Request stream stops | hold the current position |
+| Obstacle picture invalid | keep flying, with horizontal speed capped |
+| GNSS invalid | HOLD_LEVEL (hold altitude, level attitude); LAND if it lasts past the timeout |
+| Range and baro invalid | LAND using GNSS height |
+| All altitude sources invalid | LAND on the inertial estimate; disarm after the time to descend from the last known height |
+| One IMU invalid | continue on the remaining IMUs |
+| All IMUs invalid | **MOTORS_OFF: not recoverable** (S-011 limit) |
+| Motor failure on hex, octo or X8 | reconfigure the mixer, then LAND |
+| Motor failure on a quad | not recoverable in yaw; best effort, then LAND (S-011 limit) |
+| Layout register invalid | cannot arm; outputs off (F-011, S-008) |
+
+## 4. Obstacle frame format (OBST-A/B CAN-FD)
+
+Proposed format, for agreement with the carrier thread. Each pod is a radar module with its own microcontroller that also reads the ToF sensor. It sends one obstacle frame per measurement cycle, split into 64-byte CAN-FD frames:
+
+| CAN-FD frame | Content |
+|---|---|
+| ID `0x100 + pod` (pod 0 to 5) | header: version u8, pod u8, seq u16, timestamp u32 (FSCP time, µs), status u8 (radar ok, ToF ok, blocked, overtemp), n_detections u8, ToF grid present u8, CRC-32 of the whole frame |
+| ID `0x110 + pod`, 2 frames | ToF 8x8 range grid, u16 mm per cell (0 = no return, 0xFFFF = invalid) |
+| ID `0x120 + pod`, up to 4 frames | radar detections, up to 32 × 8 bytes: range u16 mm, azimuth i8 (0.5°), elevation i8 (0.5°), radial velocity i16 (cm/s), SNR u8, flags u8 |
+| ID `0x0F0` (FSCP to pods) | time sync and TDM schedule: FSCP time u64, slot table (one slot per pod), so radars transmit in turn |
+
+The PL checks seq, CRC, age and the status bits (FSCP-F-004). It then reduces every pod frame to a minimum range per horizontal sector plus up and down. The controller consumes that picture (`control.limit_velocity_for_obstacles`). A missing or stale pod marks its sectors invalid, and an invalid picture caps the horizontal speed.
+
+## 5. Obstacle avoidance behaviour (FSCP-F-014)
+
+For each sector with range `d`, the velocity toward it is limited to `sqrt(2 * a_brake * (d - d_min))`. Inside `d_min` the vehicle backs away at `push_gain * (d_min - d)`. In the reference simulation the vehicle flies at an obstacle at about 6 m/s and stops about 1.9 m from it with `d_min = 2 m`. It then **holds there. It does not route around the obstacle.** Path re-planning is future work and would come from the A53 as requests, still bounded by this limiter.
+
+## 6. Verification plan
+
+1. Python reference model plus vehicle simulator (`src/fscp/flight`, `tests/test_flight_control.py`). Done for the first version.
+2. Fixed-point twin of the reference, with the word lengths chosen by error analysis against the float model.
+3. Golden vectors from the fixed-point twin, and an RTL match per block (as was done for `fscp_core`).
+4. SVA and SymbiYosys properties:
+   - the mixer output stays within [0, t_max];
+   - no output is produced unless armed with a valid layout;
+   - mode transitions only go to defined states;
+   - an invalid IMU leads to MOTORS_OFF.
+5. Hardware-in-the-loop: RTL (Verilator) or the chip emulator driven by the vehicle simulator.
+6. Staged hardware tests (S-010): bench with props off, then tethered, then free flight. Each stage needs hazard-analysis approval.
+
+## 7. Known limits of the current reference model
+
+- Yaw drifts slowly (about 0.03°/s in simulation) because no magnetometer is fused yet. The IIS2MDC/RM3100 is on the carrier; fusing it is next.
+- The tilt command is limited to 30°. Attitude-loop overshoot reaches about 34° in aggressive moves.
+- Optical flow is not fused yet.
+- Motor failure is reported to the manager. Detecting it from ESC telemetry is future work.
+- The vehicle model is a rigid body with first-order motors and linear drag. It has no blade flapping, ground effect or battery sag.
+- "Always safe" is not achievable. The FPGA cannot recover from its own failure, power loss, loss of all IMUs, undetected obstacles, or structural or propulsion failure beyond what the layout tolerates (S-011).

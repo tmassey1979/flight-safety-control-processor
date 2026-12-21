@@ -1,0 +1,123 @@
+"""Motor layouts and control allocation for up to 8 motors (FSCP-F-011, FSCP-F-012).
+
+Body frame is FRD (x forward, y right, z down). Motor i thrusts along -z at (x_i, y_i):
+    roll moment  L = -y_i * T_i
+    pitch moment M =  x_i * T_i
+    yaw moment   N =  s_i * k_m * T_i   (s_i = +1 for a counter-clockwise prop seen from above)
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from enum import Enum
+
+from .vecmath import solve_linear
+
+MAX_MOTORS = 8
+
+
+class Layout(Enum):
+    QUAD_X = "quad_x"
+    HEX_X = "hex_x"
+    OCTO_X = "octo_x"
+    COAX_X8 = "coax_x8"
+
+
+@dataclass(frozen=True)
+class Motor:
+    x: float
+    y: float
+    spin: int  # +1 CCW (yaw torque nose-right), -1 CW
+
+
+def _ring(n: int, first_deg: float, arm: float) -> list[Motor]:
+    motors = []
+    for k in range(n):
+        a = math.radians(first_deg + 360.0 * k / n)
+        motors.append(Motor(arm * math.cos(a), arm * math.sin(a), +1 if k % 2 == 0 else -1))
+    return motors
+
+
+def layout_motors(layout: Layout, arm: float) -> list[Motor]:
+    if layout is Layout.QUAD_X:
+        return _ring(4, 45.0, arm)
+    if layout is Layout.HEX_X:
+        return _ring(6, 30.0, arm)
+    if layout is Layout.OCTO_X:
+        return _ring(8, 22.5, arm)
+    if layout is Layout.COAX_X8:
+        top = _ring(4, 45.0, arm)
+        return top + [Motor(m.x, m.y, -m.spin) for m in top]
+    raise ValueError(f"unknown layout {layout!r}")
+
+
+class LayoutError(ValueError):
+    """Layout is unknown, inconsistent, or cannot control all four axes."""
+
+
+@dataclass
+class MixResult:
+    thrusts: list[float]      # per-motor thrust command [N], 0 for disabled motors
+    saturated: bool           # torque or thrust request had to be reduced
+    collective: float         # total thrust actually allocated [N]
+
+
+class Mixer:
+    """Allocates [thrust, roll, pitch, yaw] to motor thrusts with attitude priority.
+
+    Construction fails closed: an unknown layout, a motor count that disagrees with the
+    configured count, more than 8 motors, or a geometry (after disabling failed motors)
+    that cannot produce independent roll/pitch/yaw/thrust raises LayoutError, and the
+    caller keeps the outputs off (FSCP-F-011, FSCP-S-008).
+    """
+
+    def __init__(self, layout: Layout, arm: float, k_m: float, t_max: float,
+                 configured_count: int, disabled: frozenset[int] = frozenset()):
+        if not isinstance(layout, Layout):
+            raise LayoutError("unknown layout")
+        motors = layout_motors(layout, arm)
+        if len(motors) != configured_count or not 0 < configured_count <= MAX_MOTORS:
+            raise LayoutError(f"layout {layout.value} has {len(motors)} motors, configured {configured_count}")
+        if any(i < 0 or i >= len(motors) for i in disabled):
+            raise LayoutError("disabled motor index out of range")
+        self.layout, self.motors, self.t_max, self.disabled = layout, motors, t_max, disabled
+        self.active = [i for i in range(len(motors)) if i not in disabled]
+        # Effectiveness matrix B (4 x n_active): rows thrust, L, M, N.
+        b = [[1.0 for _ in self.active],
+             [-motors[i].y for i in self.active],
+             [motors[i].x for i in self.active],
+             [motors[i].spin * k_m for i in self.active]]
+        # Pseudo-inverse P = B^T (B B^T)^-1, column by column.
+        bbt = [[sum(b[r][k] * b[c][k] for k in range(len(self.active))) for c in range(4)] for r in range(4)]
+        try:
+            cols = [solve_linear(bbt, [1.0 if r == c else 0.0 for r in range(4)]) for c in range(4)]
+        except ValueError as exc:
+            raise LayoutError("geometry cannot control thrust, roll, pitch and yaw independently") from exc
+        inv = [[cols[c][r] for c in range(4)] for r in range(4)]  # (B B^T)^-1
+        self._p = [[sum(b[k][j] * inv[k][c] for k in range(4)) for c in range(4)] for j in range(len(self.active))]
+
+    def _alloc(self, wrench: tuple[float, float, float, float]) -> list[float]:
+        return [sum(row[c] * wrench[c] for c in range(4)) for row in self._p]
+
+    def mix(self, thrust: float, roll: float, pitch: float, yaw: float) -> MixResult:
+        """Attitude-priority allocation: keep roll/pitch, then yaw, then collective thrust."""
+        unit = self._alloc((1.0, 0.0, 0.0, 0.0))
+        saturated = False
+        for yaw_scale, att_scale in ((1.0, 1.0), (0.0, 1.0), (0.0, 0.5), (0.0, 0.25), (0.0, 0.0)):
+            att = self._alloc((0.0, roll * att_scale, pitch * att_scale, yaw * yaw_scale))
+            lo, hi = -math.inf, math.inf
+            for a, u in zip(att, unit):  # need 0 <= a + c*u <= t_max for every motor (u > 0)
+                lo = max(lo, -a / u)
+                hi = min(hi, (self.t_max - a) / u)
+            if lo <= hi:
+                c = min(max(thrust, lo), hi)
+                saturated = saturated or c != thrust or yaw_scale < 1.0 or att_scale < 1.0
+                out = [0.0] * len(self.motors)
+                for j, i in enumerate(self.active):
+                    out[i] = min(max(att[j] + c * unit[j], 0.0), self.t_max)
+                return MixResult(out, saturated, sum(out))
+            saturated = True
+        out = [0.0] * len(self.motors)
+        for j, i in enumerate(self.active):
+            out[i] = min(max(thrust * unit[j], 0.0), self.t_max)
+        return MixResult(out, True, sum(out))

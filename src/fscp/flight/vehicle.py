@@ -1,0 +1,183 @@
+"""Rigid-body multirotor simulator and sensor models for exercising the reference controller.
+
+World frame NED (z down, ground at z = 0); body frame FRD. Illustrative parameters only.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+from . import vecmath as vm
+from .mixer import Layout, layout_motors
+
+G = 9.80665
+
+
+@dataclass(frozen=True)
+class VehicleParams:
+    """Example simulation vehicle. Not derived from or validated against any real airframe."""
+    layout: Layout = Layout.OCTO_X
+    motor_count: int = 8
+    mass: float = 2.0             # kg
+    arm: float = 0.30             # m
+    inertia: vm.Vec = (0.030, 0.030, 0.055)  # kg m^2, principal axes
+    t_max: float = 10.0           # N per motor
+    k_m: float = 0.016            # yaw torque per newton of thrust [m]
+    motor_tau: float = 0.025      # s, first-order motor response
+    drag: float = 0.25            # N per (m/s), linear body drag
+
+
+@dataclass
+class VehicleState:
+    p: vm.Vec = (0.0, 0.0, 0.0)
+    v: vm.Vec = (0.0, 0.0, 0.0)
+    q: vm.Quat = (1.0, 0.0, 0.0, 0.0)
+    w: vm.Vec = (0.0, 0.0, 0.0)
+    thrusts: list[float] = field(default_factory=list)
+    on_ground: bool = True
+    specific_force_body: vm.Vec = (0.0, 0.0, -G)
+
+
+@dataclass(frozen=True)
+class Cylinder:
+    """Vertical obstacle (pole, tree trunk, building corner) at (x, y) with a radius."""
+    x: float
+    y: float
+    radius: float
+
+
+class Vehicle:
+    def __init__(self, params: VehicleParams, state: VehicleState | None = None,
+                 failed_motors: frozenset[int] = frozenset()):
+        self.p = params
+        self.motors = layout_motors(params.layout, params.arm)
+        self.s = state or VehicleState()
+        if not self.s.thrusts:
+            self.s.thrusts = [0.0] * len(self.motors)
+        self.failed = failed_motors
+        self.wind: vm.Vec = (0.0, 0.0, 0.0)  # external force disturbance [N], world
+
+    def step(self, commands: list[float], dt: float) -> None:
+        s, p = self.s, self.p
+        a_m = dt / (p.motor_tau + dt)
+        for i, cmd in enumerate(commands):
+            target = 0.0 if i in self.failed else vm.clip(cmd, 0.0, p.t_max)
+            s.thrusts[i] += a_m * (target - s.thrusts[i])
+        total = sum(s.thrusts)
+        roll = sum(-m.y * t for m, t in zip(self.motors, s.thrusts))
+        pitch = sum(m.x * t for m, t in zip(self.motors, s.thrusts))
+        yaw = sum(m.spin * p.k_m * t for m, t in zip(self.motors, s.thrusts))
+
+        thrust_world = vm.q_rotate(s.q, (0.0, 0.0, -total))
+        drag = vm.scale(s.v, -p.drag)
+        f_nongrav = vm.add(vm.add(thrust_world, drag), self.wind)
+        acc = vm.add(vm.scale(f_nongrav, 1.0 / p.mass), (0.0, 0.0, G))
+
+        jx, jy, jz = p.inertia
+        w = s.w
+        jw = (jx * w[0], jy * w[1], jz * w[2])
+        gyro = vm.cross(w, jw)
+        wdot = ((roll - gyro[0]) / jx, (pitch - gyro[1]) / jy, (yaw - gyro[2]) / jz)
+
+        if s.on_ground and acc[2] >= 0.0:
+            # Resting on the ground: the ground supplies the normal force; no motion.
+            s.v, s.w = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+            s.specific_force_body = vm.q_rotate_inv(s.q, (0.0, 0.0, -G))
+            return
+        s.on_ground = False
+        s.v = vm.add(s.v, vm.scale(acc, dt))
+        s.p = vm.add(s.p, vm.scale(s.v, dt))
+        s.w = vm.add(w, vm.scale(wdot, dt))
+        s.q = vm.q_integrate(s.q, s.w, dt)
+        s.specific_force_body = vm.q_rotate_inv(s.q, vm.scale(f_nongrav, 1.0 / p.mass))
+        if s.p[2] >= 0.0:  # touchdown
+            s.p = (s.p[0], s.p[1], 0.0)
+            s.on_ground = True
+            s.v, s.w = (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+            r, pt, y = vm.q_to_euler(s.q)
+            s.q = vm.q_from_euler(0.0, 0.0, y)
+
+
+@dataclass
+class SensorFrame:
+    """One cycle of sensor data as the PL front ends would deliver it. None = no new sample."""
+    t: float
+    imu: list[tuple[vm.Vec, vm.Vec] | None]       # per IMU: (gyro rad/s, accel m/s^2 specific force)
+    baro_alt: float | None
+    gnss: tuple[vm.Vec, vm.Vec] | None            # (position NED, velocity NED)
+    range_down: float | None
+    obstacles: list[float | None] | None          # new radar frame: per-sector distance [m] (None = clear); None = no frame
+
+
+class Sensors:
+    """Noisy sensor models with deterministic seeding and per-sensor fault switches."""
+
+    def __init__(self, seed: int = 1, imu_count: int = 2, sectors: int = 8,
+                 radar_range: float = 30.0, gnss_rate_hz: float = 10.0, baro_rate_hz: float = 50.0,
+                 radar_rate_hz: float = 20.0):
+        self.rng = random.Random(seed)
+        self.imu_count, self.sectors, self.radar_range = imu_count, sectors, radar_range
+        self.gyro_bias = [(self.rng.gauss(0, 0.01), self.rng.gauss(0, 0.01), self.rng.gauss(0, 0.01)) for _ in range(imu_count)]
+        self.periods = {"gnss": 1.0 / gnss_rate_hz, "baro": 1.0 / baro_rate_hz, "radar": 1.0 / radar_rate_hz}
+        self.next_due = {k: 0.0 for k in self.periods}
+        self.failed: set[str] = set()   # e.g. {"imu0", "gnss", "baro", "radar"}
+        self.obstacles: list[Cylinder] = []
+
+    def _due(self, name: str, t: float) -> bool:
+        if t + 1e-9 >= self.next_due[name]:
+            self.next_due[name] += self.periods[name]
+            return True
+        return False
+
+    def read(self, t: float, s: VehicleState) -> SensorFrame:
+        g = self.rng.gauss
+        imu = []
+        for k in range(self.imu_count):
+            if f"imu{k}" in self.failed:
+                imu.append(None)
+                continue
+            b = self.gyro_bias[k]
+            gyro = (s.w[0] + b[0] + g(0, 0.003), s.w[1] + b[1] + g(0, 0.003), s.w[2] + b[2] + g(0, 0.003))
+            f = s.specific_force_body
+            acc = (f[0] + g(0, 0.05), f[1] + g(0, 0.05), f[2] + g(0, 0.05))
+            imu.append((gyro, acc))
+        baro = None
+        if self._due("baro", t) and "baro" not in self.failed:
+            baro = -s.p[2] + g(0, 0.05)
+        gnss = None
+        if self._due("gnss", t) and "gnss" not in self.failed:
+            gnss = ((s.p[0] + g(0, 0.05), s.p[1] + g(0, 0.05), s.p[2] + g(0, 0.1)),
+                    (s.v[0] + g(0, 0.03), s.v[1] + g(0, 0.03), s.v[2] + g(0, 0.05)))
+        rng_down = None
+        if "range" not in self.failed:
+            r, pt, _ = vm.q_to_euler(s.q)
+            c = math.cos(r) * math.cos(pt)
+            alt = -s.p[2]
+            rng_down = alt / c + g(0, 0.01) if c > 0.5 and alt < 8.0 else None
+        obst = None
+        if self._due("radar", t) and "radar" not in self.failed:
+            obst = self._radar(s)
+        return SensorFrame(t, imu, baro, gnss, rng_down, obst)
+
+    def _radar(self, s: VehicleState) -> list[float | None]:
+        """Nearest obstacle distance per horizontal sector, sectors fixed to the vehicle heading."""
+        _, _, yaw = vm.q_to_euler(s.q)
+        half = math.pi / self.sectors
+        out: list[float | None] = []
+        for k in range(self.sectors):
+            centre = yaw + 2.0 * math.pi * k / self.sectors
+            best = None
+            for c in self.obstacles:
+                dx, dy = c.x - s.p[0], c.y - s.p[1]
+                dist = math.hypot(dx, dy) - c.radius
+                if dist > self.radar_range:
+                    continue
+                bearing = math.atan2(dy, dx)
+                diff = (bearing - centre + math.pi) % (2.0 * math.pi) - math.pi
+                width = math.asin(min(1.0, c.radius / max(math.hypot(dx, dy), 1e-6)))
+                if abs(diff) <= half + width:
+                    d = max(0.0, dist) + self.rng.gauss(0, 0.05)
+                    best = d if best is None else min(best, d)
+            out.append(best)
+        return out
