@@ -58,15 +58,15 @@ Full table, pins and rail budget: [k26-carrier-sensors.md](k26-carrier-sensors.m
 | Function | Channel A | Channel B | Shared |
 |---|---|---|---|
 | IMU | TDK ICM-45686 (bank 43) | Bosch BMI088 (bank 44, +2 pins) | ST ASM330LHHX third vote (HP bank 65) |
-| Baro | Bosch BMP390 (bank 43) | Infineon DPS310 (bank 44) | |
+| Baro | Bosch BMP384 (bank 43) | Infineon DPS368 (bank 44) | |
 | GNSS | u-blox ZED-F9P-04B | u-blox ZED-F9P-04B (moving-baseline GPS yaw) | |
-| Magnetometer | | | ST IIS2MDC onboard, PNI RM3100 off-board (bank 45) |
+| Magnetometer | | | MEMSIC MMC5983MA onboard, PNI RM3100 off-board (bank 45) |
 | Optical flow | PixArt PMW3901 (HP bank 64) | | |
 | Radar + ToF pods | 3 pods on OBST-A CAN-FD (bank 64) | 3 pods on OBST-B CAN-FD (bank 65) | IWR6843AOP + VL53L8CX per pod |
 | Battery monitor | | | TI INA228 (HP bank 65) |
 | CAN-FD (ESC telemetry) | `can_a_*` | `can_b_*` | |
 | RS-485 (BMS) | | | `bms_*` |
-| Housekeeping (PS MIO) | | | 6x INA238, 2x TMP117 |
+| Housekeeping (PS MIO) | | | 6x INA226, 2x TMP117 |
 
 ## 5. ESC section
 

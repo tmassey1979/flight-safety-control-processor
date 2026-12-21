@@ -54,10 +54,10 @@ SYM = {k: stock(*k.split(':')) for k in ['Device:R','Device:C','Device:C_Polariz
 SYM['carrier:LM5148RGYR'] = custom('LM5148RGYR',
   [('12','VIN',PI),('19','EN',I),('16','VCCX',PI),('9','VCC',PO),('8','VDDA',PO),('6','FB',I),('5','EXTCOMP',P),('4','RT',P),('3','CNFG',P),('18','PFM/SYNC',I),('7','AGND',PI),('10','PGND',PI),('25','EP',P)],
   [('15','CBOOT',P),('13','HO',O),('14','SW',P),('11','LO',O),('20','ISNS+',I),('21','VOUT',I),('17','PG/SYNCOUT',OC),None,('1','NC',P),('2','NC',P),('22','NC',P),('23','NC',P),('24','NC',P)])
-SYM['carrier:TPS62813QWRWYRQ1'] = custom('TPS62813QWRWYRQ1',
-  [('2','VIN',PI),('8','EN',I),('1','MODE/SYNC',I),('7','COMP/FSET',I),('6','SS/TR',P),('4','GND',PI)],
-  [('3','SW',O),None,('5','FB',I),None,('9','PG',OC)])
-SYM['carrier:INA238AIDGSR'] = custom('INA238AIDGSR',
+SYM['carrier:TPS628503QDRLRQ1'] = custom('TPS628503QDRLRQ1',
+  [('1','VIN',PI),('2','EN',I),('3','MODE/SYNC',I),('4','COMP/FSET',I),('8','GND',PI)],
+  [('7','SW',O),None,('5','FB',I),None,('6','PG',OC)])
+SYM['carrier:INA226AIDGSR'] = custom('INA226AIDGSR',
   [('10','IN+',I),('9','IN-',I),('8','VBUS',I),('2','A0',I),('1','A1',I)],
   [('6','VS',PI),('5','SCL',I),('4','SDA','bidirectional'),('3','ALERT',OC),('7','GND',PI)])
 SYM['carrier:TPS7A2033PDBVR'] = custom('TPS7A2033PDBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('5','OUT',PO),None,('4','NC','no_connect')])
@@ -68,7 +68,9 @@ GLOBAL = {'VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3
 NC = 'NC'
 SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], [])}
 PARTS, TEXT = SHEETS['power']
-def add(sym, ref, val, at, nets, fp='', mpn='', unit=1): PARTS.append((sym, ref, val, at, nets, fp, mpn, unit))
+def add(sym, ref, val, at, nets, fp='', mpn='', unit=1):
+    for q in PARTS: assert q[3] != at, f'{ref} is drawn on top of {q[1]}'   # stacked pins would short their nets
+    PARTS.append((sym, ref, val, at, nets, fp, mpn, unit))
 RF = {'1206':'Resistor_SMD:R_1206_3216Metric','0402':'Resistor_SMD:R_0402_1005Metric','2512':'Resistor_SMD:R_2512_6332Metric','0612':'Resistor_SMD:R_0612_1632Metric'}
 CF = {'1206':'Capacitor_SMD:C_1206_3216Metric','0402':'Capacitor_SMD:C_0402_1005Metric','0603':'Capacitor_SMD:C_0603_1608Metric','0805':'Capacitor_SMD:C_0805_2012Metric','1210':'Capacitor_SMD:C_1210_3225Metric'}
 def R(ref, val, at, a, b, s='0402', mpn=''): add('Device:R', ref, val, at, {'1':a,'2':b}, RF[s], mpn)
@@ -112,11 +114,11 @@ FL(5,(400,95),'VBAT_LOGIC'); FL(6,(405,130),'VCC_SOM_5V'); FL(7,(415,95),'V5_BUC
 
 # ---- 3. 3.3 V I/O
 TEXT.append((20, 175, '3. 3.3 V I/O   for K26 VCCO banks 43/44/45. Starts only when the SOM raises VCCOEN_PL_M2C'))
-add('carrier:TPS62813QWRWYRQ1','U3','TPS62813QWRWYRQ1',(55,205),{'2':'V5_BUCK','8':'VCCOEN_PL_M2C','1':'V5_BUCK','7':'GND','6':'IO_SS','4':'GND','3':'IO_SW','5':'IO_FB','9':'V3V3_IO_PG'},'','TPS62813QWRWYRQ1')
+add('carrier:TPS628503QDRLRQ1','U3','TPS628503QDRLRQ1',(55,205),{'1':'V5_BUCK','2':'VCCOEN_PL_M2C','3':'V5_BUCK','4':'GND','8':'GND','7':'IO_SW','5':'IO_FB','6':'V3V3_IO_PG'},'Package_TO_SOT_SMD:SOT-583-8','TPS628503QDRLRQ1')
 C('C18','22uF 10V',(100,205),'V5_BUCK',s='1210'); add('Device:L','L2','0.47uH 5A',(115,205),{'1':'IO_SW','2':'IO_OUT'})
 for k in range(3): C(f'C{19+k}','22uF 10V',(130+15*k,205),'IO_OUT',s='1210')
 R('R17','88.7k 0.1%',(175,205),'IO_OUT','IO_FB'); R('R18','19.6k 0.1%',(190,205),'IO_FB','GND')
-C('C22','10pF C0G',(40,240),'IO_OUT','IO_FB'); C('C23','4.7nF',(55,240),'IO_SS'); R('R19','100k',(70,240),'VCCOEN_PL_M2C','GND')
+C('C22','10pF C0G',(40,240),'IO_OUT','IO_FB'); R('R19','100k',(70,240),'VCCOEN_PL_M2C','GND')
 R('R20','100k',(85,240),'V3V3_IO','V3V3_IO_PG'); R('R21','5mR 1% 1W',(100,240),'IO_OUT','V3V3_IO','2512'); C('C24','100nF 25V',(115,240),'V3V3_IO')
 FL(8,(130,240),'IO_OUT'); FL(9,(145,240),'V3V3_IO')
 
@@ -132,7 +134,7 @@ C('C29','1uF 16V',(355,240),'V5_BUCK',s='0603'); C('C30','10uF 10V',(370,240),'V
 TEXT.append((20, 275, '5. RAIL MONITORS   I2C 0x41, 0x44, 0x45, 0x42 (0x40 kept for battery INA228)'))
 for k,(u,hi,lo,a0,a1) in enumerate(((7,'V5_BUCK','VCC_SOM_5V','V3V3_IO','GND'),(8,'IO_OUT','V3V3_IO','GND','V3V3_IO'),(9,'LDO_A','V3V3_A','V3V3_IO','V3V3_IO'),(10,'LDO_B','V3V3_B','HK_I2C_SDA','GND'))):
     x = 45 + 58*k
-    add('carrier:INA238AIDGSR',f'U{u}','INA238AIDGSR',(x,305),{'10':hi,'9':lo,'8':lo,'2':a0,'1':a1,'6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA238AIDGSR')
+    add('carrier:INA226AIDGSR',f'U{u}','INA226AIDGSR',(x,305),{'10':hi,'9':lo,'8':lo,'2':a0,'1':a1,'6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA226AIDGSR')
     C(f'C{31+k}','100nF 25V',(x,340),'V3V3_IO')
 R('R24','4.7k',(70,340),'V3V3_IO','HK_I2C_SCL'); R('R25','4.7k',(85,340),'V3V3_IO','HK_I2C_SDA'); R('R26','10k',(135,340),'V3V3_IO','PWR_ALERT_N')
 
@@ -167,10 +169,11 @@ def pin_table():
     t = (HERE/'../../docs/hardware/k26-custom-carrier-io-table.md').read_text(); d = {}
     for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| (SOM240_\d)_([A-D])(\d+) \|', t, re.M): d[(m[2], f'{m[3]}{int(m[4]):02d}')] = m[1]
     return d
-PL = pin_table(); assert len(PL) >= 54
-# BMI088 second chip select and interrupt (k26-carrier-sensors.md), not in the generated table yet.
-for k, v in {('SOM240_2','B57'):'imu_b_cs2_n', ('SOM240_2','B58'):'imu_b_drdy2'}.items():
-    assert PL.get(k, v) == v; PL[k] = v
+PL = pin_table(); assert len(PL) == 79
+# The pods are two daisy chains, so four of the table's six pod enables are used: feed power and chain enable per bus.
+POD_EN = {'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_pod_en[2]':None,
+          'obst_pod_en[3]':'obst_b_pwr_en','obst_pod_en[4]':'obst_b_chain_en','obst_pod_en[5]':None}
+PL = {k: POD_EN.get(v, v) for k, v in PL.items() if POD_EN.get(v, v)}
 FIXED = {'GND':'GND','VCC_SOM':'VCC_SOM_5V','VCCO_HDA':'V3V3_IO','VCCO_HDB':'V3V3_IO','VCCO_HDC':'V3V3_IO',
   'VCCO_HPA':'GND','VCC_BATT':'GND',   # unused HP bank 66 and battery: data sheet says tie to GND
   'VCCO_HPB':'V1V8_B','VCCO_HPC':'V1V8_A',                             # UG1091: HPB = bank 65, HPC = bank 64; one supply each
@@ -189,8 +192,8 @@ FIXED |= {f'MIO{k}': v for k, v in MIO.items()}
 SOMNETS = {}
 for r in ROWS:
     k = (r['connector'], r['pin']); SOMNETS[k] = PL.get(k) or FIXED.get(r['signal'], NC)
-    assert not (k in PL and not r['signal'].startswith('HD')), k
-# Flight sensors on HP banks 64/65 (k26-carrier-sensors.md). SOM240 pins arrive with the regenerated pin table.
+    assert not (k in PL and not r['signal'].startswith('H')), k   # PL ports only on HD or HP I/O pins
+# Flight sensors on HP banks 64/65 (k26-carrier-sensors.md). 
 HP = {'flow_sclk','flow_mosi','flow_cs_n','flow_miso','flow_motion','flow_rst_n','imu_c_sclk','imu_c_mosi','imu_c_cs_n','imu_c_miso','imu_c_drdy',
   *(f'obst_can_{c}_{s}' for c in 'ab' for s in ('tx','rx','stby')), *(f'obst_{c}_{s}' for c in 'ab' for s in ('pwr_en','chain_en'))}
 GLOBAL |= HP | set(PL.values()) | {'VCCOEN_PS_M2C','V1V8_PS'} | set(MIO.values())
@@ -286,21 +289,22 @@ TP('TP30',(480,300),'SD_FLT_L'); TP('TP31',(494,300),'V2V5_ETH'); TP('TP32',(508
 # ==== Sensor sheet ====
 PARTS, TEXT = SHEETS['sensors']
 for k in ['Interface:PCA9615DP','Sensor_Temperature:TMP117xxDRV',
-          'Regulator_Linear:TLV75519PDBV','Connector:Conn_Coaxial','Connector_Generic:Conn_01x06']: SYM[k] = stock(*k.split(':'))
+          'Regulator_Linear:TLV75801PDBV','Connector:Conn_Coaxial','Connector_Generic:Conn_01x06']: SYM[k] = stock(*k.split(':'))
 SYM['carrier:ICM-45686'] = custom('ICM-45686',
   [('12','CS',I),('13','SCLK',I),('14','SDI',I),('1','SDO',O),('4','INT1',O),('9','INT2',P)],
   [('8','VDD',PI),('5','VDDIO',PI),('6','GND',PI),('2','RESV',P),('3','RESV',P),('7','RESV',P),('10','RESV',P),('11','RESV',P)])
 SYM['carrier:BMI088'] = custom('BMI088',
   [('14','CSB1',I),('5','CSB2',I),('8','SCK',I),('9','SDI',I),('15','SDO1',O),('10','SDO2',O),('7','PS',I),('16','INT1',O),('12','INT3',O),('1','INT2',P),('13','INT4',P)],
   [('3','VDD',PI),('11','VDDIO',PI),('4','GNDA',PI),('6','GNDIO',PI),('2','NC',P)])
-SYM['carrier:BMP390'] = custom('BMP390', [('6','CSB',I),('2','SCK',I),('4','SDI',I),('5','SDO',O),('7','INT',O)], [('10','VDD',PI),('1','VDDIO',PI),('3','VSS',PI),('8','VSS',PI),('9','VSS',PI)])
-SYM['carrier:DPS310'] = custom('DPS310', [('2','CSB',I),('4','SCK',I),('3','SDI',I),('5','SDO',O)], [('8','VDD',PI),('6','VDDIO',PI),('1','GND',PI),('7','GND',PI)])
+SYM['carrier:BMP384'] = custom('BMP384', [('6','CSB',I),('2','SCK',I),('4','SDI',I),('5','SDO',O),('7','INT',O)], [('10','VDD',PI),('1','VDDIO',PI),('3','VSS',PI),('8','VSS',PI),('9','VSS',PI)])
+SYM['carrier:DPS368'] = custom('DPS368', [('2','CSB',I),('4','SCK',I),('3','SDI',I),('5','SDO',O)], [('8','VDD',PI),('6','VDDIO',PI),('1','GND',PI),('7','GND',PI)])
 ZED_RSV = [8,9,10,11,13,15,16,17,18,21,22,23,24,25,28,29,30,31,35,52,54]
 SYM['carrier:ZED-F9P'] = custom('ZED-F9P',
   [('43','RXD',I),('42','TXD',O),('53','TIMEPULSE',O),('49','RESET_N',I),('26','RXD2',I),('27','TXD2',O),('47','D_SEL',I),('50','SAFEBOOT_N',P),('51','EXTINT',I),('44','SDA',B),('45','SCL',B),('46','TX_READY',O),
    ('19','GEOFENCE_STAT',O),('20','RTK_STAT',O),('4','ANT_DETECT',P),('5','ANT_OFF',O),('6','ANT_SHORT_N',P),('38','V_USB',P),('39','USB_DM',P),('40','USB_DP',P)] + [(str(n),'GND',PI) for n in (1,3,12,14,32,37,41,48,55)],
   [('2','RF_IN',P),('7','VCC_RF',PO),('33','VCC',PI),('34','VCC',PI),('36','V_BCKP',PI)] + [(str(n),'RSV',P) for n in ZED_RSV])
-SYM['carrier:IIS2MDC'] = custom('IIS2MDC', [('1','SCL',I),('4','SDA',B),('3','CS',I),('7','DRDY',O),('5','C1',P)], [('9','VDD',PI),('10','VDD_IO',PI),('6','GND',PI),('8','GND',PI),('2','NC',P),('11','NC',P),('12','NC',P)])
+SYM['carrier:MMC5983MA'] = custom('MMC5983MA', [('1','SCL',I),('16','SDA',B),('4','CS',I),('5','SDO',P),('15','INT',P),('10','CAP',P)] + [(str(n),'NC',P) for n in (3,6)],
+  [('2','VDD',PI),('13','VDDIO',PI),('9','GND',PI),('11','GND',PI)] + [(str(n),'NC',P) for n in (7,8,12,14)])
 SYM['carrier:ASM330LHHX'] = custom('ASM330LHHX', [('12','CS',I),('13','SCL/SPC',I),('14','SDA/SDI',I),('1','SDO',O),('4','INT1',O),('9','INT2',P),('10','NC',P),('11','NC',P)], [('8','VDD',PI),('5','VDDIO',PI),('6','GND',PI),('7','GND',PI),('2','MSDA',P),('3','MSCL',P)])
 FLOW_NC = [5,6,8,9,10,11,12,13,14,22,23,24,25,26,27,28]
 SYM['carrier:PMW3901MB'] = custom('PMW3901MB', [('19','NCS',I),('17','SCLK',I),('16','MOSI',I),('18','MISO',O),('15','MOTION',O),('7','NRESET',I),('20','LED_N',P)] + [(str(n),'NC',P) for n in FLOW_NC[:8]],
@@ -308,14 +312,14 @@ SYM['carrier:PMW3901MB'] = custom('PMW3901MB', [('19','NCS',I),('17','SCLK',I),(
 
 TEXT.append((20, 20, '1. IMU AND BAROMETER, CHANNEL A   V3V3_A, bank 43'))
 add('carrier:ICM-45686','U20','ICM-45686',(55,50),{'12':'imu_a_cs_n','13':'imu_a_sclk','14':'imu_a_mosi','1':'imu_a_miso','4':'imu_a_drdy','9':NC,'8':'V3V3_A','5':'V3V3_A','6':'GND',**{str(k):NC for k in (2,3,7,10,11)}},'Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y','ICM-45686')
-add('carrier:BMP390','U21','BMP390',(155,50),{'6':'air_a_cs_n','2':'air_a_sclk','4':'air_a_mosi','5':'air_a_miso','7':'air_a_drdy','10':'V3V3_A','1':'V3V3_A','3':'GND','8':'GND','9':'GND'},'','BMP390')
+add('carrier:BMP384','U21','BMP384',(155,50),{'6':'air_a_cs_n','2':'air_a_sclk','4':'air_a_mosi','5':'air_a_miso','7':'air_a_drdy','10':'V3V3_A','1':'V3V3_A','3':'GND','8':'GND','9':'GND'},'','BMP384')
 C('C100','100nF 25V',(30,90),'V3V3_A'); C('C101','2.2uF 16V',(45,90),'V3V3_A',s='0603'); C('C102','100nF 25V',(60,90),'V3V3_A'); R('R100','10k',(75,90),'V3V3_A','imu_a_cs_n')
-C('C103','100nF 25V',(135,90),'V3V3_A'); C('C104','100nF 25V',(150,90),'V3V3_A'); R('R101','10k',(165,90),'V3V3_A','air_a_cs_n'); TP('TP40',(185,90),'imu_a_rst_n')
+C('C103','100nF 25V',(135,90),'V3V3_A'); C('C104','100nF 25V',(150,90),'V3V3_A'); R('R101','10k',(165,90),'V3V3_A','air_a_cs_n')
 TEXT.append((215, 20, '2. IMU AND BAROMETER, CHANNEL B   V3V3_B, bank 44'))
 add('carrier:BMI088','U22','BMI088',(250,55),{'14':'imu_b_cs_n','5':'imu_b_cs2_n','8':'imu_b_sclk','9':'imu_b_mosi','15':'imu_b_miso','10':'imu_b_miso','7':'GND','16':'imu_b_drdy','12':'imu_b_drdy2','1':NC,'13':NC,'3':'V3V3_B','11':'V3V3_B','4':'GND','6':'GND','2':'GND'},'','BMI088')
-add('carrier:DPS310','U23','DPS310XTSA1',(350,50),{'2':'air_b_cs_n','4':'air_b_sclk','3':'air_b_mosi','5':'air_b_miso','8':'V3V3_B','6':'V3V3_B','1':'GND','7':'GND'},'','DPS310XTSA1')
+add('carrier:DPS368','U23','DPS368XTSA1',(350,50),{'2':'air_b_cs_n','4':'air_b_sclk','3':'air_b_mosi','5':'air_b_miso','8':'V3V3_B','6':'V3V3_B','1':'GND','7':'GND'},'','DPS368XTSA1')
 C('C105','100nF 25V',(225,90),'V3V3_B'); C('C106','100nF 25V',(240,90),'V3V3_B'); R('R102','10k',(255,90),'V3V3_B','imu_b_cs_n'); R('R103','10k',(270,90),'V3V3_B','imu_b_cs2_n')
-C('C107','100nF 25V',(330,90),'V3V3_B'); C('C108','100nF 25V',(345,90),'V3V3_B'); R('R104','10k',(360,90),'V3V3_B','air_b_cs_n'); TP('TP41',(380,90),'imu_b_rst_n'); TP('TP42',(394,90),'air_b_drdy')
+C('C107','100nF 25V',(330,90),'V3V3_B'); C('C108','100nF 25V',(345,90),'V3V3_B'); R('R104','10k',(360,90),'V3V3_B','air_b_cs_n')
 
 for ch, u, x, r, c, j, d, l in (('a',24,60,110,110,10,10,10),('b',25,235,120,120,11,11,11)):
     A = ch.upper(); o = 'b' if ch == 'a' else 'a'; v = f'V3V3_{A}'
@@ -331,11 +335,12 @@ for ch, u, x, r, c, j, d, l in (('a',24,60,110,110,10,10,10),('b',25,235,120,120
     R(f'R{r+1}','1k',(x+60,165),f'GNSS_{A}_TXD2',f'GNSS_{o.upper()}_RXD2')
     TP(f'TP{43+3*(u-24)}',(x+75,165),f'GNSS_{A}_SAFEBOOT'); TP(f'TP{44+3*(u-24)}',(x+88,165),f'GNSS_{A}_RTK'); TP(f'TP{45+3*(u-24)}',(x+101,165),f'GNSS_{A}_RXD2')
 
-TEXT.append((400, 20, '5. MAGNETOMETERS   onboard IIS2MDC, RM3100 on a cable'))
-add('carrier:IIS2MDC','U26','IIS2MDCTR',(440,50),{'1':'mag_scl','4':'mag_sda','3':'V3V3_IO','7':'mag_drdy','5':'MAG_C1','9':'V3V3_IO','10':'V3V3_IO','6':'GND','8':'GND','2':NC,'11':NC,'12':NC},'Package_LGA:LGA-12_2x2mm_P0.5mm','IIS2MDCTR')
+TEXT.append((400, 20, '5. MAGNETOMETERS   onboard MMC5983MA (0x30), RM3100 on a cable'))
+add('carrier:MMC5983MA','U26','MMC5983MA',(440,50),{'1':'mag_scl','16':'mag_sda','4':'V3V3_IO','5':NC,'15':'mag_drdy','10':'MAG_CAP','2':'V3V3_IO','13':'V3V3_IO','9':'GND','11':'GND',**{str(n):NC for n in (3,6,7,8,12,14)}},'Package_LGA:LGA-16_3x3mm_P0.5mm','MMC5983MA')
 add('Interface:PCA9615DP','U27','PCA9615DP',(520,50),{'1':'V3V3_IO','2':'mag_sda','3':'MAG_BUF_EN','4':'mag_scl','5':'GND','6':'MAG_DSCLM','7':'MAG_DSCLP','8':'MAG_DSDAP','9':'MAG_DSDAM','10':'V5_AUX'},'Package_SO:TSSOP-10_3x3mm_P0.5mm','PCA9615DPJ')
 add('Connector_Generic:Conn_01x06','J12','EXT MAG',(565,50),{'1':'V5_AUX','2':'MAG_DSCLP','3':'MAG_DSCLM','4':'MAG_DSDAP','5':'MAG_DSDAM','6':'GND'},'Connector_JST:JST_GH_SM06B-GHS-TB_1x06-1MP_P1.25mm_Horizontal','SM06B-GHS-TB')
-C('C130','220nF 16V',(415,95),'MAG_C1'); C('C131','100nF 25V',(429,95),'V3V3_IO'); C('C132','10uF 10V',(443,95),'V3V3_IO',s='0805'); R('R130','2.2k',(457,95),'V3V3_IO','mag_scl'); R('R131','2.2k',(471,95),'V3V3_IO','mag_sda'); R('R132','10k',(485,95),'V3V3_IO','MAG_BUF_EN')
+C('C130','10uF 10V',(415,95),'MAG_CAP',s='0805')   # set/reset coil reservoir
+C('C131','100nF 25V',(429,95),'V3V3_IO'); C('C132','10uF 10V',(443,95),'V3V3_IO',s='0805'); R('R130','2.2k',(457,95),'V3V3_IO','mag_scl'); R('R131','2.2k',(471,95),'V3V3_IO','mag_sda'); R('R132','10k',(485,95),'V3V3_IO','MAG_BUF_EN'); R('R183','100k',(541,95),'mag_drdy','GND')   # INT floats until enabled
 C('C133','100nF 25V',(499,95),'V3V3_IO'); C('C134','100nF 25V',(513,95),'V5_AUX'); C('C135','10uF 10V',(527,95),'V5_AUX',s='0805')
 for k, n in enumerate(('SCL','SDA')): R(f'R{133+3*k}','600R 1%',(415+45*k,130),'V5_AUX',f'MAG_D{n}P'); R(f'R{134+3*k}','120R 1%',(430+45*k,130),f'MAG_D{n}P',f'MAG_D{n}M'); R(f'R{135+3*k}','600R 1%',(445+45*k,130),f'MAG_D{n}M','GND')
 
@@ -347,12 +352,12 @@ for k, (u, a) in enumerate(((29,'GND'),(30,'V3V3_IO'))):   # U29 beside the IMUs
 TEXT.append((20, 265, '7. 1.8 V BANK SUPPLIES   A for bank 64, B for bank 65, on when V3V3_IO is good. Monitors at 0x46, 0x47'))
 for ch, u, y, c, r, l, a0 in (('A',31,285,160,170,12,'HK_I2C_SDA'),('B',36,345,180,180,13,'HK_I2C_SCL')):
     n = f'PL18{ch}'; v = f'V1V8_{ch}'
-    add('carrier:TPS62813QWRWYRQ1',f'U{u}','TPS62813QWRWYRQ1',(50,y),{'2':'V5_BUCK','8':'V3V3_IO_PG','1':'V5_BUCK','7':'GND','6':n+'_SS','4':'GND','3':n+'_SW','5':n+'_FB','9':NC},'','TPS62813QWRWYRQ1')
-    add('carrier:INA238AIDGSR',f'U{u+1 if ch=="A" else 37}','INA238AIDGSR',(130,y),{'10':n+'_OUT','9':v,'8':v,'2':a0,'1':'V3V3_IO','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA238AIDGSR')
+    add('carrier:TPS628503QDRLRQ1',f'U{u}','TPS628503QDRLRQ1',(50,y),{'1':'V5_BUCK','2':'V3V3_IO_PG','3':'V5_BUCK','4':'GND','8':'GND','7':n+'_SW','5':n+'_FB','6':NC},'Package_TO_SOT_SMD:SOT-583-8','TPS628503QDRLRQ1')
+    add('carrier:INA226AIDGSR',f'U{u+1 if ch=="A" else 37}','INA226AIDGSR',(130,y),{'10':n+'_OUT','9':v,'8':v,'2':a0,'1':'V3V3_IO','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA226AIDGSR')
     TP(f'TP{49 if ch=="A" else 51}',(175,y),v); FL(30 if ch=='A' else 37,(188,y),v); FL(38 if ch=='A' else 39,(201,y),n+'_OUT'); y += 30
     C(f'C{c}','22uF 10V',(25,y),'V5_BUCK',s='1210'); add('Device:L',f'L{l}','0.47uH 5A',(38,y),{'1':n+'_SW','2':n+'_OUT'})
     for k in range(3): C(f'C{c+1+k}','22uF 10V',(51+13*k,y),n+'_OUT',s='1210')
-    R(f'R{r}','40.2k 0.1%',(90,y),n+'_OUT',n+'_FB'); R(f'R{r+1}','20k 0.1%',(103,y),n+'_FB','GND'); C(f'C{c+4}','10pF C0G',(116,y),n+'_OUT',n+'_FB'); C(f'C{c+5}','4.7nF',(129,y),n+'_SS')
+    R(f'R{r}','40.2k 0.1%',(90,y),n+'_OUT',n+'_FB'); R(f'R{r+1}','20k 0.1%',(103,y),n+'_FB','GND'); C(f'C{c+4}','10pF C0G',(116,y),n+'_OUT',n+'_FB')
     R(f'R{r+2}','20mR 1%',(142,y),n+'_OUT',v,'0612'); C(f'C{c+6}','100nF 25V',(155,y),'V3V3_IO')
     for k in range(3): C(f'C{c+7+k}','100nF 25V',(168+13*k,y),v)
 TEXT.append((225, 285, '8. THIRD IMU   ASM330LHHX, bank 65'))
@@ -361,9 +366,9 @@ R('R158','10k',(235,375),'V1V8_B','imu_c_cs_n'); C('C144','100nF 25V',(250,375),
 TEXT.append((330, 285, '9. OPTICAL FLOW   PMW3901, bank 64, faces down, SPI 2 MHz maximum'))
 # VDDIO may not be below VDD, and VDD needs 1.8 V minimum, so both run at 1.9 V. LDO is enabled by V1V8_A: no drive into an unpowered bank.
 add('carrier:PMW3901MB','U34','PMW3901MB-TXQT',(375,325),{'19':'flow_cs_n','17':'flow_sclk','16':'flow_mosi','18':'flow_miso','15':'flow_motion','7':'flow_rst_n','20':NC,**{str(n):NC for n in FLOW_NC},'2':'V1V9_FLOW','3':'V1V9_FLOW','4':'FLOW_VREG','1':'GND','21':'GND','29':'GND'},'','PMW3901MB-TXQT')
-add('Regulator_Linear:TLV75519PDBV','U35','TLV75519PDBVR',(460,325),{'1':'V3V3_IO','2':'GND','3':'V1V8_A','4':NC,'5':'V1V9_FLOW'},'Package_TO_SOT_SMD:SOT-23-5','TLV75519PDBVR')
+add('Regulator_Linear:TLV75801PDBV','U35','TLV75801PDBVR',(460,325),{'1':'V3V3_IO','2':'GND','3':'V1V8_A','4':'FLOW_FB','5':'V1V9_FLOW'},'Package_TO_SOT_SMD:SOT-23-5','TLV75801PDBVR')
 R('R159','10k',(335,375),'V1V8_A','flow_cs_n'); R('R160','10k',(350,375),'flow_rst_n','GND'); C('C147','100nF 25V',(365,375),'V1V9_FLOW'); C('C148','1uF 16V',(380,375),'V1V9_FLOW',s='0603'); C('C149','100nF 25V',(395,375),'V1V9_FLOW')
-C('C150','4.7uF 10V',(410,375),'FLOW_VREG',s='0603'); C('C151','100nF 25V',(425,375),'FLOW_VREG'); C('C152','1uF 16V',(440,375),'V3V3_IO',s='0603')
+C('C150','4.7uF 10V',(410,375),'FLOW_VREG',s='0603'); C('C151','100nF 25V',(425,375),'FLOW_VREG'); C('C152','1uF 16V',(440,375),'V3V3_IO',s='0603'); R('R184','24.9k 1%',(455,375),'V1V9_FLOW','FLOW_FB'); R('R185','10.2k 1%',(470,375),'FLOW_FB','GND')
 
 # ==== Obstacle pod ports ====
 PARTS, TEXT = SHEETS['pods']
@@ -401,7 +406,7 @@ def build(name):
     PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name)
     used = [k for k in SYM if k in {p[0] for p in PARTS} | {'power:GND'}]
     o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "A2")',
-         f'(title_block (title "{TITLE[name]}") (rev "0.6 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
+         f'(title_block (title "{TITLE[name]}") (rev "0.7 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
          '(lib_symbols ' + ' '.join(SYM[k] for k in used) + ')']
     seen = set(); xs = (lambda v: 215+(v-215)*1.5 if v > 215 else v) if name == 'power' else (lambda v: v)
     for x, y, t in [(xs(a), b, c) for a, b, c in TEXT]: o.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 2.5 2.5) bold) (justify left bottom)) (uuid {uid(t)}))')
@@ -455,7 +460,7 @@ def box(name, x, page, y=40):
  (property "Sheetfile" "{name}.kicad_sch" (at {x} {y+31} 0) (effects (font (size 1.27 1.27)) (justify left top)))
  (instances (project "{PROJ}" (path "/{ROOT}" (page "{page}")))))'''
 root = f'''(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A4")
-(title_block (title "K26 flight controller carrier") (rev "0.6 DRAFT"))
+(title_block (title "K26 flight controller carrier") (rev "0.7 DRAFT"))
 (lib_symbols )
 (text "Still to come: CAN and RS-485 interfaces, safe-state gate and arming loop, 8 motor channels" (at 40 160 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
 {box("power", 40, 2)}
