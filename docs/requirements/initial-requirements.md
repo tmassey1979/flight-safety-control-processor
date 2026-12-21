@@ -30,6 +30,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-F-008 | The control station shall distinguish raw operator input, governed intent, downstream computation, output authorization, and reported feedback. | UI contract and replay tests |
 | FSCP-F-009 | No operator mode or override shall bypass the safety governor or disable required stability protections. | Architecture review and negative-path tests |
 | FSCP-F-010 | External weather data shall be advisory, timestamped, source-attributed, and nonessential to local critical functions. | Adapter contract and disconnect/staleness tests |
+| FSCP-F-011 | *(Added 2026-12-21, owner decision.)* The custom carrier and output-authority boundary shall support up to 8 motor (ESC) outputs. The motor count and layout (e.g. quad, hex, octo, coaxial X8) shall be a validated configuration parameter. An unknown, inconsistent or unvalidated layout shall leave all outputs in the safe motors-off state (FSCP-S-008). Mixing/allocation logic is out of scope per the non-actuating research boundary until a hazard analysis approves it. | Configuration validation tests, negative-path tests, hardware interface review |
 
 ## Real-time, memory, and determinism
 
