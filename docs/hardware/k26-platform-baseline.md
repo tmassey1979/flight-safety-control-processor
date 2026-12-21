@@ -1,6 +1,6 @@
 # AMD Kria K26 — FSCP Hardware Baseline
 
-**Status:** K26 compute platform selected; exact SOM variant and carrier board TBD.  
+**Status:** K26 compute platform selected; **custom carrier** chosen (2026-12-21); exact SOM variant (commercial/industrial) TBD.  
 **Purpose:** Capture vendor facts and architecture implications without assuming the complete carrier design.
 
 ## Vendor-documented processing system
@@ -34,7 +34,7 @@ K26 SOM is not the same thing as a complete development carrier. Candidate K26 s
 - **KV260 Vision AI Starter Kit:** K26-based vision carrier, with camera/vision-oriented interfaces.
 - **Custom carrier:** permits purpose-designed connectors, power domains, sensor interfaces, and isolation, but increases PCB and bring-up effort.
 
-The project has not selected a carrier board yet. Do not assume the connector set, I/O pinout, power architecture, or external interface availability until the carrier is chosen.
+**Decision (2026-12-21): custom carrier.** The proposed PL pin assignment is in [k26-custom-carrier-io-plan.md](k26-custom-carrier-io-plan.md). Power architecture, connectors, and electrical/isolation design remain carrier-design work under AMD UG1091.
 
 ## Sources
 

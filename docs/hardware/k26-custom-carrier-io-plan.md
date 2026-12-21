@@ -1,0 +1,118 @@
+# K26 Custom Carrier: PL I/O Plan
+
+**Status:** Proposed. First pin assignment for review by the carrier designer.
+**Decision:** The project uses a **custom carrier** for the K26 SOM (owner decision, 2026-12-21).
+**Pin table:** [k26-custom-carrier-io-table.md](k26-custom-carrier-io-table.md) (generated)
+**Constraints:** [`hw/constraints/fscp_k26_custom_carrier_io.xdc`](../../hw/constraints/fscp_k26_custom_carrier_io.xdc) (generated)
+**Generator:** [`hw/scripts/gen_k26_io_plan.py`](../../hw/scripts/gen_k26_io_plan.py)
+
+> **Safety boundary:** This plan has no actuator, motor, ESC, PWM or servo outputs (FSCP-S-005).
+> Every output is either a sensor-bus control line (SPI clock, chip select, UART TX, CAN protocol TX, reset)
+> or a status line to an external supervisor. It is a bench/prototype interface plan, not an aircraft
+> interface control document.
+
+## 1. What the K26 SOM offers the carrier
+
+All counts come from AMD's K26 board file (`XilinxBoardStore/boards/Xilinx/k26c/1.4/part0_pins.xml`)
+cross-referenced with AMD's SFVC784 package file. As a cross-check, all 67 pins that AMD's own K26
+platform designs constrain (`Xilinx/kria-vitis-platforms`) fall in the bank type their I/O standard needs,
+with no mismatches.
+
+| Bank | Type | Voltage | Carrier-accessible pins | Best used for |
+|---|---|---|---|---|
+| 43, 44, 45 | HD (high-density) | up to 3.3 V | 24 + 24 + 21 = 69 | Slow sensor buses: SPI, UART, I2C, CAN/RS-485 transceiver logic, discretes |
+| 64, 65, 66 | HP (high-performance) | up to 1.8 V | 42 + 42 + 32 = 116 | LVDS, MIPI CSI-2, fast parallel interfaces |
+| 224 | GTH transceivers | — | 20 (4 lanes + reference clocks) | SGMII / 10G Ethernet, camera SerDes |
+
+These match the K26 data sheet's 69 HD and 116 HP figures. Ethernet, USB, the debug UART and storage
+use processor-side (PS) MIO/GTR pins, not the PL pins planned here.
+
+## 2. What FSCP needs (from the interface architecture)
+
+From [vehicle-sensor-and-interface-architecture.md](../architecture/vehicle-sensor-and-interface-architecture.md),
+logical ports mapped to the smallest electrical interface that serves them:
+
+| Logical port | Interface | PL pins | Bank |
+|---|---|---|---|
+| IMU_A / IMU_B | SPI + data-ready + reset | 6 + 6 | 43 / 44 |
+| GNSS_A / GNSS_B | UART + PPS + reset | 4 + 4 | 43 / 44 |
+| AIR_DATA_A / AIR_DATA_B | SPI + data-ready | 5 + 5 | 43 / 44 |
+| PROPULSION_FEEDBACK, ENERGY (bus A / B) | CAN-FD transceiver (TX, RX, standby) | 3 + 3 | 43 / 44 |
+| Monitored discretes | 8 inputs, split 4 / 4 | 8 | 43 / 44 |
+| MAG_A | I2C + data-ready | 3 | 45 |
+| ENERGY_MONITOR (BMS) | RS-485 transceiver (TX, RX, DE) | 3 | 45 |
+| External supervisor | heartbeat out, fault out, watchdog-OK in | 3 | 45 |
+| Time reference | independent PPS input | 1 | 45 |
+| **Total** | | **54 of 69 HD** | 15 HD spare |
+
+## 3. Assignment rules (enforced by the generator)
+
+1. **Redundant A/B channels are on different banks.** Everything for channel A is in bank 43, everything
+   for B in bank 44. A single bank VCCO or I/O fault cannot remove both IMUs, both GNSS receivers, both
+   air-data sources or both CAN buses. Both banks are on the same SOM and connector, so this is
+   **not** full independence (FSCP-S-007). Separate SOMs or computers would be needed for that.
+2. **Timing-capture inputs use global-clock-capable (HDGC) pins:** IMU data-ready, GNSS PPS, and the
+   reference PPS. This lets the fabric timestamp them with minimal, fixed skew (FSCP-SYS-001).
+3. **3.3 V only on HD banks** (LVCMOS33). No 3.3 V signal touches an HP bank.
+4. **No actuator signals.** The generator rejects port names that look like motor/ESC/PWM/servo outputs.
+5. **No pin is used twice.** Every pin is checked against the SOM's carrier-accessible list.
+
+The generator fails if any rule is broken. It was tested by deliberately placing an A and a B channel in
+the same bank, and it rejected that.
+
+## 4. Reserved, not yet assigned
+
+| Resource | Reserved for | Why not assigned yet |
+|---|---|---|
+| Bank 66 (HP, 32 pins) | Up to 2 × 4-lane MIPI CSI-2 cameras (10 pins each) | Camera count, resolution and frame rate are open (interface doc §9.7). VCCO depends on the D-PHY configuration |
+| Banks 64, 65 (HP, 84 pins) | LVDS radar/LiDAR links, future high-speed sensors | Sensor models not selected |
+| GTH bank 224 | SGMII/10G Ethernet for LiDAR/radar, or camera SerDes | Choice depends on the perception sensors |
+| 15 spare HD pins | Growth (e.g. a third IMU, more discretes) | Kept free on purpose |
+
+## 5. Carrier design notes
+
+These come from the plan. They must be confirmed against AMD UG1091 (*Kria SOM Carrier Card Design Guide*)
+by whoever designs the carrier.
+
+- **VCCO:** banks 43, 44 and 45 need 3.3 V supplied by the carrier. HP bank VCCO (≤ 1.8 V) is set later,
+  per the interfaces chosen for §4.
+- **Fail-safe status lines:** put external pull-downs on `sup_heartbeat` and `sup_fault_n`. An
+  unconfigured or reset FPGA then reads as "faulted / no heartbeat" at the external watchdog, never as
+  "healthy" (FSCP-S-001). `ext_wdt_ok` and the discretes have internal pull-downs, so an open wire reads
+  as "not OK".
+- **External watchdog:** `sup_heartbeat` / `sup_fault_n` / `ext_wdt_ok` exist so that an off-SOM
+  watchdog with its own clock and supply can observe FSCP. This addresses the documented limit that
+  `fscp_supervisor` shares clock, power and silicon with what it monitors (FSCP-S-002, FSCP-S-007).
+- **Transceivers and isolation:** CAN-FD and RS-485 use external transceivers. GNSS and sensor links
+  may need level shifting or isolation, depending on the parts chosen. The FPGA pins carry 3.3 V logic only.
+- **CAN-FD:** the PS CAN controllers are CAN 2.0 only, so CAN-FD needs a PL controller. These buses carry
+  **feedback only**. Their TX pin exists because CAN needs it for acknowledgements and frames, not for
+  propulsion commands.
+- **I2C:** `mag_scl` / `mag_sda` are open-drain and need external pull-ups.
+
+## 6. What this plan does not yet cover
+
+- The top-level RTL with these ports (SPI/UART/I2C/CAN-FD controllers feeding `fscp_core`'s stream port)
+  is not written yet.
+- Vivado has not checked this XDC (I/O DRC, SSO analysis). Run the I/O planning DRC before layout.
+- Commercial vs industrial SOM: AMD's k26c and k26i board files (v1.4) have an identical SOM240-to-package
+  pin map (checked), so this plan applies to either. The Vivado part differs: `xck26-sfvc784-2LV-c` or
+  `xck26-sfvc784-2LVI-i`.
+- Final voltages, termination, connectors, harnessing and EMC design are carrier-design tasks.
+
+## 7. Regenerating
+
+```bash
+# AMD board file (Apache-2.0) and package file are inputs, not committed.
+git clone --depth 1 https://github.com/Xilinx/XilinxBoardStore
+curl -O https://www.xilinx.com/support/packagefiles/zuppackages/xczu5evsfvc784pkg.txt
+python -I hw/scripts/gen_k26_io_plan.py XilinxBoardStore/boards/Xilinx/k26c/1.4/part0_pins.xml xczu5evsfvc784pkg.txt
+```
+
+## Sources
+
+- AMD K26 board files: https://github.com/Xilinx/XilinxBoardStore (`boards/Xilinx/k26c/1.4`)
+- AMD Zynq UltraScale+ SFVC784 package file: https://www.xilinx.com/support/packagefiles/zuppackages/xczu5evsfvc784pkg.txt
+- AMD Kria platform XDCs used for cross-check: https://github.com/Xilinx/kria-vitis-platforms
+- AMD UG1091, Kria SOM Carrier Card Design Guide: https://docs.amd.com/r/en-US/ug1091-carrier-card-design
+- AMD DS987, K26 SOM Data Sheet: https://docs.amd.com/r/en-US/ds987-k26-som

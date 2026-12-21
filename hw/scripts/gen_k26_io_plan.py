@@ -1,0 +1,224 @@
+"""Generate the FSCP K26 custom-carrier PL I/O plan (pin table + XDC).
+
+Inputs (not committed; fetch them yourself):
+  * AMD board file  boards/Xilinx/k26c/1.4/part0_pins.xml
+    (github.com/Xilinx/XilinxBoardStore, Apache-2.0): SOM240 connector pin
+    -> package pin for every carrier-accessible PL pin.
+  * AMD package file xczu5evsfvc784pkg.txt
+    (www.xilinx.com/support/packagefiles/zuppackages/): package pin ->
+    pin name, bank, I/O type. The K26 uses this die/package; every SOM
+    PL pin was found in it, and its bank types agree with all 67 pins
+    that AMD's own K26 platform XDCs constrain (kria-vitis-platforms).
+
+Outputs:
+  * hw/constraints/fscp_k26_custom_carrier_io.xdc
+  * docs/hardware/k26-custom-carrier-io-table.md
+
+Rules enforced (the script fails if any is broken):
+  1. Every assigned pin is a carrier-accessible SOM PL pin.
+  2. 3.3 V LVCMOS signals only on HD banks (43/44/45).
+  3. Signals marked clock/timing-capture go on HDGC (global clock) pins.
+  4. Redundant channel pairs (..._A / ..._B) are on different banks, so a
+     single bank supply or VCCO fault cannot take out both.
+  5. No pin is used twice; no actuator or motor-command signal exists
+     (FSCP-S-005): every output is a sensor-bus control or a status line.
+
+Usage:
+  python -I hw/scripts/gen_k26_io_plan.py PART0_PINS_XML PKG_TXT
+"""
+import pathlib
+import re
+import sys
+from collections import Counter, defaultdict
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+# (port, dir, bank, gc, channel, interface, note)
+#   dir: in / out / inout. gc: needs an HDGC pin. channel: A, B or "".
+SIGNALS = [
+    # ---- Inertial measurement, SPI (FSCP-SYS-001; IMU_A / IMU_B) ----
+    ("imu_a_sclk",   "out", 43, False, "A", "IMU_A SPI", "SPI clock"),
+    ("imu_a_mosi",   "out", 43, False, "A", "IMU_A SPI", ""),
+    ("imu_a_miso",   "in",  43, False, "A", "IMU_A SPI", ""),
+    ("imu_a_cs_n",   "out", 43, False, "A", "IMU_A SPI", ""),
+    ("imu_a_drdy",   "in",  43, True,  "A", "IMU_A SPI", "data-ready; timestamp capture"),
+    ("imu_a_rst_n",  "out", 43, False, "A", "IMU_A SPI", "sensor reset"),
+    ("imu_b_sclk",   "out", 44, False, "B", "IMU_B SPI", "SPI clock"),
+    ("imu_b_mosi",   "out", 44, False, "B", "IMU_B SPI", ""),
+    ("imu_b_miso",   "in",  44, False, "B", "IMU_B SPI", ""),
+    ("imu_b_cs_n",   "out", 44, False, "B", "IMU_B SPI", ""),
+    ("imu_b_drdy",   "in",  44, True,  "B", "IMU_B SPI", "data-ready; timestamp capture"),
+    ("imu_b_rst_n",  "out", 44, False, "B", "IMU_B SPI", "sensor reset"),
+    # ---- GNSS receivers, UART + PPS (GNSS_A / GNSS_B) ----
+    ("gnss_a_tx",    "out", 43, False, "A", "GNSS_A UART", "to receiver RX"),
+    ("gnss_a_rx",    "in",  43, False, "A", "GNSS_A UART", "from receiver TX"),
+    ("gnss_a_pps",   "in",  43, True,  "A", "GNSS_A UART", "pulse-per-second"),
+    ("gnss_a_rst_n", "out", 43, False, "A", "GNSS_A UART", "receiver reset"),
+    ("gnss_b_tx",    "out", 44, False, "B", "GNSS_B UART", "to receiver RX"),
+    ("gnss_b_rx",    "in",  44, False, "B", "GNSS_B UART", "from receiver TX"),
+    ("gnss_b_pps",   "in",  44, True,  "B", "GNSS_B UART", "pulse-per-second"),
+    ("gnss_b_rst_n", "out", 44, False, "B", "GNSS_B UART", "receiver reset"),
+    # ---- Air data / pressure, SPI (AIR_DATA_A / AIR_DATA_B) ----
+    ("air_a_sclk",   "out", 43, False, "A", "AIR_DATA_A SPI", ""),
+    ("air_a_mosi",   "out", 43, False, "A", "AIR_DATA_A SPI", ""),
+    ("air_a_miso",   "in",  43, False, "A", "AIR_DATA_A SPI", ""),
+    ("air_a_cs_n",   "out", 43, False, "A", "AIR_DATA_A SPI", ""),
+    ("air_a_drdy",   "in",  43, False, "A", "AIR_DATA_A SPI", ""),
+    ("air_b_sclk",   "out", 44, False, "B", "AIR_DATA_B SPI", ""),
+    ("air_b_mosi",   "out", 44, False, "B", "AIR_DATA_B SPI", ""),
+    ("air_b_miso",   "in",  44, False, "B", "AIR_DATA_B SPI", ""),
+    ("air_b_cs_n",   "out", 44, False, "B", "AIR_DATA_B SPI", ""),
+    ("air_b_drdy",   "in",  44, False, "B", "AIR_DATA_B SPI", ""),
+    # ---- Propulsion + energy feedback, CAN-FD transceivers (feedback only) ----
+    ("can_a_tx",     "out", 43, False, "A", "CAN-FD bus A", "protocol TX (ack/frames); feedback bus, no motor commands"),
+    ("can_a_rx",     "in",  43, False, "A", "CAN-FD bus A", ""),
+    ("can_a_stby",   "out", 43, False, "A", "CAN-FD bus A", "transceiver standby"),
+    ("can_b_tx",     "out", 44, False, "B", "CAN-FD bus B", "protocol TX (ack/frames); feedback bus, no motor commands"),
+    ("can_b_rx",     "in",  44, False, "B", "CAN-FD bus B", ""),
+    ("can_b_stby",   "out", 44, False, "B", "CAN-FD bus B", "transceiver standby"),
+    # ---- Monitored discrete inputs (status/health lines) ----
+    ("disc_in[0]",   "in",  43, False, "A", "Discrete inputs", "monitored status line"),
+    ("disc_in[1]",   "in",  43, False, "A", "Discrete inputs", ""),
+    ("disc_in[2]",   "in",  43, False, "A", "Discrete inputs", ""),
+    ("disc_in[3]",   "in",  43, False, "A", "Discrete inputs", ""),
+    ("disc_in[4]",   "in",  44, False, "B", "Discrete inputs", ""),
+    ("disc_in[5]",   "in",  44, False, "B", "Discrete inputs", ""),
+    ("disc_in[6]",   "in",  44, False, "B", "Discrete inputs", ""),
+    ("disc_in[7]",   "in",  44, False, "B", "Discrete inputs", ""),
+    # ---- Magnetometer, I2C (MAG_A) ----
+    ("mag_scl",      "inout", 45, False, "", "MAG_A I2C", "open-drain, external pull-up"),
+    ("mag_sda",      "inout", 45, False, "", "MAG_A I2C", "open-drain, external pull-up"),
+    ("mag_drdy",     "in",  45, False, "", "MAG_A I2C", ""),
+    # ---- Energy system / BMS, RS-485 (ENERGY_MONITOR) ----
+    ("bms_tx",       "out", 45, False, "", "ENERGY_MONITOR RS-485", "to transceiver DI"),
+    ("bms_rx",       "in",  45, False, "", "ENERGY_MONITOR RS-485", "from transceiver RO"),
+    ("bms_de",       "out", 45, False, "", "ENERGY_MONITOR RS-485", "driver enable"),
+    # ---- Supervision to an off-SOM watchdog (FSCP-S-002, S-007) ----
+    ("sup_heartbeat","out", 45, False, "", "External supervisor", "toggles while fscp_supervisor is healthy"),
+    ("sup_fault_n",  "out", 45, False, "", "External supervisor", "low = latched fault; status only"),
+    ("ext_wdt_ok",   "in",  45, False, "", "External supervisor", "external watchdog verdict back to FSCP"),
+    # ---- Shared time reference ----
+    ("time_pps_in",  "in",  45, True,  "", "Time reference", "independent PPS reference (timebase)"),
+]
+
+HD_BANKS = {43, 44, 45}
+
+
+def load(part0_pins: str, pkg_txt: str):
+    som = {}
+    for line in open(part0_pins, encoding="utf-8"):
+        m = re.search(r'name\s*=\s*"(som240_\d_\w+)"\s+loc="(\w+)"', line)
+        if m:
+            som[m.group(2)] = m.group(1)
+    pkg = {}
+    for line in open(pkg_txt, encoding="utf-8", errors="replace"):
+        f = line.split()
+        if len(f) >= 5 and re.fullmatch(r"[A-Z]{1,2}\d+", f[0]) and f[3].isdigit():
+            pkg[f[0]] = (f[1], int(f[3]), f[4])
+    return som, pkg
+
+
+def allocate(som, pkg):
+    free = defaultdict(list)       # bank -> [(is_gc, pkg_pin, som_pin, name)]
+    for pin, som_pin in som.items():
+        name, bank, kind = pkg[pin]
+        if bank in HD_BANKS:
+            assert kind == "HD", (pin, kind)
+            free[bank].append(("HDGC" in name, pin, som_pin, name))
+    for bank in free:
+        # deterministic order: by IO pair number, P before N
+        free[bank].sort(key=lambda t: (int(re.search(r"_L(\d+)", t[3]).group(1)), "N" in t[3].split("_")[1]))
+
+    plan = []
+    # GC signals first, so they get the scarce HDGC pins.
+    for sig in sorted(SIGNALS, key=lambda s: not s[3]):
+        port, direction, bank, gc, chan, iface, note = sig
+        pool = free[bank]
+        pick = next((t for t in pool if t[0] == gc), None) if gc else \
+            next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
+        if pick is None:
+            raise SystemExit(f"bank {bank}: no {'HDGC ' if gc else ''}pin left for {port}")
+        pool.remove(pick)
+        plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
+                         pin_name=pick[3], gc=gc, chan=chan, iface=iface, note=note))
+    order = {s[0]: i for i, s in enumerate(SIGNALS)}
+    plan.sort(key=lambda p: order[p["port"]])
+    return plan, free
+
+
+def check(plan, som, pkg):
+    assert len({p["pin"] for p in plan}) == len(plan), "duplicate pin"
+    for p in plan:
+        assert p["pin"] in som, f"{p['port']}: not a SOM PL pin"
+        assert pkg[p["pin"]][2] == "HD", f"{p['port']}: LVCMOS33 needs an HD bank"
+        if p["gc"]:
+            assert "HDGC" in p["pin_name"], f"{p['port']}: needs an HDGC pin"
+        assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), "actuator signal"
+    banks = defaultdict(set)
+    for p in plan:
+        if p["chan"]:
+            banks[p["chan"]].add(p["bank"])
+    assert not (banks["A"] & banks["B"]), "A and B channels share a bank"
+
+
+def write(plan, free, som, pkg):
+    xdc = ["# FSCP K26 custom-carrier PL I/O plan. GENERATED by",
+           "# hw/scripts/gen_k26_io_plan.py; edit the script, not this file.",
+           "#",
+           "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO for 43/44/45",
+           "# must be 3.3 V on the carrier. All signals are sensor-bus or status",
+           "# lines; there are no actuator or motor-command outputs (FSCP-S-005).",
+           "# NOT yet checked in Vivado: run the I/O planning DRC before layout.",
+           ""]
+    for p in plan:
+        port = p["port"]
+        q = f"{{{port}}}" if "[" in port else port
+        xdc.append(f"set_property PACKAGE_PIN {p['pin']:<5} [get_ports {q}]  ;# {p['som']}, bank {p['bank']}, {p['iface']}")
+    allp = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan)
+    xdc += ["", f"set_property IOSTANDARD LVCMOS33 [get_ports {{{allp}}}]"]
+    outs = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if p["dir"] != "in")
+    xdc += [f"set_property DRIVE 8 [get_ports {{{outs}}}]",
+            f"set_property SLEW SLOW [get_ports {{{outs}}}]"]
+    ins = [p["port"] for p in plan if p["dir"] == "in" and p["port"].startswith(("disc_in", "ext_wdt"))]
+    xdc += ["# Discrete inputs fail to a known level if a wire opens; FSCP still",
+            "# treats them as untrusted and checks them (FSCP-S-001).",
+            "set_property PULLDOWN TRUE [get_ports {%s}]" % " ".join(("{%s}" % i) if "[" in i else i for i in ins), ""]
+    (ROOT / "hw/constraints/fscp_k26_custom_carrier_io.xdc").write_text("\n".join(xdc) + "\n")
+
+    md = ["# K26 custom carrier: PL pin table", "",
+          "Generated by `hw/scripts/gen_k26_io_plan.py`. Do not edit by hand. "
+          "See [k26-custom-carrier-io-plan.md](k26-custom-carrier-io-plan.md) for the reasoning.", "",
+          "| Port | Dir | SOM240 pin | Package pin | Bank | FPGA pin name | Interface | Note |",
+          "|---|---|---|---|---|---|---|---|"]
+    for p in plan:
+        md.append(f"| `{p['port']}` | {p['dir']} | {p['som'].upper()} | {p['pin']} | {p['bank']} | "
+                  f"{p['pin_name']} | {p['iface']} | {p['note']} |")
+    used = Counter(p["bank"] for p in plan)
+    md += ["", "## Bank usage", "", "| Bank | Type | VCCO | SOM pins | Used | Spare |", "|---|---|---|---|---|---|"]
+    for bank in sorted(HD_BANKS):
+        total = sum(1 for pin in som if pkg[pin][1] == bank)
+        md.append(f"| {bank} | HD | 3.3 V | {total} | {used[bank]} | {total - used[bank]} |")
+    for bank, kind in ((64, "HP"), (65, "HP"), (66, "HP"), (224, "GTH")):
+        total = sum(1 for pin in som if pkg[pin][1] == bank)
+        md.append(f"| {bank} | {kind} | see plan | {total} | 0 | {total} (reserved, see plan) |")
+    md += ["", "Spare HD pins (unassigned):", ""]
+    for bank in sorted(free):
+        md.append(f"- Bank {bank}: " + ", ".join(f"{t[1]} ({t[2].upper()})" for t in free[bank]))
+    (ROOT / "docs/hardware/k26-custom-carrier-io-table.md").write_text("\n".join(md) + "\n")
+
+
+def main():
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    som, pkg = load(sys.argv[1], sys.argv[2])
+    missing = [p for p in som if p not in pkg]
+    if missing:
+        raise SystemExit(f"SOM pins missing from package file: {missing}")
+    plan, free = allocate(som, pkg)
+    check(plan, som, pkg)
+    write(plan, free, som, pkg)
+    print(f"assigned {len(plan)} signals; all rules passed")
+
+
+if __name__ == "__main__":
+    main()

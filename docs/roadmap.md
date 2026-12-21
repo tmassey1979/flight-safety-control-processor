@@ -8,7 +8,8 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Establish FPGA-first direction and safety boundaries.
 - [x] Select AMD Kria K26 as the development/prototype platform.
 - [x] Establish CI workflow and automated unit-test baseline.
-- [ ] Select exact K26 SOM grade/revision and carrier board.
+- [x] Select carrier approach: custom carrier (2026-12-21); proposed PL I/O plan in `docs/hardware/k26-custom-carrier-io-plan.md`.
+- [ ] Select exact K26 SOM grade/revision (commercial or industrial).
 - [ ] Select and pin AMD Vivado/Vitis/embedded software toolchain versions.
 
 ## Phase 1 — End-state requirements and architecture
