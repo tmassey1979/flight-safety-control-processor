@@ -1,0 +1,34 @@
+name: FPGA RTL lint and simulation
+
+on:
+  push:
+    branches: [main]
+    paths: ["hw/**", "src/fscp/**", ".github/workflows/hw-sim.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["hw/**", "src/fscp/**", ".github/workflows/hw-sim.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rtl:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Verilator
+        run: sudo apt-get update && sudo apt-get install -y verilator
+      - name: Record environment (FSCP-E-002, FSCP-RT-005)
+        run: |
+          uname -a
+          python --version
+          verilator --version
+          git rev-parse HEAD
+      - name: Lint RTL and run all testbenches
+        run: ./hw/run_sims.sh
