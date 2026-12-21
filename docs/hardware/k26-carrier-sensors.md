@@ -63,6 +63,8 @@ Totals: 2 on bank 44, 12 on bank 64, 14 on bank 65. `drdy`/`motion` inputs shoul
 |---|---|---|
 | 3V3_A (LDO) | ICM-45686, BMP390, ZED-F9P + active antenna | ~150 mA -> 300 mA+ LDO |
 | 3V3_B (LDO) | BMI088, DPS310, ZED-F9P + active antenna | ~150 mA -> 300 mA+ LDO |
-| 1.8 V (new) | VCCO banks 64/65, ASM330LHHX I/O, PMW3901 I/O, CAN VIO | ~100 mA |
+| 1V8_A (new) | VCCO bank 64, PMW3901 I/O path, OBST-A CAN VIO | ~50 mA |
+| 1V8_B (new) | VCCO bank 65, ASM330LHHX I/O, INA228 I2C pull-ups, OBST-B CAN VIO | ~50 mA |
+| 1.9 V (PMW3901) | PMW3901 core and I/O (its VDDIO may not be below VDD, which needs >= 1.8 V; schematic thread runs both at 1.9 V) | ~10 mA |
 | 3.3 V main | IIS2MDC, ASM330LHHX, PMW3901, INA228, 5x INA238, 2x TMP117, I2C buffer, RM3100 | ~80 mA |
 | 5 V main | 6 obstacle pods | ~12 W (2 W each, confirm with TI power calculator) |

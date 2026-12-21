@@ -43,9 +43,11 @@ About 50 points x 12 bytes + ToF grid per pod frame, 20 Hz, 3 pods per bus: well
 
 **PL pins (new OBST group)**: 6 per channel on HP banks 64 (A) and 65 (B) at VCCO = 1.8 V: `obst_can_{a,b}_tx/rx/stby` and `obst_pod_en[0:5]`. The full new-pin list, with the other flight sensors that moved to the PL, is in [k26-carrier-sensors.md](k26-carrier-sensors.md#new-pl-pins-for-the-fpga-threads-pin-plan). SOM240 pin numbers come from the FPGA thread's regenerated pin table.
 
-**Carrier hardware:** 2 CAN-FD transceivers (TCAN1044AV class, VIO 1.8 V), 6 pod connectors, 6 current-limited load switches (TPS2553-class, ~1.2 A limit), 120 ohm termination at the carrier end of each bus.
+**Bus topology: daisy chain, not star.** Three separate cables per bus would form a star and reflect at CAN-FD speeds. Each pod has two connectors (in and out) and the bus runs carrier -> pod -> pod -> pod. The carrier terminates its end with 120 ohm; the last pod on each chain closes the bus with a jumper-selectable 120 ohm. Data phase is set to **2 Mbit/s** (load is under 0.5 Mbit/s), which leaves margin on long cables. Because power then also chains, each pod's load switch moves onto the pod (its enable is a separate wire in the chain), or the carrier keeps one switched 5 V feed per chain. Schematic thread to pick.
 
-**Pod connector:** JST-GH 6-pin locking: 1 = +5 V, 2 = CAN-H, 3 = CAN-L, 4 = GND, 5 = GND, 6 = shield/spare. Supply 5 V; budget **1 A peak, 0.4 A average per pod** (radar chirp bursts plus PMIC losses; confirm with TI's mmWave power calculator).
+**Carrier hardware:** 2 CAN-FD transceivers (TCAN1044AV class, VIO 1.8 V), 2 chain connectors (one per bus), current-limited 5 V feeds (TPS2553-class), 120 ohm termination at the carrier end of each bus.
+
+**Pod connectors:** two JST-GH 6-pin locking per pod (in/out, same pinout): 1 = +5 V, 2 = CAN-H, 3 = CAN-L, 4 = GND, 5 = GND, 6 = pod enable/reset (per-pod line, or shared and pods addressed over CAN). Supply 5 V; budget **1 A peak, 0.4 A average per pod** (radar chirp bursts plus PMIC losses; confirm with TI's mmWave power calculator).
 
 **Sensor figures for the FPGA thread:** radar frame rate 10 to 30 Hz (configurable), ToF 8x8 at up to 15 Hz; radar field of view about 120 x 120 degrees per AOP pod (confirm from the IWR6843AOP data sheet); 6 pods, 3 per bus; one obstacle frame per pod per cycle, about 1 kB.
 
