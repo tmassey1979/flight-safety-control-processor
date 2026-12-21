@@ -16,6 +16,7 @@ Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only
 | Sensor rails A, B | 2x TPS7A2033PDBVR | 300 mA each against a budget of about 150 mA. Separate parts, so one channel's fault does not take the other |
 | 5 V aux | TPS2553DBVR | About 1.3 A limit, so a peripheral short does not pull down the SOM supply |
 | Rail monitors | 4x INA226AIDGSR | Replaces INA238, which had no stock. Same pinout and address pins, different registers, 36 V maximum, so only for these low-voltage rails. I2C 0x41 (SOM 5 V), 0x44 (3.3 V), 0x45 (3V3_A), 0x42 (3V3_B). 0x40 is kept for the battery INA228 |
+| Connector, shunts, inductors | XT30UPB-M; 4 mohm KRL2012E-M-R004-F-T5; 5 mohm WSLP25125L000FEA; 20 mohm PRL1632-R020-F-T1; 0.47 uH XGL5020-471MEC | Chosen for stock on 2026-12-21. XT30U-M is a cable plug, so the board version replaces it. XGL5020 also serves the two 1.8 V bucks |
 
 ## Sequence (K26 data sheet)
 
@@ -33,10 +34,10 @@ load must be measured against that. At a 10.4 V battery the 4.9 A eFuse passes a
 ## Open
 
 - KiCad ERC, loop stability, thermal and TVS clamp checks have not been done. Datasheet values were read by tool: re-check at review.
-- Fuse part and interrupt rating, L2, C6 and most small passives have no part number yet.
-- Footprints missing for U2, U3, L1, L2 and F1.
+- Fuse part and interrupt rating, C6 and most small passives have no part number yet.
+- Footprints missing for U2, U3, L1, L2, L12, L13, R10 and F1.
 - 3.3 V buck heat: the small SOT-583 package has to carry the 3 A design load. Estimate it from the real load and check copper area at layout.
-- Stock was not checked for every part.
+- Stock and status: [k26-carrier-parts-status.md](k26-carrier-parts-status.md).
 
 ## Settled from the K26 data sheet
 

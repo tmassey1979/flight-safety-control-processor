@@ -9,6 +9,7 @@
 | [k26-carrier-power-block.md](k26-carrier-power-block.md) | Logic power block: parts, reasons, power-up sequence, open items (schematic in `hw/carrier/`) |
 | [k26-carrier-som-connectors.md](k26-carrier-som-connectors.md) | K26 connector sheet: boot mode, level shifting, JTAG, console, open items |
 | [k26-carrier-ethernet-microsd.md](k26-carrier-ethernet-microsd.md) | Ethernet port and microSD slot: parts, MIO pins, straps, open items |
+| [k26-carrier-parts-status.md](k26-carrier-parts-status.md) | Production status and stock of the carrier parts, and which need replacing |
 | [k26-custom-carrier-io-plan.md](k26-custom-carrier-io-plan.md) | PL pin plan and the rules behind it (generated) |
 | [k26-custom-carrier-io-table.md](k26-custom-carrier-io-table.md) | PL pin table (generated, do not edit by hand) |
 

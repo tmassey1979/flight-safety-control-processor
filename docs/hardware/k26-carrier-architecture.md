@@ -58,7 +58,7 @@ Full table, pins and rail budget: [k26-carrier-sensors.md](k26-carrier-sensors.m
 | Function | Channel A | Channel B | Shared |
 |---|---|---|---|
 | IMU | TDK ICM-45686 (bank 43) | Bosch BMI088 (bank 44, +2 pins) | ST ASM330LHHX third vote (HP bank 65) |
-| Baro | Bosch BMP384 (bank 43) | Infineon DPS368 (bank 44) | |
+| Baro | Bosch BMP384 (bank 43) | TE MS5611-01BA03 (bank 44) | |
 | GNSS | u-blox ZED-F9P-04B | u-blox ZED-F9P-04B (moving-baseline GPS yaw) | |
 | Magnetometer | | | MEMSIC MMC5983MA onboard, PNI RM3100 off-board (bank 45) |
 | Optical flow | PixArt PMW3901 (HP bank 64) | | |

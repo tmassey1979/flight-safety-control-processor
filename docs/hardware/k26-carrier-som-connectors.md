@@ -2,7 +2,9 @@
 
 Status: draft schematic, 2026-12-21, `hw/carrier/som.kicad_sch`. Not reviewed or built.
 
-J2 (SOM240_1) and J3 (SOM240_2) are Samtec ADM6-60-01.5-L-4-2-A, 240 pins each.
+J2 (SOM240_1) and J3 (SOM240_2) are Samtec ADM6-60-01.5-L-4-0-A-TR, 240 pins each. This replaces
+ADM6-60-01.5-L-4-2-A-TR, which DigiKey lists as obsolete with the -4-0-A part as the maker's recommended substitute. The footprint was
+drawn for the old part. Before layout, compare it with Samtec's -4-0-A drawing and confirm with Samtec or AMD that the new part mates with the K26.
 
 | Item | Choice | Why |
 |---|---|---|

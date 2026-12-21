@@ -35,13 +35,13 @@ gnd=lambda *p:{str(k):'GND' for k in p}
 exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_A','12':'imu_a_cs_n','13':'imu_a_sclk','14':'imu_a_mosi'},
 'U21':{'1':'V3V3_A','2':'air_a_sclk',**gnd(3,8,9),'4':'air_a_mosi','5':'air_a_miso','6':'air_a_cs_n','7':'air_a_drdy','10':'V3V3_A'},
 'U22':{'3':'V3V3_B','11':'V3V3_B',**gnd(2,4,6,7),'5':'imu_b_cs2_n','14':'imu_b_cs_n','8':'imu_b_sclk','9':'imu_b_mosi','10':'imu_b_miso','15':'imu_b_miso','16':'imu_b_drdy','12':'imu_b_drdy2'},
-'U23':{**gnd(1,7),'2':'air_b_cs_n','3':'air_b_mosi','4':'air_b_sclk','5':'air_b_miso','6':'V3V3_B','8':'V3V3_B'},
+'U23':{'1':'V3V3_B',**gnd(2,3),'4':'air_b_cs_n','5':'air_b_cs_n','6':'air_b_miso','7':'air_b_mosi','8':'air_b_sclk'},
 'U26':{'1':'mag_scl','2':'V3V3_IO','4':'V3V3_IO','16':'mag_sda','10':'MAG_CAP',**gnd(9,11),'15':'mag_drdy','13':'V3V3_IO'},
-'U27':{'1':'V3V3_IO','2':'mag_sda','4':'mag_scl','5':'GND','6':'MAG_DSCLM','7':'MAG_DSCLP','8':'MAG_DSDAP','9':'MAG_DSDAM','10':'V5_AUX'},
+'U27':{'1':'V3V3_IO','2':'mag_scl','3':'mag_sda','4':'GND','5':'mag_buf_en','6':'MAG_X_SDA','7':'MAG_X_SCL','8':'V3V3_IO'},'J12':{'1':'V3V3_MAGX','2':'MAG_X_SCL','4':'MAG_X_SDA',**gnd(3,5,6)},
 'U29':{'1':'HK_I2C_SCL','2':'GND','4':'GND','5':'V3V3_IO','6':'HK_I2C_SDA'},'U30':{'1':'HK_I2C_SCL','2':'GND','4':'V3V3_IO','5':'V3V3_IO','6':'HK_I2C_SDA'},
 'U33':{'12':'imu_c_cs_n','13':'imu_c_sclk','14':'imu_c_mosi','1':'imu_c_miso','4':'imu_c_drdy','5':'V1V8_B','8':'V3V3_IO',**gnd(2,3,6,7)},
 'U34':{'19':'flow_cs_n','17':'flow_sclk','16':'flow_mosi','18':'flow_miso','15':'flow_motion','2':'V1V9_FLOW','3':'V1V9_FLOW','4':'FLOW_VREG','7':'flow_rst_n',**gnd(1,21,29)},
-'U35':{'1':'V3V3_IO','2':'GND','3':'V1V8_A','4':'FLOW_FB','5':'V1V9_FLOW'}}
+'U35':{'1':'V3V3_IO','2':'GND','3':'V1V8_A','5':'V1V9_FLOW'}}
 for u,m,c in(('U31','U32','A'),('U36','U37','B')):   # bank supplies and their monitors
     exp[u]={'1':'V5_BUCK','2':'V3V3_IO_PG','3':'V5_BUCK','4':'GND','5':f'PL18{c}_FB','7':f'PL18{c}_SW','8':'GND'}
     exp[m]={'10':f'PL18{c}_OUT','9':f'V1V8_{c}','8':f'V1V8_{c}','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
@@ -69,7 +69,7 @@ use={'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_p
 for (c,p),n in tab.items():
     if n in('obst_pod_en[2]','obst_pod_en[5]'): ok(pin.get((f'J{int(c)+1}',p),'unconnected').startswith('unconnected'),f'{n} should be open')
 tab={k:use.get(n,n) for k,n in tab.items() if n not in('obst_pod_en[2]','obst_pod_en[5]')}
-ok(len(tab)==77,f'pin table {len(tab)}')
+ok(len(tab)==78,f'pin table {len(tab)}')
 # 1.8 V banks: a port listed in bank 64 must be on an HPC pin, bank 65 on HPB, everything else on HD pins
 import csv
 sig={(r['connector'][-1],r['pin']):r['signal'] for r in csv.DictReader(open(pathlib.Path(__file__).resolve().parent/'som240_pins.csv'))}
@@ -101,7 +101,8 @@ lo,hi=v*(1-.01-r)-.015-leak-reg,v*(1+.01+r)+leak; print('3V3 %.3f..%.3f (limits 
 v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lk8=70e-9*40.2e3; lo8=v8*(1-.01-r8)-.3*.02-lk8; hi8=v8*(1+.01+r8)+lk8; print('obstacle feed limit %.2f A (connector 3 A)'%(2000/806+.04)); print('1V8 bank supplies %.3f..%.3f at 0.3 A (limits 1.764..1.854)'%(lo8,hi8)); ok(lo8>1.764 and hi8<1.854,'1V8 window')
 # FPGA ports on banks 64/65: must reach both the sensor side and the K26
 hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==21,f'HP ports {len(hp)}')
-vf=.55*(1+24.9/10.2); df=.015+.02*24.9/35.1; print('1V9 flow %.3f..%.3f (limits 1.8..2.1)'%(vf*(1-df),vf*(1+df))); ok(vf*(1-df)>1.8 and vf*(1+df)<2.1,'1V9')
+vf=1.9; df=.015;   # TLV75719 fixed output, +/-1.5 %
+print('1V9 flow %.3f..%.3f (limits 1.8..2.1)'%(vf*(1-df),vf*(1+df))); ok(vf*(1-df)>1.8 and vf*(1+df)<2.1,'1V9')
 wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait)); ok(not wait,f'no pin for {wait}')
 for n in hp: ok(len(nets[n])>=2 and any(r=='J3' for r,_ in nets[n]),f'{n} not at the K26')
 print(len(nets),'nets',len(pin),'pins','FAILS',bad)
