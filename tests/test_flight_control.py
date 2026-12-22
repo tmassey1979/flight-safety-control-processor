@@ -372,7 +372,7 @@ class MissionAndLinkLossTests(unittest.TestCase):
 
     def test_link_returns_mid_mission_and_mission_continues(self):
         m, v, s, r = self._mission(70.0, rc=lambda t: not (8.0 < t < 20.0))
-        self.assertTrue(any("rc link lost" in e for e in m.events))
+        self.assertTrue(any("rc link lost (both links)" in e for e in m.events))
         self.assertTrue(any("rc link restored" in e for e in m.events))
         self.assertEqual(r.status.reason, "mission_complete_holding_for_pilot")
 
@@ -434,3 +434,54 @@ class MissionAndLinkLossTests(unittest.TestCase):
         self.assertEqual(m.load_mission([Waypoint((1.0, 0.0, -5.0))] * 65)[1], "bad_length")
         m.mode = Mode.MISSION
         self.assertEqual(m.load_mission(self.WPS)[1], "locked_while_armed")
+
+
+class BackupLinkTests(unittest.TestCase):
+    """Owner, 2026-12-22: backup pilot control over 915 MHz (rc2_rx). Primary has priority while
+    healthy; backup takes over if the primary is lost or on its take-over switch. Mission
+    link-loss behaviour needs both links lost (F-015)."""
+    WPS = MissionAndLinkLossTests.WPS
+
+    def _fly(self, duration, primary, backup, takeover=lambda t: False):
+        def setup(m, v, s):
+            m.load_mission(self.WPS)
+
+        def script(t, m, v, s):
+            if every(t, 0.02) and backup(t):
+                m.rc_frame(t, link=2, takeover=takeover(t))
+            if abs(t - 0.4) < DT / 2:
+                m.start_mission()
+        return fly(duration, script, setup=setup, rc=primary, params=SUBSCALE_PRESETS[8])
+
+    def test_primary_lost_backup_up_is_not_link_loss(self):
+        m, v, s, r = self._fly(15.0, primary=lambda t: t < 5.0, backup=lambda t: True)
+        self.assertTrue(any("pilot link 1 -> 2" in e for e in m.events))
+        self.assertFalse(any("rc link lost" in e for e in m.events))
+        self.assertEqual(m.active_link, 2)
+
+    def test_backup_takeover_switch_while_primary_healthy(self):
+        m, v, s, r = self._fly(10.0, primary=lambda t: True, backup=lambda t: True, takeover=lambda t: t > 5.0)
+        self.assertTrue(any("backup take-over" in e for e in m.events))
+        self.assertEqual(m.active_link, 2)
+
+    def test_primary_regains_priority_when_takeover_released(self):
+        m, v, s, r = self._fly(10.0, primary=lambda t: True, backup=lambda t: True,
+                               takeover=lambda t: 3.0 < t < 6.0)
+        self.assertEqual(m.active_link, 1)
+
+    def test_both_links_lost_starts_mission_link_loss(self):
+        m, v, s, r = self._fly(12.0, primary=lambda t: t < 5.0, backup=lambda t: t < 7.0)
+        self.assertTrue(any("rc link lost (both links)" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.MISSION)
+
+    def test_backup_kill_stops_motors(self):
+        def setup(m, v, s):
+            m.load_mission(self.WPS)
+
+        def script(t, m, v, s):
+            if abs(t - 0.4) < DT / 2:
+                m.start_mission()
+            if abs(t - 6.0) < DT / 2:
+                m.rc_frame(t, kill=True, link=2)
+        m, v, s, r = fly(8.0, script, setup=setup, params=SUBSCALE_PRESETS[8])
+        self.assertEqual(r.status.reason, "rc_kill")

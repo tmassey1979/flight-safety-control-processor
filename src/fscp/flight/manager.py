@@ -66,7 +66,8 @@ class SetpointRequest:
 
 @dataclass(frozen=True)
 class Envelope:
-    max_altitude: float = 50.0          # m above home
+    max_altitude: float = 50.0          # m above home. A setting, with no built-in ceiling (owner dropped
+                                        # the 300 ft figure, 2026-12-22). Legal limits are the operator's to set.
     geofence_radius: float = 100.0      # m from home, horizontal
     max_horiz_speed: float = 6.0
     max_climb: float = 2.5
@@ -136,20 +137,37 @@ class FlightManager:
         self.wp_index = 0
         self.wp_arrived_at: float | None = None
         self.mission_done = False
-        self.last_rc_t: float | None = None
+        self.last_rc_t: dict[int, float] = {}      # link 1 = primary rc_rx, 2 = 915 MHz backup rc2_rx
+        self.takeover2 = False
+        self.active_link = 0
         self.link_was_ok = False
         self.battery = 1.0
         self.battery_hist: list[tuple[float, float]] = []
         self.return_phase = ""
 
     # ------------------------------------------------------------------ commands
-    def link_ok(self) -> bool:
-        return self.last_rc_t is not None and self.t - self.last_rc_t <= self.env.rc_timeout
+    def link_up(self, link: int) -> bool:
+        t = self.last_rc_t.get(link)
+        return t is not None and self.t - t <= self.env.rc_timeout
 
-    def rc_frame(self, t: float, kill: bool = False) -> None:
-        """A valid CRSF frame from the safety-pilot receiver. kill = the pilot's kill switch is on.
-        The motor cut itself is done by the hardware kill stage; the PL follows it to MOTORS_OFF."""
-        self.last_rc_t = t
+    def link_ok(self) -> bool:
+        """Some pilot link is up. F-015 link-loss behaviour starts only when BOTH links are lost."""
+        return self.link_up(1) or self.link_up(2)
+
+    def _select_link(self) -> int:
+        """Primary has priority while healthy; the backup takes control when the primary is lost or
+        when the backup pilot sets the take-over switch on its own channel."""
+        if self.link_up(2) and (self.takeover2 or not self.link_up(1)):
+            return 2
+        return 1 if self.link_up(1) else 0
+
+    def rc_frame(self, t: float, kill: bool = False, link: int = 1, takeover: bool = False) -> None:
+        """A valid CRSF frame from a pilot receiver (link 1 = rc_rx, link 2 = rc2_rx backup).
+        kill = that pilot's kill switch is on: the hardware kill stage cuts the motors and the PL
+        follows to MOTORS_OFF. takeover is read only from the backup link."""
+        self.last_rc_t[link] = t
+        if link == 2:
+            self.takeover2 = takeover
         if kill and self.mode not in (Mode.DISARMED, Mode.MOTORS_OFF):
             self._set_mode(Mode.MOTORS_OFF, "rc_kill")
 
@@ -353,8 +371,12 @@ class FlightManager:
     # ------------------------------------------------------------------ mission / return
     def _link_battery_geofence(self, x) -> None:
         ok = self.link_ok()
+        sel = self._select_link()
+        if sel != self.active_link and self.mode is not Mode.DISARMED and sel and self.active_link:
+            self._event(f"pilot link {self.active_link} -> {sel}" + (" (backup take-over)" if sel == 2 and self.takeover2 else ""))
+        self.active_link = sel
         if ok != self.link_was_ok and self.mode is not Mode.DISARMED:
-            self._event("rc link restored" if ok else "rc link lost")
+            self._event("rc link restored" if ok else "rc link lost (both links)")
         self.link_was_ok = ok
         flying = self.mode in (Mode.FLY, Mode.MISSION, Mode.RETURN, Mode.HOLD_LEVEL)
         if not flying:
