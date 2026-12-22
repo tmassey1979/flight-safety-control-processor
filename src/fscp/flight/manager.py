@@ -82,6 +82,7 @@ class Envelope:
     battery_reserve: float = 0.20       # fraction left on landing at home after a return
     battery_land: float = 0.10          # below this, land where it is
     cruise_speed: float = 5.0           # m/s, mission and return legs
+    max_flight_time: float = 1800.0     # s; a waiver must stay valid this long past arming
 
 
 @dataclass(frozen=True)
@@ -211,10 +212,12 @@ class FlightManager:
         self._event(f"mission loaded ({len(wps)} waypoints)")
         return True, "ok"
 
-    def ceiling(self) -> float:
-        """Active altitude ceiling: 400 ft, or the loaded waiver's ceiling while it is valid."""
+    def ceiling(self, through: float = 0.0) -> float:
+        """Active altitude ceiling: 400 ft, or the loaded waiver's ceiling if it is valid now and
+        stays valid for `through` more seconds (at arming: the maximum flight time)."""
         w = self.waiver
-        if w is not None and self.utc_now is not None and w.valid_from <= self.utc_now <= w.valid_to:
+        if (w is not None and self.utc_now is not None
+                and w.valid_from <= self.utc_now and self.utc_now + through <= w.valid_to):
             return max(self.env.max_altitude, w.ceiling_m)
         return self.env.max_altitude
 
@@ -253,14 +256,14 @@ class FlightManager:
         if self.mixer is None or self.mode is not Mode.DISARMED or not x.attitude_valid:
             self._event(f"arm refused ({'layout invalid' if self.mixer is None else self.mode.value})")
             return False
-        if self.mission and any(-w.p[2] > self.ceiling() for w in self.mission):
+        if self.mission and any(-w.p[2] > self.ceiling(self.env.max_flight_time) for w in self.mission):
             self._event("arm refused (mission above the ceiling: waiver missing or expired)")
             return False
         if not self.link_ok():
             self._event("arm refused (no RC link)")   # link lost before takeoff: stay on the ground
             return False
         self.mode, self.reason = Mode.FLY, "armed"
-        self._flight_ceiling = self.ceiling()
+        self._flight_ceiling = self.ceiling(self.env.max_flight_time)
         self.link_was_ok = True
         self.hold_p, self.hold_yaw = x.p, vm.q_to_euler(x.q)[2]
         self.ctrl.reset()

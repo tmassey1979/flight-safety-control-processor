@@ -564,3 +564,11 @@ class AltitudeCeilingAndWaiverTests(unittest.TestCase):
         m.est.x.attitude_valid = True
         self.assertFalse(m.arm())
         self.assertTrue(any("waiver missing or expired" in e for e in m.events))
+
+    def test_waiver_expiring_during_planned_flight_does_not_raise_ceiling(self):
+        m = self._mgr()
+        m.load_waiver(dataclasses.replace(self.W, valid_to=self.NOW + 600))   # 10 min left, flight 30 min
+        m.last_rc_t[1] = m.t
+        m.est.x.attitude_valid = True
+        self.assertTrue(m.arm())
+        self.assertAlmostEqual(m._flight_ceiling, 121.92)

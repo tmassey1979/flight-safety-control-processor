@@ -122,11 +122,11 @@ The refresh generator is a separate small block that watches the mixer's command
 | Field | Type | Used by the PL |
 |---|---|---|
 | `number` | text (waiver or COA number) | must be non-empty; shown in the app |
-| `ceiling_m` | metres above home | the raised ceiling |
-| `valid_from`, `valid_to` | UTC seconds | the waiver applies only while GNSS UTC is inside this window |
+| `max_altitude_m` | metres above home (app converts from whole feet) | the raised ceiling |
+| `valid_from`, `valid_until` | UTC seconds (`valid_until` = end of the last valid day in the phone's local time) | the waiver applies only while GNSS UTC is inside this window |
 | `holder`, `area` | text | not used for control; stored and shown in the app if anyone asks |
 
-The PL refuses the waiver if it is malformed, outside its dates, or loaded without GNSS time. The ceiling is fixed at arming for the whole flight. Arming is refused if any mission waypoint is above the active ceiling, for example when the waiver expired after the mission was loaded. Every mission waypoint and every request (including "fly here") is checked against the ceiling. Known limit: height is measured above the takeoff point, not above the ground under the vehicle. Over rising or falling terrain, the height above ground differs, and checking that is the operator's job. The waiver's area restrictions are not checked by the PL; the geofence is the PL's area limit.
+The PL refuses the waiver if it is malformed, outside its dates, or loaded without GNSS time. The ceiling is fixed at arming for the whole flight, and the waiver counts only if it stays valid for the maximum flight time (`max_flight_time`, 30 min) after arming. It never drops in flight. Arming is refused if any mission waypoint is above the active ceiling, for example when the waiver expired after the mission was loaded. Every mission waypoint and every request (including "fly here") is checked against the ceiling. Known limit: height is measured above the takeoff point. The FAA limit is height above the ground under the aircraft, not above the ground under the vehicle. Over rising or falling terrain, the height above ground differs, and checking that is the operator's job. The waiver's area restrictions are not checked by the PL; the geofence is the PL's area limit.
 
 **Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
 
