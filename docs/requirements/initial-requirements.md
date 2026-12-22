@@ -6,7 +6,7 @@ Preliminary requirements for architecture research and offline simulation only. 
 
 - 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. S-012 added: no crewed use of this design (ADR 0011, owner's two-person intent). SYS-010 to SYS-013 added for the crewed triple-lane architecture (ADR 0012, owner chose the crewed redesign). See `docs/decisions/README.md`.
 - 2026-12-22 (owner decision, ADR 0013): the subscale uncrewed vehicle is built first. SYS-010 to SYS-013 stay in force for the later crewed stage. No requirement text changed.
-- 2026-12-22 (owner): F-011 configurations confirmed as 4, 6 or 8 motors. Single-motor-failure tolerance per layout is recorded as S-011 coverage (quad: none). No requirement text changed.
+- 2026-12-22 (owner): F-011 configurations confirmed as 4, 6 or 8 motors. Single-motor-failure tolerance per layout is recorded as S-011 coverage (quad: none). First build: 8 motors (ADR 0013). No requirement text changed.
 
 ## System-level goals
 

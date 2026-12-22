@@ -6,6 +6,8 @@
 
 ## Decision
 
+0. **First build: 8 motors, octo X** (owner, 2026-12-22, after the single-motor-failure comparison in `docs/architecture/fpga-flight-control.md` section 3a). The 4- and 6-motor layouts stay supported by configuration.
+
 1. **Now:** the uncrewed subscale vehicle has one K26 on the custom carrier, onboard ESCs, up to 8 motors, and flight control in the PL (ADR 0010). This is the active build and verification target.
 2. **Later:** the higher-power, two-person vehicle follows ADR 0012: three lanes, voting at the motors, 16 motors, isolated buses and a parachute. That work is deferred: the lane-link and voter RTL, the CCDL protocol, the 16-motor mixer tables and the full-size simulator.
 3. **Don't block the growth path.** Choices made now must allow it:
