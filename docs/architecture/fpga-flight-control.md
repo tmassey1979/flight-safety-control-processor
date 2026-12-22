@@ -80,7 +80,7 @@ The first build uses Tarot 5008 340KV motors on 15x5.5 props, with about 2.2 kg 
 
 **Frame update (owner, 2026-12-22): 8 motors stacked top and bottom on 4 arms.** The `COAX_X8` layout was already in the mixer, ROM tables and RTL vectors. Motor order: 0 to 3 are the top motors at 45, 135, 225 and 315 deg. 4 to 7 are the bottom motors under them, each spinning opposite to the motor above.
 
-`FIRST_BUILD_COAX` uses the sizing thread's estimates: 8.4 kg, 17x5.5 props, motors 0.40 m from the centre, and 3.0 kg full thrust per isolated motor (untested). The lower rotors give 70 % of their commanded thrust in the upper wake (published coaxial tests; swept from 65 to 80 %).
+`FIRST_BUILD_COAX` uses the sizing thread's estimates: 8.4 kg, 17x5.5 props, motors 0.410 m from the centre (props 110 mm apart, 0.25 D), GNSS antennas 372 mm apart (heading baseline), magnetometer 226 mm behind centre, and 3.0 kg full thrust per isolated motor (untested). The lower rotors give 70 % of their commanded thrust in the upper wake (published coaxial tests; swept from 65 to 80 %).
 
 **Finding: the mixer must know the lower-rotor ratio.** The mixer now takes a per-motor efficiency table (`eff`). It allocates real thrust and divides by the efficiency to get the command. If the controller is not told the ratio, a whole-arm loss flips the vehicle. With the ratio configured at 0.70, the simulated results are:
 
