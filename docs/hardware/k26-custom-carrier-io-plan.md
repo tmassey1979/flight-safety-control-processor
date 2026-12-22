@@ -159,3 +159,12 @@ The owner chose to build the subscale vehicle first (ADR 0013), so the output-au
 - The generator rule now allows actuator outputs only inside this group, and only on bank 45.
 
 Bank 45 has one free pin left.
+
+## Update 2026-12-22: safety-pilot RC receiver
+
+Phase 5, requested by the carrier thread. No earlier pin moved.
+
+- `rc_rx` is bank 45, SOM240_1_B22, pin D11. It carries CRSF/ExpressLRS UART at 420 kbaud.
+- `rc_tx` is bank 43, SOM240_2_B49, pin AB11. It carries optional telemetry back to the receiver.
+
+The PL treats the RC sticks as pilot setpoint requests, which go through the governor (FSCP-F-013). The hardware RC kill is a separate receiver channel wired straight into the emergency-cut loop, with no PL pin. Bank 45 is now full, and bank 43 has 2 pins left. The subscale design point is 6S with 40 A per ESC channel (carrier PR 10).
