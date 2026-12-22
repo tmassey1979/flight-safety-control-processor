@@ -44,7 +44,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Add a vehicle dynamics simulator and a Python reference flight controller (estimator, cascaded control, mixer, obstacle avoidance) (ADR 0010): `src/fscp/flight`, plan in `docs/architecture/fpga-flight-control.md`.
 - [ ] Fixed-point twin of the flight-control reference and golden vectors for the PL RTL.
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
-- [ ] Build and run the MAUI app on Android and Windows; capture build and runtime evidence.
+- [ ] Build and run the control station app on Android, Windows and Raspberry Pi; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
 - [x] Add a common normalized workload fixture for centralized, distributed, and hybrid candidate topologies.
 - [ ] Add common-time snapshot consistency and explicit cross-source disagreement scenarios.

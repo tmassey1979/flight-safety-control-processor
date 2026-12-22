@@ -2,7 +2,7 @@
 
 ## Goal
 
-The .NET MAUI control station is the engineering and operator-facing view of one FSCP system. It should work against interchangeable backends without changing the UI's semantic model:
+The control station app (Avalonia, ADR 0014) is the engineering and operator-facing view of one FSCP system. It should work against interchangeable backends without changing the UI's semantic model:
 
 - **Software digital twin:** deterministic software implementation of the architecture contracts and resource model.
 - **K26 hardware-in-the-loop:** prototype hardware executes selected architecture functions; a bench simulator supplies test inputs and captures outputs.
@@ -47,7 +47,7 @@ A hardware adapter must be read-only/diagnostic by default. Any future command c
 
 1. Formalize domain contracts and requirements.
 2. Extend deterministic simulation with operator request, governance, fault injection, decision trace, and replay.
-3. Add MAUI pilot-controls and safety-trace pages against the simulator adapter.
+3. Add pilot-controls and safety-trace pages against the simulator adapter.
 4. Connect the Python resource model to the same scenario and telemetry vocabulary.
 5. Add cross-language golden-vector tests and model-versioned recordings.
 6. Add a weather adapter and route/environment advisory model, with no critical-path dependency.

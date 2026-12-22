@@ -20,7 +20,7 @@ Rules enforced (the script fails if any is broken):
   3. Signals marked clock/timing-capture go on HDGC (global clock) pins.
   4. Redundant channel pairs (..._A / ..._B) are on different banks, so a
      single bank supply or VCCO fault cannot take out both.
-  5. No pin is used twice; no actuator or motor-command signal exists
+  5. No pin is used twice; actuator signals exist only in the output-authority group (ADR 0007)
      (FSCP-S-005): every output is a sensor-bus control or a status line.
 
 Usage:
@@ -77,11 +77,11 @@ SIGNALS = [
     ("can_b_rx",     "in",  44, False, "B", "CAN-FD bus B", ""),
     ("can_b_stby",   "out", 44, False, "B", "CAN-FD bus B", "transceiver standby"),
     # ---- Monitored discrete inputs (status/health lines) ----
-    ("disc_in[0]",   "in",  43, False, "A", "Discrete inputs", "monitored status line"),
-    ("disc_in[1]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[2]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[3]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[4]",   "in",  44, False, "B", "Discrete inputs", ""),
+    ("disc_in[0]",   "in",  43, False, "A", "Discrete inputs", "armed (hardware arming loop closed); active high, 0 with no power board"),
+    ("disc_in[1]",   "in",  43, False, "A", "Discrete inputs", "arming plug and stop switch closed"),
+    ("disc_in[2]",   "in",  43, False, "A", "Discrete inputs", "radio kill latched"),
+    ("disc_in[3]",   "in",  43, False, "A", "Discrete inputs", "kill receiver 1 healthy and not kill"),
+    ("disc_in[4]",   "in",  44, False, "B", "Discrete inputs", "kill receiver 2 healthy and not kill"),
     ("disc_in[5]",   "in",  44, False, "B", "Discrete inputs", ""),
     ("disc_in[6]",   "in",  44, False, "B", "Discrete inputs", ""),
     ("disc_in[7]",   "in",  44, False, "B", "Discrete inputs", ""),
@@ -140,10 +140,72 @@ NEW_SIGNALS = [
     ("batt_scl",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
     ("batt_sda",     "inout", 65, False, "", "BATT I2C", "open-drain, external pull-up to 1V8_B"),
     ("batt_alert_n", "in",  65, False, "", "BATT I2C", "alert, open-drain"),
+    # ---- Compass cable buffer (TCA9617A) enable, same bank as mag_* ----
+    ("mag_buf_en",   "out", 45, False, "", "MAG_A I2C", "TCA9617A enable, high = cable connected; lets the FPGA isolate a shorted cable"),
+]
+
+# Added 2026-12-21 for the crewed triple-lane architecture (ADR 0012; carrier thread
+# PR 10, docs/hardware/k26-lane-board.md). HP bank 66 at VCCO = 1.8 V. Phase 3, so no
+# earlier pin moves. "out_diff"/"in_diff" entries reserve a whole IO pair. Since 2026-12-21
+# the CCDL runs over isolated full-duplex RS-485 (ISO1452, fail-safe when the other lane is
+# unpowered) instead of LVDS: the link is single-ended LVCMOS18 on the P pin, and the N pin
+# is left spare (kept reserved so a later move back to LVDS needs no re-pinning).
+CCDL_SINGLE_ENDED = True
+LANE_SIGNALS = [
+    ("ccdl0_tx",   "out_diff", 66, False, "", "CCDL 0", "cross-channel link to the next lane, via isolated LVDS buffer"),
+    ("ccdl0_rx",   "in_diff",  66, False, "", "CCDL 0", "cross-channel link from the next lane"),
+    ("ccdl1_tx",   "out_diff", 66, False, "", "CCDL 1", "cross-channel link to the other lane"),
+    ("ccdl1_rx",   "in_diff",  66, False, "", "CCDL 1", "cross-channel link from the other lane"),
+    ("vote_tx[0]", "out", 66, False, "", "Voter link", "motor commands to ESC-group voter 0 (isolated RS-485)"),
+    ("vote_tx[1]", "out", 66, False, "", "Voter link", "voter 1"),
+    ("vote_tx[2]", "out", 66, False, "", "Voter link", "voter 2"),
+    ("vote_tx[3]", "out", 66, False, "", "Voter link", "voter 3"),
+    ("vote_rx[0]", "in",  66, False, "", "Voter link", "status back from voter 0"),
+    ("vote_rx[1]", "in",  66, False, "", "Voter link", "voter 1"),
+    ("vote_rx[2]", "in",  66, False, "", "Voter link", "voter 2"),
+    ("vote_rx[3]", "in",  66, False, "", "Voter link", "voter 3"),
+    ("lane_id[0]", "in",  66, False, "", "Lane identity", "board strap"),
+    ("lane_id[1]", "in",  66, False, "", "Lane identity", "board strap"),
+    ("lane_id[2]", "in",  66, False, "", "Lane identity", "board strap; odd parity: valid codes [2:0] = 001, 010, 100 only (open wire reads 1)"),
+]
+
+# Added 2026-12-22: the output-authority group for the subscale vehicle (ADR 0007, ADR 0013,
+# FSCP-S-005, S-008 to S-010). Bank 45, 3.3 V. These go ONLY through the carrier's hardware
+# output gate, which the arm switch and emergency stop control in hardware; the FPGA
+# reads arm/e-stop state back on disc_in[0]/disc_in[1]. Phase 4, so no earlier pin moves.
+# The crewed stage replaces these with the vote_tx links (ADR 0012).
+OUTPUT_AUTHORITY_SIGNALS = [
+    # inout since 2026-12-22: the gate is a two-way bus switch, so bidirectional DShot replies
+    # (eRPM) come back on the same wire. The PL drives them only while the gate is open.
+    *[(f"esc_cmd[{i}]", "inout", 45, False, "", "Output authority", f"motor {i} bidirectional DShot through the hardware output gate" if i == 0 else f"motor {i}") for i in range(8)],
+    ("esc_refresh", "out", 45, False, "", "Output authority", "heartbeat toggle; the hardware gate opens only while it toggles (FPGA hung or unconfigured = outputs blocked)"),
+]
+OUTPUT_AUTHORITY_PORTS = {s[0] for s in OUTPUT_AUTHORITY_SIGNALS}
+
+# Added 2026-12-22: safety-pilot radio receiver (carrier thread). The PL treats RC sticks as
+# pilot requests through the governor (FSCP-F-013). The hardware RC kill is a separate
+# receiver channel wired straight into the emergency-cut loop and has no PL pin. Phase 5.
+RC_SIGNALS = [
+    ("rc_rx", "in",  45, False, "", "RC receiver", "CRSF/ExpressLRS UART from the safety-pilot receiver, 420 kbaud"),
+    ("rc_tx", "out", 43, False, "", "RC receiver", "optional telemetry back to the receiver"),
+]
+
+# Added 2026-12-22: shared AM32 ESC serial telemetry (input only; carrier thread). The PL polls
+# one ESC at a time with the DShot telemetry bit; the addressed ESC answers at 115200 baud.
+# Before arming, telemetry must come back from exactly the configured channels (F-011, S-008).
+TELEMETRY_SIGNALS = [
+    ("esc_telem", "in", 43, False, "", "ESC telemetry", "shared AM32 telemetry line, 115200 baud, one ESC addressed at a time"),
+]
+SENSE_ONLY_PORTS = {"esc_telem"}
+
+# Added 2026-12-22: 915 MHz backup pilot receiver (owner wants backup control over 900 MHz).
+# CRSF in only; its kill output goes straight to the hardware kill stage. Phase 7.
+BACKUP_RC_SIGNALS = [
+    ("rc2_rx", "in", 43, False, "", "RC receiver (backup)", "CRSF UART from the 915 MHz backup receiver, 420 kbaud"),
 ]
 
 HD_BANKS = {43, 44, 45}
-HP_BANKS = {64, 65}
+HP_BANKS = {64, 65, 66}
 PL_BANKS = HD_BANKS | HP_BANKS
 IOSTD = {"HD": "LVCMOS33", "HP": "LVCMOS18"}
 
@@ -177,23 +239,56 @@ def allocate(som, pkg):
     # Two phases so later additions never move an earlier assignment. Within a phase,
     # clock-capable (GC) signals go first so they get the scarce GC pins. A GC request in
     # the second phase falls back to a plain pin (flagged) if its bank has no GC pin left.
-    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS)):
-        for sig in sorted(signals, key=lambda s: not s[3]):
+    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS), (4, OUTPUT_AUTHORITY_SIGNALS), (5, RC_SIGNALS), (6, TELEMETRY_SIGNALS), (7, BACKUP_RC_SIGNALS)):
+        # differential pairs first in phase 3, so they get whole IO pairs
+        for sig in sorted(signals, key=lambda s: (not s[1].endswith("_diff"), not s[3])):
             port, direction, bank, gc, chan, iface, note = sig
             pool = free[bank]
+            if direction.endswith("_diff"):
+                pairs = {}
+                for t in pool:
+                    m = re.search(r"_L(\d+)([PN])_", t[3])
+                    pairs.setdefault(int(m.group(1)), {})[m.group(2)] = t
+                n = next((k for k in sorted(pairs) if len(pairs[k]) == 2 and not pairs[k]["P"][0]), None)
+                if n is None:
+                    raise SystemExit(f"bank {bank}: no free IO pair for {port}")
+                for side in ("P", "N"):
+                    t = pairs[n][side]
+                    pool.remove(t)
+                    if CCDL_SINGLE_ENDED:
+                        plan.append(dict(port=port if side == "P" else f"{port}_nspare", bank=bank, pin=t[1], som=t[2],
+                                         dir=direction[:-5] if side == "P" else "spare", pin_name=t[3], gc=False,
+                                         chan=chan, iface=iface + (" (RS-485, single-ended)" if side == "P" else ""),
+                                         note=note.replace("LVDS", "RS-485") if side == "P" else "N pin of the reserved pair; spare"))
+                    else:
+                        plan.append(dict(port=f"{port}_{side.lower()}", dir=direction[:-5], bank=bank, pin=t[1], som=t[2],
+                                         pin_name=t[3], gc=False, chan=chan, iface=iface, note=note, diff=True))
+                continue
             pick = next((t for t in pool if t[0]), None) if gc else \
                 next((t for t in pool if not t[0]), None) or next((t for t in pool), None)
             got_gc = gc
             if pick is None and gc and phase == 2:
                 pick, got_gc = next((t for t in pool), None), False
                 note = (note + "; " if note else "") + "no GC pin left in bank: sampled in fabric"
+            if pick is None and phase >= 7:
+                # reuse a pin freed earlier (a "spare" reservation from a removed signal); it is unused
+                old = next((q for q in plan if q["bank"] == bank and q["dir"] == "spare"
+                            and not q["port"].endswith("_nspare")), None)
+                if old is not None:
+                    plan.remove(old)
+                    pick = (False, old["pin"], old["som"], old["pin_name"])
+                    pool.append(pick)
+                    note = (note + "; " if note else "") + f"reuses the pin freed by {old['port']}"
             if pick is None:
                 raise SystemExit(f"bank {bank}: no {'GC ' if gc else ''}pin left for {port}")
             pool.remove(pick)
             plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
                              pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
-    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS)}
-    plan.sort(key=lambda p: order[p["port"]])
+    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS + OUTPUT_AUTHORITY_SIGNALS + RC_SIGNALS + TELEMETRY_SIGNALS + BACKUP_RC_SIGNALS)}
+    def key(p):
+        base = p["port"][:-2] if p.get("diff") else p["port"].removesuffix("_nspare")
+        return (order[base], p["port"])
+    plan.sort(key=key)
     return plan, free
 
 
@@ -206,7 +301,17 @@ def check(plan, som, pkg):
         if p["gc"]:
             assert re.search(r"_(HD)?GC(_|$)", p["pin_name"]), f"{p['port']}: needs a GC pin"
         # ESC outputs are added later as a separate reviewed output-authority group (ADR 0007).
-        assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), "actuator signal"
+        # actuator outputs exist only as the reviewed output-authority group (ADR 0007), all on one bank
+        if p["port"] in OUTPUT_AUTHORITY_PORTS:
+            assert p["dir"] in ("out", "inout") and p["bank"] == 45, "output-authority group must be bank 45 outputs"
+        elif p["port"] in SENSE_ONLY_PORTS:
+            assert p["dir"] == "in", "sense-only actuator telemetry must be an input"
+        else:
+            assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), f"actuator signal outside the output-authority group: {p['port']}"
+        if p.get("diff"):
+            mate = next(q for q in plan if q["port"] == p["port"][:-1] + ("n" if p["port"].endswith("p") else "p"))
+            assert re.search(r"_L(\d+)", p["pin_name"]).group(1) == re.search(r"_L(\d+)", mate["pin_name"]).group(1), \
+                f"{p['port']}: P/N not on one IO pair"
     banks = defaultdict(set)
     for p in plan:
         if p["chan"]:
@@ -223,8 +328,8 @@ def write(plan, free, som, pkg):
            "# hw/scripts/gen_k26_io_plan.py; edit the script, not this file.",
            "#",
            "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO: 43/44/45 = 3.3 V,",
-           "# 64/65 = 1.8 V on the carrier. All signals are sensor-bus or status",
-           "# lines; ESC outputs are a separate group, not in this file yet (FSCP-S-005).",
+           "# 64/65/66 = 1.8 V on the carrier. Actuator outputs (esc_cmd, esc_refresh) are",
+           "# only the bank 45 output-authority group, behind the hardware gate (FSCP-S-005, ADR 0007).",
            "# NOT yet checked in Vivado: run the I/O planning DRC before layout.",
            ""]
     for p in plan:
@@ -232,11 +337,16 @@ def write(plan, free, som, pkg):
         q = f"{{{port}}}" if "[" in port else port
         xdc.append(f"set_property PACKAGE_PIN {p['pin']:<5} [get_ports {q}]  ;# {p['som']}, bank {p['bank']}, {p['iface']}")
     xdc.append("")
+    def ports(sel):
+        return " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if sel(p))
     for kind in ("HD", "HP"):
-        grp = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan
-                       if (p["bank"] in HD_BANKS) == (kind == "HD"))
+        grp = ports(lambda p: (p["bank"] in HD_BANKS) == (kind == "HD") and not p.get("diff"))
         xdc.append(f"set_property IOSTANDARD {IOSTD[kind]} [get_ports {{{grp}}}]")
-    outs = " ".join(("{%s}" % p["port"]) if "[" in p["port"] else p["port"] for p in plan if p["dir"] != "in")
+    if any(p.get("diff") for p in plan):
+        xdc += ["# Cross-channel links (ADR 0012): LVDS on HP bank 66 (VCCO 1.8 V), 100 ohm on-die input termination.",
+                f"set_property IOSTANDARD LVDS [get_ports {{{ports(lambda p: p.get('diff'))}}}]",
+                f"set_property DIFF_TERM_ADV TERM_100 [get_ports {{{ports(lambda p: p.get('diff') and p['dir'] == 'in')}}}]"]
+    outs = ports(lambda p: p["dir"] != "in" and not p.get("diff"))
     xdc += [f"set_property DRIVE 8 [get_ports {{{outs}}}]",
             f"set_property SLEW SLOW [get_ports {{{outs}}}]"]
     ins = [p["port"] for p in plan if p["dir"] == "in" and p["port"].startswith(("disc_in", "ext_wdt"))]
@@ -259,7 +369,7 @@ def write(plan, free, som, pkg):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
         kind, vcco = ("HD", "3.3 V") if bank in HD_BANKS else ("HP", "1.8 V")
         md.append(f"| {bank} | {kind} | {vcco} | {total} | {used[bank]} | {total - used[bank]} |")
-    for bank, kind in ((66, "HP"), (224, "GTH")):
+    for bank, kind in ((224, "GTH"),):
         total = sum(1 for pin in som if pkg[pin][1] == bank)
         md.append(f"| {bank} | {kind} | see plan | {total} | 0 | {total} (reserved, see plan) |")
     md += ["", "Spare PL pins (unassigned; bank 45 spares are reserved for the ESC output group):", ""]

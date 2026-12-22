@@ -1,6 +1,6 @@
 # Flight Safety and Control Processor (FSCP)
 
-[![MAUI Android debug APK](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml/badge.svg)](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml)
+[![Android debug APK](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml/badge.svg)](https://github.com/tmassey1979/flight-safety-control-processor/actions/workflows/android-apk.yml)
 
 **A purpose-built, FPGA-based flight-safety and control-computing architecture for research and prototyping.**
 
@@ -82,9 +82,11 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `hw/` — SystemVerilog RTL for the FSCP fabric, testbenches, constraints and `run_sims.sh`.
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
-- `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
+- `src/Fscp.ControlStation.*/` — Avalonia (C#) visualization-only control station for Android, Windows, Linux and Raspberry Pi. See `src/Fscp.ControlStation.UI/README.md`.
+- `src/Fscp.FlightLimits/` — maximum altitude rule used by the app: 400 ft above ground, higher only with a valid FAA waiver.
+- `src/Fscp.Terrain/` — USGS ground elevation download, offline storage, and height rules that follow the ground. See `docs/architecture/ground-elevation.md`.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
-- `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
+- `src/Fscp.ControlStation.Core/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
 
 ## Development principles
 
@@ -113,4 +115,4 @@ python -m pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-GitHub Actions runs the same unit-test command on pushes to `main` and pull requests targeting `main`. The MAUI Android debug APK workflow builds the Android control-station app and publishes an installable APK artifact when successful. A configured workflow or badge is not evidence of a passing run; check the Actions tab for the actual result.
+GitHub Actions runs the same unit-test command on pushes to `main` and pull requests targeting `main`. The Android debug APK workflow builds the Android control-station app and publishes an installable APK artifact when successful. A configured workflow or badge is not evidence of a passing run; check the Actions tab for the actual result.
