@@ -9,6 +9,12 @@ Terry's asks: ESCs on the board for up to 8 motors in various configurations (qu
 
 > **Crewed redesign (2026-12-21, ADR-0012):** this document describes the **single-lane subscale uncrewed vehicle** (8 motors, onboard drives). For the crewed vehicle the carrier becomes a **lane board** built three times, with external ESCs behind voters; see [k26-lane-board.md](k26-lane-board.md). The board is split into a lane board plus a stacked subscale power board, so both configurations share one lane board design.
 
+
+> **Cost-down (Terry, 2026-12-22, "Do all three cuts"):** the first 8-motor vehicle uses **two ready-made MicoAir 55A 4-in-1 AM32 ESCs** (firmware AM32_F4A_4IN1_F421_2.17, DShot300/600, analog current output 12.75 mV/A), one per 4-motor block, instead of onboard inverters. The **radar pods and the handheld ground station come after the first flights**; the pod connectors stay on the board. The onboard-inverter design in 5.3 is kept as a documented future option, not built now. What changes:
+> - The stacked board becomes a small **power distribution and arming board (PDB)**: 2x XT90-S in, a high-side MOSFET switch with precharge per block (S-009 arming plug, e-stop and radio-kill loop unchanged), bus current sense, and outputs to the two 4-in-1 ESCs.
+> - The safe-state gate stays on the lane board and stays default-blocked, but uses an **OE-controlled bidirectional bus switch** (74CBTLV/SN74CBTLV3245 class) instead of a one-way buffer, so bidirectional DShot eRPM replies can reach the PL for the pre-arm check (neither shop page mentions a telemetry pad; `esc_telem` stays wired in case the real board has one).
+> - Each ESC's analog current output goes to a small ADC on the PS housekeeping I2C (non-critical); total battery current stays on the INA228.
+
 ## 1. ESC drive: what the requirements now say
 
 PR 8 (branch `feature/k26-custom-carrier-io-plan`) settles most of this. ADR-0007 and the revised requirements say:
@@ -102,7 +108,7 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 
 **Design point (confirmed by the sizing thread, 2026-12-22):** 6S LiPo (25.2 V full), 40 A continuous / 60 A burst per channel. Motor T-Motor MN5008 KV400 on all frames (Tarot X4/X6/X8): up to 33 A per motor at full throttle with 4 or 6 motors, 23 A with 8; hover 4 to 7 A. Totals at full throttle about 131 A (4), 197 A (6), 188 A (8). Packs: 6S 12 Ah (70 A continuous, 200 A burst), one pack for 4 or 6 motors, two for 8.
 
-**Battery connectors:** one AS150U-class anti-spark connector per 4-channel block (block A and block B), about 130 A peak each. Octo: one pack per block. Quad: one pack on block A. Hex: one pack feeds both blocks through the harness (block B carries only channels 5-6).
+**Battery connectors (cost-down, 2026-12-22):** one **XT90-S** (anti-spark) connector per 4-channel block, matching the Turnigy 6S 10 Ah packs (XT90, 120 A continuous). Octo: one pack per block, about 70 A peak per block with Tarot 5008 340KV motors and 15x5.5 props (estimate ~17 A per motor). Quad/hex: one pack, up to ~25 A per motor. Octo: one pack per block. Quad: one pack on block A. Hex: one pack feeds both blocks through the harness (block B carries only channels 5-6).
 
 | Item | Choice (candidate, check stock) | Why |
 |---|---|---|
@@ -121,6 +127,8 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Hex (6) | 1-4 and 5-6 | 7-8 |
 | Octo / coaxial X8 (8) | 1-8 | none |
 
+**First build: 8 motors** (Terry, 2026-12-22). 4 and 6 stay supported by population.
+
 - An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
 - The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks, over one shared AM32 serial telemetry line (`esc_telem`, pin requested on bank 43; one-way gate buffers block bidirectional DShot replies), that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
 - Unpopulated block B means the quad build also leaves out block B's battery connector and copper load, so it can use a lighter pack and harness.
@@ -136,8 +144,38 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 
 A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
-- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Open, on a decision card to Terry:** what a lost kill-receiver signal does in flight. Drawn default: only an actively received kill command opens the loop in flight; arming requires a healthy receiver.
+- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Decided (Terry, 2026-12-22):** only an actively received kill command opens the loop in flight; losing the kill receiver's signal does **not** cut the motors. Arming requires a healthy receiver. The ER4's failsafe must be set so its kill channel holds the not-killed value (or stops pulsing, which the stage treats as not-killed in flight) on signal loss; bench-test this.
+- **Backup flight control over 900 MHz:** the same 915 MHz receiver feeds the PL with CRSF on `rc2_rx` (SOM240_2_C46, AH12, bank 43) and, on a separate output, drives the hardware kill stage. The kill path stays independent of the FPGA. Receiver setup (from ExpressLRS source, not bench-tested): output 13 = Serial RX, output 14 = Serial TX (CRSF); kill on output 5 or 9; avoid outputs 2, 3, 4 and 8 (ESP32 boot pins, may pulse at power-up). Output 14 is the ESP32 console and prints boot text, so the PL's CRSF parser must drop frames that fail CRC and treat missing frames as signal loss. Use different binding phrases for the Boxer and Pocket sets. US stock of the 915 MHz SuperP is unconfirmed, so its connector is not frozen until one is ordered. Trade-off: one 915 MHz receiver failure loses both backup control and backup kill, but the ER4 still covers the kill and the primary set still flies. Switchover rule (PL logic, FPGA thread): the primary link has priority while healthy; the backup link takes control when the primary is lost, or when the backup pilot flips a take-over switch. "Link lost" for the lost-link behaviour means **both** links lost.
+- **Two independent kill paths:** the kill stage takes two PWM inputs (kill receiver 1 and the backup kill receiver) and opens the emergency-cut loop if **either** sends an active kill. Neither cuts power on its own signal loss. Because the backup is on another band with its own transmitter, a 2.4 GHz outage or a dead pilot transmitter still leaves a working kill.
+- **Kill-stage decoding rules (pure hardware, per input; from the ExpressLRS failsafe behaviour):**
+  - Each receiver's kill output is configured to **No Pulses** on signal loss (ExpressLRS factory default is Set Position at 1500 us, which must not be used), and output 3 is not used (it defaults to its lowest position).
+  - **Kill** only on a valid pulse well above centre, about **> 1700 us for several consecutive frames**. No pulses, a 1500 us pulse, or a line stuck high or low never kills in flight.
+  - **Arming** requires valid pulses in the not-kill range (about **< 1300 us**) from **both** receivers, which also catches a missing or factory-configured receiver.
+  - Suggested circuit: per input, a retriggerable one-shot (74LVC1G123-class) timed at the threshold plus a flip-flop that samples the input at the one-shot's end (pulse longer than threshold = kill vote), followed by an RC/counter filter over several frames. No MCU or software.
+  - Separate supplies or fuses for the two kill receivers.
+- **Pre-flight checks (add to the S-010 procedure):** confirm both kill receivers are set to No Pulses on failsafe; confirm telemetry is off on the ER4 (it shares the pilot transmitter with the RP3); with props off, switch off each transmitter in turn and confirm the motors keep running (no kill) and that arming is refused while a receiver is silent; then confirm each kill switch cuts motor power.
+- **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. Terry confirmed on 2026-12-22 that there is **no time limit**: with both links lost it finishes the mission. Noted risk: with no link the radio kills can't reach it, and 14 CFR 107.19(e) expects the remote pilot to be able to direct the aircraft, so missions should stay short and within visual line of sight. This is PL flight-controller behaviour (FPGA thread), not board hardware.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
+
+### 5.6 Pilot radio and video link (Terry, 2026-12-22)
+
+Ground station: Terry's dedicated handheld (Raspberry Pi, touch screen, joysticks, kill button; ground-station thread) drives the 2.4 GHz link through a RadioMaster Ranger Micro module and its kill button reaches the ER4 kill path. The 915 MHz Pocket stays a separate backup handheld. Missions load over the carrier's Ethernet before arming. No carrier change needed, for the first version (radar summary over ExpressLRS telemetry, see below).
+
+
+| Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
+|---|---|---|
+| Pilot radio | ExpressLRS 2.4 GHz: RadioMaster Boxer transmitter, RadioMaster RP3 V2 receiver (CRSF) | `rc_rx`/`rc_tx` to the PL (5.5), 5 V |
+| Hardware kill receiver 1 | RadioMaster ER4 (ExpressLRS 2.4 GHz, PWM out, 4.5 to 8.4 V), bound to the pilot's transmitter; signal-loss output behaviour to bench-test |
+| **Backup kill radio** (Terry, 2026-12-22) | separate transmitter and receiver on **ExpressLRS 915 MHz**: RadioMaster Pocket M2 (built-in 2.4 GHz off) + Bandit Nano 915 MHz module; receiver BETAFPV SuperP 14CH 915 MHz (3.5 to 8.4 V; stock not confirmed). **Also carries backup flight control** (Terry, 2026-12-22): one output pair configured as CRSF serial to the PL (`rc2_rx`), one PWM output to the kill stage | second kill-receiver connector; either kill input cuts motor power | PWM into the kill stage (5.5); own receiver, shared transmitter |
+| Video | **Walksnail Ascent Lite kit** (cost-down 2026-12-22; input 3 to 12.6 V) + ground receiver with HDMI out; check the FCC label before buying | switched, filtered supply + one OSD serial line |
+
+- **Video is self-contained and non-critical.** It is not brought into the K26 video path, so flight never depends on it. A camera into the K26 (MIPI on bank 66/GTH and the K26 EV video codec) stays a later option for recording or vision.
+- **Flight-data overlay from the A53, not the PL:** the A53 (non-critical, already holds telemetry) drives the air unit's MSP DisplayPort OSD over a PS MIO UART (MIO 38-43 are free). No PL pins used.
+- **Power:** a dedicated, LC-filtered **9 V buck** from the battery (the Ascent Lite's limit is 12.6 V, so never feed it from the pack, and 12 V leaves too little margin), load-switched with the enable on an A53 GPIO, fused at about 1.5 A, on a locking connector. Budget about 10 W. The unit runs very hot (40 C ambient limit), so mount it in moving air.
+- **OSD serial logic level:** not stated by the maker. PS MIO is 1.8 V, so fit a level translator (and confirm the unit's UART level on the bench before connecting).
+- **RF separation:** 5.8 GHz video, 2.4 GHz control, GNSS at 1.2/1.5 GHz, radar at 60 GHz. Mount the video antenna low or at the rear, at least 20 cm from the GNSS antennas (which go on top), and keep the video unit's cable away from the GNSS front ends.
+- **Ground-station downlink (first version):** no data radio. A radar summary (nearest range in 8 sectors plus up/down, about 16 bytes at 10 Hz) and flight state go out over ExpressLRS telemetry on `rc_tx` through the RP3, about 320 B/s (unverified: CRSF-mode rate and custom-frame pass-through). Fallback if the bench test fails or a full radar picture is wanted: a non-critical radio on the A53 via the existing Ethernet port, needing only a power feed.
+- Regulatory: FCC added new foreign-made drone parts, including data/communication links, to its Covered List in Dec 2025. Models authorized before then can still be sold, so buy current, already-authorized models.
 
 ## 6. Board-level
 
