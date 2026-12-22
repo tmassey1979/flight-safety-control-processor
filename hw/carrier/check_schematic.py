@@ -84,8 +84,8 @@ ok(('R378','1') in nets['esc_refresh'],'esc_refresh pull-down')
 for n in ('esc_cmd[0]','ESC_S1'): ok(not any(r.startswith('U') and r!='U100' for r,_ in nets[n]),f'{n} bypasses the gate')
 def shunt(k): return {'1':f'VBAT_PACK{k+1}','4':f'VBAT_BUS{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'}
 pexp={'J200':stk,'R500':shunt(0),'R501':shunt(1),'U203':{'10':'P2_INP','9':'P2_INN','8':'P2_VBUS','1':'V3V3_IO',**gnd(2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},'U200':{'10':'P1_INP','9':'P1_INN','8':'P1_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
- 'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_BATT','2':'GND'},'F200':{'1':'LOGIC_OR','2':'LOGIC_BATT'},'J201':{'1':'VBAT_PACK1'},'J203':{'1':'VBAT_PACK2'},'J212':{'1':'VBAT_BUS1'},'J213':{'1':'VBAT_BUS2'},
- **{f'U{204+k}':{'1':f'OR{k}_CAP','2':'GND','3':f'VBAT_PACK{k+1}','4':'LOGIC_OR','5':f'OR{k}_G','6':f'VBAT_PACK{k+1}'} for k in(0,1)},**{f'Q{210+k}':{'1':f'VBAT_PACK{k+1}','4':f'OR{k}_G','5':'LOGIC_OR'} for k in(0,1)}}
+ 'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_OR','2':'GND'},'F200':{'1':'VBAT_PACK1','2':'OR0_IN'},'F201':{'1':'VBAT_PACK2','2':'OR1_IN'},'J201':{'1':'VBAT_PACK1'},'J203':{'1':'VBAT_PACK2'},'J212':{'1':'VBAT_BUS1'},'J213':{'1':'VBAT_BUS2'},
+ **{f'U{204+k}':{'1':f'OR{k}_CAP','2':'GND','3':f'OR{k}_IN','4':'LOGIC_OR','5':f'OR{k}_G','6':f'OR{k}_IN'} for k in(0,1)},**{f'Q{210+k}':{'1':f'OR{k}_IN','4':f'OR{k}_G','5':'LOGIC_OR'} for k in(0,1)}}
 part2=collections.defaultdict(set)
 for (r,p),n in ppin.items(): part2[r]|={x for x in(1,2) if n in(f'VBAT_PACK{x}',f'VBAT_BUS{x}')}
 ok(all(len(v)<2 for v in part2.values()),'a part joins the two battery sides')

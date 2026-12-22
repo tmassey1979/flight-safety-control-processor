@@ -75,7 +75,7 @@ MIO40. Serial data is UART0, MIO38 receive and MIO39 transmit, shifted from 1.8 
 | Protection | Trips only on a short: about 250 A (219 to 282 A). Retries after about 1.5 s. A lower limit could cut motors in flight |
 | Undervoltage | Off below 7.5 V, far under any usable pack voltage |
 | Precharge | 25 ohm for 0.35 s, enough for about 3,000 uF per controller |
-| Carrier feed | Both packs feed it through ideal diodes (LM74700 and CSD18563Q5A), then a 15 A fuse and XT30. It runs while the motors are off and after the loss of either pack. This small current is taken ahead of the pack shunts, so the monitors do not count it |
+| Carrier feed | Each pack feeds it through its own 15 A fuse and ideal diode (LM74700 and CSD18563Q5A). The two join at one XT30, so that connector and its cable are still shared. It runs while the motors are off and after the loss of either pack. This small current is taken ahead of the pack shunts, so the monitors do not count it |
 | Bench tests | Connect a current-limited supply in place of a pack |
 
 ## Size estimate for pricing

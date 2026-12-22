@@ -612,12 +612,13 @@ for k in range(2):
     R(f'R{q[0]}','10R 1%',(x,88),f'SH{k}_P',n+'_INP'); R(f'R{q[1]}','10R 1%',(x+14,88),f'SH{k}_N',n+'_INN'); C(f'C{c[0]}','100nF 50V',(x+28,88),n+'_INP',n+'_INN')
     R(f'R{q[2]}','10R 1%',(x+42,88),f'VBAT_PACK{k+1}',n+'_VBUS'); C(f'C{c[1]}','100nF 100V',(x+56,88),n+'_VBUS',s='0805'); C(f'C{c[2]}','100nF 25V',(x+70,88),'V3V3_IO')
 SYM['Power_Management:LM74700'] = stock('Power_Management','LM74700')
-TEXT.append((20, 152, '3b. CARRIER SUPPLY   from either pack through ideal diodes, so the computer survives the loss of one pack'))
+TEXT.append((20, 152, '3b. CARRIER SUPPLY   one fuse and one ideal diode per pack, so the computer survives the loss of one pack'))
 for k in range(2):
-    x = 50+135*k; v = f'VBAT_PACK{k+1}'
+    x = 65+140*k; v = f'OR{k}_IN'
+    add('Device:Fuse',f'F{200+k}','15A 63V',(x-35,179),{'1':f'VBAT_PACK{k+1}','2':v}); FL(213+k,(x+90,179),v)
     add('Power_Management:LM74700',f'U{204+k}','LM74700QDBVRQ1',(x,179),{'1':f'OR{k}_CAP','2':'GND','3':v,'4':'LOGIC_OR','5':f'OR{k}_G','6':v},S6,'LM74700QDBVRQ1')
     fet(f'Q{210+k}','CSD18563Q5A',(x+45,179),f'OR{k}_G','LOGIC_OR',v,'Package_TO_SOT_SMD:TDSON-8-1','CSD18563Q5A'); C(f'C{517+k}','100nF 25V',(x+75,179),f'OR{k}_CAP',v)
-C('C519','1uF 50V',(285,179),'LOGIC_OR',s='0805'); add('Device:Fuse','F200','15A 63V',(305,179),{'1':'LOGIC_OR','2':'LOGIC_BATT'}); add('Connector_Generic:Conn_01x02','J205','TO CARRIER J1',(335,179),{'1':'LOGIC_BATT','2':'GND'},'Connector_AMASS:AMASS_XT30UPB-F_1x02_P5.0mm_Vertical','XT30UPB-F'); FL(212,(355,179),'LOGIC_OR')
+C('C519','1uF 50V',(315,179),'LOGIC_OR',s='0805'); add('Connector_Generic:Conn_01x02','J205','TO CARRIER J1',(345,179),{'1':'LOGIC_OR','2':'GND'},'Connector_AMASS:AMASS_XT30UPB-F_1x02_P5.0mm_Vertical','XT30UPB-F'); FL(212,(365,179),'LOGIC_OR')
 TEXT.append((20, 105, '3. ARMING PLUG AND STOP SWITCH   two contacts each. Contact 1 reports the loop, contact 2 carries the enable, so opening either one cuts motor power without the carrier logic'))
 add('Connector_Generic:Conn_01x04','J206','ARMING PLUG',(45,135),{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
 add('Connector_Generic:Conn_01x04','J207','STOP SWITCH',(105,135),{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
