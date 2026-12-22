@@ -54,6 +54,13 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
     The crewed vehicle uses three lane boards with external ESCs behind voters. Lane board details:
     `docs/hardware/k26-lane-board.md`.
 
+11. **Cost-down for the first vehicle (owner decision, 2026-12-22):** two ready-made MicoAir 55A 4-in-1
+    AM32 ESCs replace the onboard inverters (decisions 1 and 7 become a future option). The stacked board
+    becomes a power distribution and arming board (per-block high-side switch with precharge, same S-009
+    loop). The lane-board gate becomes an OE-controlled bidirectional bus switch so bidirectional DShot
+    replies reach the PL; it still defaults to blocked. Radar pods and the handheld ground station are
+    deferred until after the first flights; their connectors stay.
+
 ## Consequences
 
 - Full load is about 320 A on the battery bus: busbars or heavy copper, more than one battery connector,

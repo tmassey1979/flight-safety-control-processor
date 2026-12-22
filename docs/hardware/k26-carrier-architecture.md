@@ -9,6 +9,12 @@ Terry's asks: ESCs on the board for up to 8 motors in various configurations (qu
 
 > **Crewed redesign (2026-12-21, ADR-0012):** this document describes the **single-lane subscale uncrewed vehicle** (8 motors, onboard drives). For the crewed vehicle the carrier becomes a **lane board** built three times, with external ESCs behind voters; see [k26-lane-board.md](k26-lane-board.md). The board is split into a lane board plus a stacked subscale power board, so both configurations share one lane board design.
 
+
+> **Cost-down (Terry, 2026-12-22, "Do all three cuts"):** the first 8-motor vehicle uses **two ready-made MicoAir 55A 4-in-1 AM32 ESCs** (firmware AM32_F4A_4IN1_F421_2.17, DShot300/600, analog current output 12.75 mV/A), one per 4-motor block, instead of onboard inverters. The **radar pods and the handheld ground station come after the first flights**; the pod connectors stay on the board. The onboard-inverter design in 5.3 is kept as a documented future option, not built now. What changes:
+> - The stacked board becomes a small **power distribution and arming board (PDB)**: 2x XT90-S in, a high-side MOSFET switch with precharge per block (S-009 arming plug, e-stop and radio-kill loop unchanged), bus current sense, and outputs to the two 4-in-1 ESCs.
+> - The safe-state gate stays on the lane board and stays default-blocked, but uses an **OE-controlled bidirectional bus switch** (74CBTLV/SN74CBTLV3245 class) instead of a one-way buffer, so bidirectional DShot eRPM replies can reach the PL for the pre-arm check (neither shop page mentions a telemetry pad; `esc_telem` stays wired in case the real board has one).
+> - Each ESC's analog current output goes to a small ADC on the PS housekeeping I2C (non-critical); total battery current stays on the INA228.
+
 ## 1. ESC drive: what the requirements now say
 
 PR 8 (branch `feature/k26-custom-carrier-io-plan`) settles most of this. ADR-0007 and the revised requirements say:
