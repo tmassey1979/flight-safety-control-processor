@@ -82,23 +82,27 @@ for k,c in enumerate('AB'): exp[f'J{65+k}']={'1':f'ESC{c}_CUR','2':f'ESC{c}_TLM'
 for k in range(8): ok(('R%d'%(412+k),'1') in nets[f'ESC_S{k+1}'] and pin[('R%d'%(412+k),'2')]=='GND',f'pull-down on ESC_S{k+1}'); ok((f'R{370+k}','1') in nets[f'esc_cmd[{k}]'],f'pull-down on esc_cmd[{k}]')
 ok(('R378','1') in nets['esc_refresh'],'esc_refresh pull-down')
 for n in ('esc_cmd[0]','ESC_S1'): ok(not any(r.startswith('U') and r!='U100' for r,_ in nets[n]),f'{n} bypasses the gate')
-def shunt(k): return {'1':'VBAT_PACK','4':'VBAT_BUS','2':f'SH{k}_P','3':f'SH{k}_N'}
-pexp={'J200':stk,'R500':shunt(0),'R501':shunt(1),'U200':{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
- 'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_BATT','2':'GND'},'F200':{'1':'VBAT_PACK','2':'LOGIC_BATT'}}
+def shunt(k): return {'1':f'VBAT_PACK{k+1}','4':f'VBAT_BUS{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'}
+pexp={'J200':stk,'R500':shunt(0),'R501':shunt(1),'U203':{'10':'P2_INP','9':'P2_INN','8':'P2_VBUS','1':'V3V3_IO',**gnd(2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},'U200':{'10':'P1_INP','9':'P1_INN','8':'P1_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
+ 'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_BATT','2':'GND'},'F200':{'1':'LOGIC_OR','2':'LOGIC_BATT'},'J201':{'1':'VBAT_PACK1'},'J203':{'1':'VBAT_PACK2'},'J212':{'1':'VBAT_BUS1'},'J213':{'1':'VBAT_BUS2'},
+ **{f'U{204+k}':{'1':f'OR{k}_CAP','2':'GND','3':f'VBAT_PACK{k+1}','4':'LOGIC_OR','5':f'OR{k}_G','6':f'VBAT_PACK{k+1}'} for k in(0,1)},**{f'Q{210+k}':{'1':f'VBAT_PACK{k+1}','4':f'OR{k}_G','5':'LOGIC_OR'} for k in(0,1)}}
+part2=collections.defaultdict(set)
+for (r,p),n in ppin.items(): part2[r]|={x for x in(1,2) if n in(f'VBAT_PACK{x}',f'VBAT_BUS{x}')}
+ok(all(len(v)<2 for v in part2.values()),'a part joins the two battery sides')
 for k,c in enumerate('AB'):
     q=lambda x:f'{c}_{x}'
     pexp[f'U{201+k}']={'1':q('UV'),'2':'PRE_ON','3':'SW_ON','4':'PWR_ALERT_N','5':'PWR_ALERT_N',**gnd(6,7,8,10),'9':q('TMR'),'11':q('PG'),'12':q('BST'),'13':q('OUT'),'14':q('GATE'),'15':q('GATE'),'17':q('CSN'),'18':q('CSP'),'19':q('ISCP'),'20':q('VS')}
-    pexp[f'R{510+20*k}']={'1':'VBAT_BUS','2':q('KP'),'3':q('CSN'),'4':q('SW')}; pexp[f'J{208+2*k}']={'1':q('OUT')}
+    pexp[f'R{510+20*k}']={'1':f'VBAT_BUS{k+1}','2':q('KP'),'3':q('CSN'),'4':q('SW')}; pexp[f'J{208+2*k}']={'1':q('OUT')}
     for i,z in enumerate((0,1,3,4)): pexp[f'Q{200+5*k+z}']={'1':q(f'G{i}'),'9':q('SW'),**{str(j):q('OUT') for j in range(2,9)}}
     pexp[f'Q{202+5*k}']={'4':q('PG'),'5':q('PRE'),**{str(j):q('OUT') for j in(1,2,3)}}
-    ok({r for r,_ in pnets[q('OUT')]}&{r for r,_ in pnets['VBAT_BUS']}==set(),f'block {c} output joined to the bus')
+    ok({r for r,_ in pnets[q('OUT')]}&{r for r,_ in pnets[f'VBAT_BUS{k+1}']}==set(),f'block {c} output joined to the bus')
 for r,ps in pexp.items():
     for p,n in ps.items(): ok(ppin.get((r,p))==n,f'power board {r}.{p} is {ppin.get((r,p))}, want {n}')
 for n,q in pnets.items(): ok(len(q)>1 or n.startswith('unconnected'),f'power board single-pin net {n}')
 print('motor power trip %.0f A (%.0f to %.0f), undervoltage on %.2f V off %.2f V'%(*((i*1e-6*(2740+464))/2e-4 for i in(15.6,13.7,17.6)),1.18*6.76,1.11*6.76))
 for a in (70,100):
-    fet=(a/4)**2*1.05e-3*1.5; print('power board at %d A a side: %.2f W per MOSFET (x4), side shunt %.1f W, each bus shunt %.1f W of 10 W'%(a,fet,a*a*2e-4,a*a*2e-4))   # 1.05 mohm maximum, x1.5 when hot
-print('bus shunt at 200 A: %.1f mV, full scale 40.96 mV = %.0f A'%(200*.1,409.6)); print('video %.2f V, %.0f kHz'%(1.2*(1+453/69.8),1.2*(1+453/69.8)*2500/75))
+    fet=(a/4)**2*1.05e-3*1.5; print('power board at %d A a side: %.2f W per MOSFET (x4), pack shunt and switch shunt %.1f W each of 10 W'%(a,fet,a*a*2e-4))   # 1.05 mohm maximum, x1.5 when hot
+print('pack shunt at 100 A: 20.0 mV, full scale 40.96 mV = 205 A'); print('video %.2f V, %.0f kHz'%(1.2*(1+453/69.8),1.2*(1+453/69.8)*2500/75))
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')

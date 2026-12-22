@@ -535,7 +535,7 @@ R('R234','2.2k',(140,210),'V1V8_B','batt_scl'); R('R235','2.2k',(155,210),'V1V8_
 TEXT.append((275, 175, '4. MOTOR CONTROLLER CONNECTORS   MicoAir 55A AM32. Pin 7 (battery voltage) stays open. Check the cable end to end'))
 for k, ch in enumerate('AB'):
     x = 310+130*k; m = 4*k
-    add('Connector_Generic:Conn_01x08',f'J{65+k}',f'MOTORS {m+1}-{m+4}',(x,215),{'1':f'ESC{ch}_CUR','2':f'ESC{ch}_TLM','3':f'ESC_S{m+4}','4':f'ESC_S{m+3}','5':f'ESC_S{m+2}','6':f'ESC_S{m+1}','7':NC,'8':'GND'},'Connector_JST:JST_SH_SM08B-SRSS-TB_1x08-1MP_P1.00mm_Horizontal','SM08B-SRSS-TB')
+    add('Connector_Generic:Conn_01x08',f'J{65+k}',f'{("TOP","BOTTOM")[k]} MOTORS M{m}-M{m+3}',(x,215),{'1':f'ESC{ch}_CUR','2':f'ESC{ch}_TLM','3':f'ESC_S{m+4}','4':f'ESC_S{m+3}','5':f'ESC_S{m+2}','6':f'ESC_S{m+1}','7':NC,'8':'GND'},'Connector_JST:JST_SH_SM08B-SRSS-TB_1x08-1MP_P1.00mm_Horizontal','SM08B-SRSS-TB')
     LATER = True; R(f'R{435+k}','1k',(x+30,215),f'ESC{ch}_TLM','esc_telem'); LATER = False   # fit only if the real controller has a telemetry output on pin 2
     R(f'R{437+k}','1k',(x+45,215),f'ESC{ch}_CUR',f'ESC{ch}_I'); C(f'C{430+k}','100nF 25V',(x+60,215),f'ESC{ch}_I'); R(f'R{439+k}','100k',(x+75,215),f'ESC{ch}_I','GND')
 TP('TP80',(550,215),'esc_telem'); R('R386','10k',(565,215),'V3V3_IO','esc_telem')   # serial idles high
@@ -588,23 +588,36 @@ TP('TP110',(245,395),'V9_VIDEO')
 
 # ==== Power distribution board: its own PCB and KiCad project ====
 PARTS, TEXT = SHEETS['pdb']
-SYM['Device:R_Shunt'] = stock('Device','R_Shunt')
+SYM['Device:R_Shunt'] = stock('Device','R_Shunt'); SYM['Transistor_FET:CSD18563Q5A'] = stock('Transistor_FET','CSD18563Q5A')
 SYM['carrier:TPS48111LQDGXRQ1'] = custom('TPS48111LQDGXRQ1', [('20','VS',PI),('1','EN/UVLO',I),('3','INP',I),('2','INP_G',I),('4','~{FLT_T}',OC),('5','~{FLT_I}',OC),('7','IMON',P),('8','IWRN',P),('9','TMR',P),('10','DIODE',P),('6','GND',PI)], [('18','CS+',I),('19','ISCP',P),('17','CS-',I),('12','BST',P),('15','PU',P),('14','PD',P),('13','SRC',P),('11','G',O)])
 SYM['carrier:IPT010N08NM5'] = custom('IPT010N08NM5', [('1','G',I)], [('9','D',P),*((str(k),'S',P) for k in range(2,9))])
 SYM['Transistor_FET:CSD19537Q3'] = stock('Transistor_FET','CSD19537Q3')
 LUG = 'MountingHole:MountingHole_5.3mm_M5_Pad'
 def lug(ref, name, at, net): add('Connector_Generic:Conn_01x01', ref, name, at, {'1':net}, LUG)
-TEXT.append((20, 20, '1. BATTERY INPUTS   two XT90-S pigtails on M5 bolts. Both packs share one bus: connect only packs charged to the same voltage'))
-lug('J201','PACK 1 +',(40,45),'VBAT_PACK'); lug('J202','PACK 1 -',(40,60),'GND'); lug('J203','PACK 2 +',(80,45),'VBAT_PACK'); lug('J204','PACK 2 -',(80,60),'GND')
-for k in range(2): add('Device:R_Shunt',f'R{500+k}','0.2mR 1% 10W',(110+35*k,55),{'1':'VBAT_PACK','4':'VBAT_BUS','2':f'SH{k}_P','3':f'SH{k}_N'},'','WSLP5931L2000FEA')
-for k in range(2): add('Device:D_TVS',f'D{200+k}','SMCJ33CA',(190+25*k,55),{'1':'VBAT_BUS','2':'GND'},'Diode_SMD:D_SMC','SMCJ33CA-13-F')
-for k in range(4): C(f'C{500+k}','4.7uF 100V X7S',(240+15*k,55),'VBAT_BUS',s='1210',mpn='CGA6M3X7S2A475K200')
-add('Device:C_Polarized','C504','100uF 63V',(300,55),{'1':'VBAT_BUS','2':'GND'},'Capacitor_SMD:CP_Elec_10x10.5'); FL(200,(315,55),'VBAT_PACK'); FL(201,(330,55),'VBAT_BUS'); FL(202,(345,55),'GND')
-add('Device:Fuse','F200','15A 63V',(365,55),{'1':'VBAT_PACK','2':'LOGIC_BATT'}); add('Connector_Generic:Conn_01x02','J205','TO CARRIER J1',(395,55),{'1':'LOGIC_BATT','2':'GND'},'Connector_AMASS:AMASS_XT30UPB-F_1x02_P5.0mm_Vertical','XT30UPB-F')
-TEXT.append((420, 20, '2. BATTERY MONITOR   INA228 at 0x40, 0.1 mohm total'))
-add('carrier:INA228AIDGSR','U200','INA228AIDGSR',(465,55),{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS','2':'GND','1':'GND','6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA228AIDGSR')
-for k in range(2): R(f'R{502+k}','10R 1%',(420+15*k,88),f'SH{k}_P','BATT_INP'); R(f'R{504+k}','10R 1%',(450+15*k,88),f'SH{k}_N','BATT_INN')   # averages the two shunts
-C('C505','100nF 50V',(480,88),'BATT_INP','BATT_INN'); R('R506','10R 1%',(495,88),'VBAT_PACK','BATT_VBUS'); C('C506','100nF 100V',(510,88),'BATT_VBUS',s='0805'); C('C507','100nF 25V',(525,88),'V3V3_IO')
+TEXT.append((20, 20, '1. BATTERY INPUTS   one XT90-S pigtail per side, M5 bolts. A copper bar J212 to J213 joins the sides, no bar keeps them separate. Joined packs must be at the same voltage'))
+lug('J201','PACK 1 +',(40,45),'VBAT_PACK1'); lug('J202','PACK 1 -',(40,60),'GND'); lug('J203','PACK 2 +',(80,45),'VBAT_PACK2'); lug('J204','PACK 2 -',(80,60),'GND')
+for k in range(2): add('Device:R_Shunt',f'R{500+k}','0.2mR 1% 10W',(110+35*k,55),{'1':f'VBAT_PACK{k+1}','4':f'VBAT_BUS{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'},'','WSLP5931L2000FEA')
+lug('J212','SIDE LINK 1',(185,45),'VBAT_BUS1'); lug('J213','SIDE LINK 2',(185,60),'VBAT_BUS2')
+for k in range(2):
+    v = f'VBAT_BUS{k+1}'
+    add('Device:D_TVS',f'D{200+k}','SMCJ33CA',(215+90*k,55),{'1':v,'2':'GND'},'Diode_SMD:D_SMC','SMCJ33CA-13-F')
+    for i in range(2): C(f'C{500+2*k+i}','4.7uF 100V X7S',(235+15*i+90*k,55),v,s='1210',mpn='CGA6M3X7S2A475K200')
+    add('Device:C_Polarized',f'C{(504,513)[k]}','100uF 63V',(265+90*k,55),{'1':v,'2':'GND'},'Capacitor_SMD:CP_Elec_10x10.5'); FL(200+k,(280+90*k,55),v); FL(210+k,(20+15*k,85),f'VBAT_PACK{k+1}')
+FL(202,(50,85),'GND')
+TEXT.append((420, 20, '2. BATTERY MONITORS   one INA228 per pack, 0x40 and 0x44, 0.2 mohm'))
+for k in range(2):
+    x = 455+85*k; n = f'P{k+1}'
+    add('carrier:INA228AIDGSR',f'U{(200,203)[k]}','INA228AIDGSR',(x,50),{'10':n+'_INP','9':n+'_INN','8':n+'_VBUS','2':'GND','1':'GND' if k == 0 else 'V3V3_IO','6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA228AIDGSR')
+    q = ((502,504,506),(503,505,526))[k]; c = ((505,506,507),(514,515,516))[k]; x = 408+88*k
+    R(f'R{q[0]}','10R 1%',(x,88),f'SH{k}_P',n+'_INP'); R(f'R{q[1]}','10R 1%',(x+14,88),f'SH{k}_N',n+'_INN'); C(f'C{c[0]}','100nF 50V',(x+28,88),n+'_INP',n+'_INN')
+    R(f'R{q[2]}','10R 1%',(x+42,88),f'VBAT_PACK{k+1}',n+'_VBUS'); C(f'C{c[1]}','100nF 100V',(x+56,88),n+'_VBUS',s='0805'); C(f'C{c[2]}','100nF 25V',(x+70,88),'V3V3_IO')
+SYM['Power_Management:LM74700'] = stock('Power_Management','LM74700')
+TEXT.append((20, 152, '3b. CARRIER SUPPLY   from either pack through ideal diodes, so the computer survives the loss of one pack'))
+for k in range(2):
+    x = 50+135*k; v = f'VBAT_PACK{k+1}'
+    add('Power_Management:LM74700',f'U{204+k}','LM74700QDBVRQ1',(x,179),{'1':f'OR{k}_CAP','2':'GND','3':v,'4':'LOGIC_OR','5':f'OR{k}_G','6':v},S6,'LM74700QDBVRQ1')
+    fet(f'Q{210+k}','CSD18563Q5A',(x+45,179),f'OR{k}_G','LOGIC_OR',v,'Package_TO_SOT_SMD:TDSON-8-1','CSD18563Q5A'); C(f'C{517+k}','100nF 25V',(x+75,179),f'OR{k}_CAP',v)
+C('C519','1uF 50V',(285,179),'LOGIC_OR',s='0805'); add('Device:Fuse','F200','15A 63V',(305,179),{'1':'LOGIC_OR','2':'LOGIC_BATT'}); add('Connector_Generic:Conn_01x02','J205','TO CARRIER J1',(335,179),{'1':'LOGIC_BATT','2':'GND'},'Connector_AMASS:AMASS_XT30UPB-F_1x02_P5.0mm_Vertical','XT30UPB-F'); FL(212,(355,179),'LOGIC_OR')
 TEXT.append((20, 105, '3. ARMING PLUG AND STOP SWITCH   two contacts each. Contact 1 reports the loop, contact 2 carries the enable, so opening either one cuts motor power without the carrier logic'))
 add('Connector_Generic:Conn_01x04','J206','ARMING PLUG',(45,135),{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
 add('Connector_Generic:Conn_01x04','J207','STOP SWITCH',(105,135),{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
@@ -618,13 +631,13 @@ gate1('74LVC1G08',208,505,135,{'1':'ARM_EN','2':'DLY','3':'GND','4':'SW_ON','5':
 R('R509','220k 1%',(415,170),'ARM_EN','DLY_RC'); C('C508','2.2uF 16V X7R',(430,170),'DLY_RC',s='0603'); add('Device:D_Schottky','D207','BAT54H',(450,170),{'2':'DLY_RC','1':'ARM_EN'},'Diode_SMD:D_SOD-123','BAT54T1G')
 for k in range(4): C(f'C{509+k}','100nF 25V',(470+13*k,170),'V3V3_IO')
 for k, ch in enumerate('AB'):
-    y = 215+100*k; u, r, c, d, qn, j = 201+k, 510+20*k, 520+20*k, 210+5*k, 200+5*k, 208+2*k
+    y = 230+100*k; u, r, c, d, qn, j = 201+k, 510+20*k, 520+20*k, 210+5*k, 200+5*k, 208+2*k
     n = lambda s: f'{ch}_{s}'
-    TEXT.append((20, y-25, f'{5+k}. MOTOR POWER SWITCH {ch}   ' + ('motors 1 to 4' if ch == 'A' else 'motors 5 to 8') + '. Trips at about 250 A only, retries after about 1.5 s. Precharge through 25 ohm'))
+    TEXT.append((20, y-25, f'{5+k}. MOTOR POWER SWITCH {ch}   ' + ('pack 1, top motors M0 to M3' if ch == 'A' else 'pack 2, bottom motors M4 to M7') + '. Trips at about 250 A only, retries after about 1.5 s. Precharge through 25 ohm'))
     add('carrier:TPS48111LQDGXRQ1',f'U{u}','TPS48111LQDGXRQ1',(60,y+15),{'20':n('VS'),'1':n('UV'),'3':'SW_ON','2':'PRE_ON','4':'PWR_ALERT_N','5':'PWR_ALERT_N','7':'GND','8':'GND','9':n('TMR'),'10':'GND','6':'GND','18':n('CSP'),'19':n('ISCP'),'17':n('CSN'),'12':n('BST'),'15':n('GATE'),'14':n('GATE'),'13':n('OUT'),'11':n('PG')},'','TPS48111LQDGXRQ1')
-    add('Device:R_Shunt',f'R{r}','0.2mR 1% 10W',(125,y),{'1':'VBAT_BUS','4':n('SW'),'2':n('KP'),'3':n('CSN')},'','WSLP5931L2000FEA')
+    add('Device:R_Shunt',f'R{r}','0.2mR 1% 10W',(125,y),{'1':f'VBAT_BUS{k+1}','4':n('SW'),'2':n('KP'),'3':n('CSN')},'','WSLP5931L2000FEA')
     R(f'R{r+1}','100R 1%',(160,y),n('KP'),n('CSP')); R(f'R{r+2}','2.74k 1%',(175,y),n('ISCP'),n('CSN'))
-    R(f'R{r+3}','100R',(190,y),'VBAT_BUS',n('VS')); C(f'C{c}','1uF 100V',(205,y),n('VS'),s='1210'); R(f'R{r+4}','576k 1%',(220,y),n('VS'),n('UV')); R(f'R{r+5}','100k 1%',(235,y),n('UV'),'GND')
+    R(f'R{r+3}','100R',(190,y),f'VBAT_BUS{k+1}',n('VS')); C(f'C{c}','1uF 100V',(205,y),n('VS'),s='1210'); R(f'R{r+4}','576k 1%',(220,y),n('VS'),n('UV')); R(f'R{r+5}','100k 1%',(235,y),n('UV'),'GND')
     C(f'C{c+1}','68nF 25V',(250,y),n('TMR')); C(f'C{c+2}','2.2uF 25V X7R',(265,y),n('BST'),n('OUT'),s='0603'); FL(204+2*k,(280,y),n('VS'))
     for i in range(4):   # four in parallel: about 0.9 W each at 100 A
         add('carrier:IPT010N08NM5',f'Q{qn+(0,1,3,4)[i]}','IPT010N08NM5ATMA1',(340+75*(i%2),y+5+45*(i//2)),{'1':n(f'G{i}'),'9':n('SW'),**{str(p):n('OUT') for p in range(2,9)}},'Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1','IPT010N08NM5ATMA1')
@@ -669,7 +682,7 @@ def build(name):
         if re.search(r'Conn_01x0[2-4]$', sym): r, v = -max(ys)-3, -min(ys)+4
         if sym.endswith('Conn_01x01'): r, v = -4, 4
         if 'TVS_Dual' in sym: r, v = -7, -4.5
-        if ref in ('U29','U30','U42','U46','U82','U84','U91','U103','U104','U105','U106','U124','U134','U206','U207','U208','U209'): lx = 14; r = -max(ys) - 3   # pins on the top edge
+        if ref in ('U29','U30','U42','U46','U82','U84','U91','U103','U104','U105','U106','U124','U134','U204','U205','U206','U207','U208','U209'): lx = 14; r = -max(ys) - 3   # pins on the top edge
         if sym == 'Power_Management:TPS26630RGE': lx = 18; r, v = -24, 24
         if ref.startswith('TP'): r, v = -7, 8
         hide = ' hide' if ref[0] == '#' or ref.startswith('TP') else ''

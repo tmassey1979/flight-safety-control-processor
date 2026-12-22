@@ -95,8 +95,8 @@ moving-base application note. It needs **L1/L2** antennas, not L1/L5.
 | 1.8 V bank supplies | One TPS628503 buck per bank (`V1V8_A` for bank 64, `V1V8_B` for bank 65), same circuit as the 3.3 V supply, enabled when `V3V3_IO` is good: calculated 1.777 to 1.829 V at 0.3 A, inside the K26 window of 1.764 to 1.854 V. Small LDOs were rejected: worst case 1.749 V (TLV75718) and 1.760 V (TPS7A2018 in SOT-23) |
 | ASM330LHHX | Core 3.3 V, I/O 1.8 V directly from bank 65, no level shifter |
 | PMW3901 | Core and I/O both at 1.9 V from a fixed TLV75719 (calculated 1.871 to 1.928 V). Its I/O supply may not be below its core supply, and the core needs at least 1.8 V, so a 1.8 V rail with tolerance is too low. Starts after the bank supply. `flow_rst_n` is pulled low until the FPGA drives it. SPI 2 MHz maximum |
-| INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. 2.2 k pull-ups to `V1V8_B`. Address 0x40, on the FPGA bus only. Measured ahead of the arming switch, so the pack stays visible while disarmed |
-| Battery shunt | Two Vishay WSLP5931L2000FEA in parallel, 0.1 mohm total, 10 W each. 200 A reads 20 mV. Use the INA228 40.96 mV range, full scale about 410 A. See [k26-carrier-motor-power.md](k26-carrier-motor-power.md) |
+| INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. 2.2 k pull-ups to `V1V8_B`. One per pack at 0x40 and 0x44, on the FPGA bus only. Measured ahead of the arming switch, so the pack stays visible while disarmed |
+| Battery shunts | One Vishay WSLP5931L2000FEA per pack, 0.2 mohm, 10 W. 100 A reads 20 mV. Use the INA228 40.96 mV range, full scale about 205 A. See [k26-carrier-motor-power.md](k26-carrier-motor-power.md) |
 | Housekeeping I2C | INA226 0x41, 0x42, 0x44, 0x45, 0x46 (1V8_A), 0x47 (1V8_B), TMP117 0x48 (IMUs), 0x49 (power stage) |
 
 The two IMUs and two barometers were also drawn separately in Flux by its agent, which checked the pins against the makers' data sheets.
