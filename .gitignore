@@ -8,3 +8,7 @@ build/
 *.egg-info/
 .coverage
 htmlcov/
+
+# .NET build output
+bin/
+obj/

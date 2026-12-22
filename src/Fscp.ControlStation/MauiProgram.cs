@@ -8,6 +8,7 @@ public static class MauiProgram
         builder.UseMauiApp<App>();
         builder.Services.AddSingleton<PhoneSensorService>();
         builder.Services.AddSingleton<SimulationTelemetryService>();
+        builder.Services.AddSingleton<ChipEmulatorService>();
         builder.Services.AddSingleton<AppShell>();
         return builder.Build();
     }
