@@ -15,7 +15,7 @@ from fscp.flight.sim import new_flight, run
 import dataclasses
 
 from fscp.flight.terrain import TerrainMap
-from fscp.flight.vehicle import FIRST_BUILD_8, SUBSCALE_PRESETS, Cylinder, VehicleParams
+from fscp.flight.vehicle import FIRST_BUILD_8, FIRST_BUILD_COAX, SUBSCALE_PRESETS, Cylinder, VehicleParams
 
 DT = 0.002
 
@@ -725,3 +725,36 @@ class FirstBuildTests(unittest.TestCase):
                          setup=lambda m, v, s: s.failed.add("radar"))
         self.assertTrue(r.status.obstacle_sensors_fitted)
         self.assertLess(max(math.hypot(x.v[0], x.v[1]) for x in r.samples), 1.3)
+
+
+class CoaxFirstBuildTests(unittest.TestCase):
+    """Owner, 2026-12-22: 8 motors stacked top and bottom on 4 arms (COAX_X8), with lower
+    rotors 20 % weaker than commanded (unknown to the controller)."""
+    def _fail(self, motors):
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            if abs(t - 6.0) < DT / 2:
+                v.failed = frozenset(motors)
+                for i in motors:
+                    m.report_motor_failure(i)
+        return fly(22.0, script, params=FIRST_BUILD_COAX)
+
+    def test_hover_with_weaker_lower_rotors(self):
+        m, v, s, r = fly(12.0, goto((0.0, 0.0, -5.0)), params=FIRST_BUILD_COAX)
+        end = [x for x in r.samples if x.t > 9.0]
+        self.assertLess(max(abs(x.p[2] + 5.0) for x in end), 0.3)
+        self.assertLess(max(tilt_deg(x.q) for x in end), 3.0)
+
+    def test_any_single_motor_loss_lands_normally(self):
+        for fm in range(8):
+            m, v, s, r = self._fail({fm})
+            self.assertEqual(r.status.mode, Mode.DISARMED, fm)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0, fm)
+
+    def test_losing_a_whole_arm_still_lands_with_a_hard_transient(self):
+        # Three arms of counter-rotating pairs keep roll, pitch, yaw and thrust authority.
+        # Measured: about 25 deg transient tilt and 3.5 m drift.
+        for arm in range(4):
+            m, v, s, r = self._fail({arm, arm + 4})
+            self.assertEqual(r.status.mode, Mode.DISARMED, arm)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 35.0, arm)

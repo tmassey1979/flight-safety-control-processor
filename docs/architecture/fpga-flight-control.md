@@ -78,6 +78,13 @@ The throttle limit holds each motor inside the maker's best-efficiency rpm range
 
 The first build uses Tarot 5008 340KV motors on 15x5.5 props, with about 2.2 kg of max thrust per motor. It weighs 8.5 kg, has thrust/weight about 2.1, and uses MicoAir 55A AM32 4-in-1 ESCs. These are the sizing thread's estimates, held in `FIRST_BUILD_8`. Simulated loss of any one motor: about 1 deg of transient tilt, 0.07 m of drift, and a normal landing at 0.7 m/s. After the loss, each remaining motor needs about 55 % of its thrust to hover. Hover holds across a motor time constant of 0.03 to 0.10 s.
 
+**Frame update (owner, 2026-12-22): printed frame with aluminium arms, then 8 motors stacked top and bottom on 4 arms.** The `COAX_X8` layout was already in the mixer, ROM tables and RTL vectors. Motor order: 0 to 3 are the top motors at 45, 135, 225 and 315 deg. 4 to 7 are the bottom motors under them, each spinning opposite to the motor above. The preset is `FIRST_BUILD_COAX`: 8.9 kg, motors at 0.529 m. The lower rotors are assumed to give 80 % of commanded thrust in the upper wake, and the controller is not told this. Mass, arm radius and inertia are placeholders until the frame and sizing threads redo them. Simulated results:
+- Hover holds within 0.05 m.
+- Losing any one motor gives about 2 deg of tilt and 0.14 m of drift, then a normal landing.
+- Losing a whole arm (both motors) still lands. The three remaining counter-rotating pairs keep authority on all four axes, with about 25 deg of transient tilt and 3.5 m of drift.
+
+The flat 8-arm preset (`FIRST_BUILD_8`) was also updated for the printed frame: 8.9 kg, 0.529 m radius, inertia estimated from the frame files. It still loses any one motor with about 1 deg of tilt.
+
 **No radar pods on the first flights.** `obstacle_sensors_fitted = False` is a deliberate configuration. Arming logs "NO OBSTACLE SENSORS FITTED", and every status carries the flag, so the app can show it. The obstacle limiter is then off, with no 1 m/s blind cap. If the pods are fitted but go silent, that is still a fault: the 1 m/s cap applies. F-014 applies again once the pods are fitted. Motor speed may have to come back over bidirectional DShot on the `esc_cmd` wires, because the 4-in-1 boards list no telemetry pad. The carrier thread is handling the gate for that.
 
 ## 3b. When `esc_refresh` stops (output gate heartbeat, ADR 0007, ADR 0010)

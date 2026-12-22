@@ -26,6 +26,9 @@ class VehicleParams:
     k_m: float = 0.016            # yaw torque per newton of thrust [m]
     motor_tau: float = 0.025      # s, first-order motor response
     drag: float = 0.25            # N per (m/s), linear body drag
+    # Real thrust per commanded newton, per motor (e.g. a lower coaxial rotor in the upper
+    # rotor's wake). The controller does NOT know this; it must cope. None = all 1.0.
+    thrust_eff: tuple | None = None
 
 
 @dataclass
@@ -64,10 +67,12 @@ class Vehicle:
         for i, cmd in enumerate(commands):
             target = 0.0 if i in self.failed else vm.clip(cmd, 0.0, p.t_max)
             s.thrusts[i] += a_m * (target - s.thrusts[i])
-        total = sum(s.thrusts)
-        roll = sum(-m.y * t for m, t in zip(self.motors, s.thrusts))
-        pitch = sum(m.x * t for m, t in zip(self.motors, s.thrusts))
-        yaw = sum(m.spin * p.k_m * t for m, t in zip(self.motors, s.thrusts))
+        eff = p.thrust_eff or (1.0,) * len(s.thrusts)
+        real = [t * e for t, e in zip(s.thrusts, eff)]
+        total = sum(real)
+        roll = sum(-m.y * t for m, t in zip(self.motors, real))
+        pitch = sum(m.x * t for m, t in zip(self.motors, real))
+        yaw = sum(m.spin * p.k_m * t for m, t in zip(self.motors, real))
 
         thrust_world = vm.q_rotate(s.q, (0.0, 0.0, -total))
         drag = vm.scale(s.v, -p.drag)
@@ -203,10 +208,22 @@ SUBSCALE_PRESETS = {
 # Throttle limit per layout as a fraction of full-throttle thrust, for the ESC output stage.
 SUBSCALE_THROTTLE_LIMIT = {4: (6000 / 6860) ** 2, 6: (6000 / 6860) ** 2, 8: (7000 / 7502) ** 2}
 
-# First build after the owner's cost cuts (2026-12-22): Tarot 5008 340KV, 15x5.5 props, two 6S
-# 10 Ah packs, MicoAir 55A AM32 4-in-1 ESCs. Sizing-thread ESTIMATES: 8.5 kg, about 2.2 kg max
-# thrust per motor (thrust/weight about 2.1). Inertia scaled from the 8-motor preset. k_m and
-# motor_tau are placeholders.
-FIRST_BUILD_8 = VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.5, arm=0.525,
-                              inertia=(0.30, 0.30, 0.56), t_max=2.2 * _G, k_m=0.018,
+# First build (owner, 2026-12-22): printed frame with 1 inch aluminium arms, motor radius 0.529 m
+# (frame.py RM), Tarot 5008 340KV, 15x5.5 props, two 6S 10 Ah packs, MicoAir 55A AM32 4-in-1 ESCs.
+# Sizing-thread ESTIMATES: 8.9 kg, about 2.2 kg max thrust per motor (thrust/weight about 2.0).
+# Inertia is a point-mass estimate from the frame files: about 0.23 kg per motor station at
+# 0.529 m, 92 g arms, 6.3 kg centre body. Arm bending mode about 37 Hz (frame README), well
+# above the 18 rad/s rate loop. k_m and motor_tau are placeholders.
+FIRST_BUILD_8 = VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.9, arm=0.529,
+                              inertia=(0.34, 0.34, 0.66), t_max=2.2 * _G, k_m=0.018,
                               motor_tau=0.06, drag=0.9)
+
+# Owner, 2026-12-22: first build as 8 motors stacked top and bottom on 4 arms (coaxial X8,
+# mixer layout COAX_X8: motors 0-3 top at 45/135/225/315 deg, 4-7 bottom under them, each
+# pair counter-rotating). Same motors, props and packs as FIRST_BUILD_8. Lower rotors assumed
+# to give 80 % of commanded thrust in the upper wake (unknown to the controller). Mass and
+# arm radius are placeholders until the frame and sizing threads redo them.
+FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.9, arm=0.529,
+                                 inertia=(0.26, 0.26, 0.48), t_max=2.2 * _G, k_m=0.018,
+                                 motor_tau=0.06, drag=0.9,
+                                 thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.8, 0.8, 0.8, 0.8))
