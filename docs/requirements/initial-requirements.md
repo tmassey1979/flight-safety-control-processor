@@ -10,6 +10,8 @@ Preliminary requirements for architecture research and offline simulation only. 
 - 2026-12-22 (owner: "if the radio link drops it should continue its mission as planned ... if it never comes back it finishes its mission and returns home"): F-015 and S-013 added. Later the same day the owner added backup pilot control over 915 MHz (F-015: link loss means both links lost) and set the maximum altitude to 400 ft above takeoff, raised only by a valid waiver entered in the app (S-013). Ground elevation data added: the ceiling follows the lowest nearby ground, and mission legs, "fly here" and the return keep a 30 m clearance above the highest ground (S-013).
 - 2026-12-22 (owner cost cuts): the first flights have no radar pods, so "no obstacle sensors fitted" is an explicit, visible configuration (F-014 applies again when the pods are fitted). No requirement text changed.
 
+- 2026-12-22 (owner: "Yes" to battery levels in the telemetry): the F-015/S-013 state frame on `rc_tx` is defined (fpga-flight-control.md section 3d). It carries per-pack voltage, current and charge, the low-battery state and the time until the return trigger. No requirement text changed.
+
 ## System-level goals
 
 | ID | Requirement | Verification |

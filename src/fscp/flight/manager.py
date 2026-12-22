@@ -50,6 +50,16 @@ class Mode(Enum):
     RETURN = "return"           # return home at return altitude, then LAND (F-015, S-013)
 
 
+class BatteryState(Enum):
+    """Low-battery state for telemetry, worst first reached this flight (S-013). Values are the
+    wire codes in the state frame (telemetry.py)."""
+    OK = 0
+    LOW = 1          # within 10 points of the return trigger: warning only
+    RETURN = 2       # heading home on the battery reserve
+    LAND = 3         # below the land threshold: landing where it is
+    PACK_LOST = 4    # a pack dropped out
+
+
 class Decision(Enum):
     ACCEPT = "accept"
     CONSTRAIN = "constrain"
@@ -171,6 +181,10 @@ class FlightManager:
         self.t_cap = vehicle.t_max           # per-motor thrust cap (lowered on single-pack operation)
         self.packs_ok = 2
         self.pack_charge: dict[int, float] = {}
+        self.pack_volts: dict[int, float] = {}       # INA228 bus voltage per pack [V]
+        self.pack_amps: dict[int, float] = {}        # INA228 current per pack [A], + = discharging
+        self.last_saturated = False
+        self.battery_state = BatteryState.OK         # latched worst state this flight (telemetry)
 
     # ------------------------------------------------------------------ commands
     def link_up(self, link: int) -> bool:
@@ -207,6 +221,17 @@ class FlightManager:
         self.battery = fraction
         self.battery_hist.append((self.t, fraction))
         self.battery_hist = [h for h in self.battery_hist if self.t - h[0] <= 20.0]
+
+    def pack_update(self, pack: int, volts: float, amps: float, charge: float | None = None) -> None:
+        """One INA228 reading for a pack (1 = 0x40, 2 = 0x44). Telemetry only, except that the
+        charge, when given, feeds battery_update like any other charge estimate."""
+        self.pack_volts[pack], self.pack_amps[pack] = volts, amps
+        if charge is not None:
+            self.battery_update(charge, pack)
+
+    def _battery_state(self, s: "BatteryState") -> None:
+        if s.value > self.battery_state.value:
+            self.battery_state = s
 
     def load_mission(self, waypoints) -> tuple[bool, str]:
         """Load the mission table (from the A53 over AXI, before arming). The whole mission is
@@ -354,6 +379,7 @@ class FlightManager:
             self._event("arm refused (no RC link)")   # link lost before takeoff: stay on the ground
             return False
         self.mode, self.reason = Mode.FLY, "armed"
+        self.battery_state = BatteryState.OK
         self._flight_ceiling = self.ceiling(self.env.max_flight_time)
         self.link_was_ok = True
         self.hold_p, self.hold_yaw = x.p, vm.q_to_euler(x.q)[2]
@@ -395,6 +421,7 @@ class FlightManager:
         if packs_ok >= self.packs_ok:
             return
         self.packs_ok = packs_ok
+        self._battery_state(BatteryState.PACK_LOST)
         frac = self._single_pack_cap()
         self._event(f"battery pack lost ({packs_ok} left): thrust capped at {frac:.0%} "
                     f"for {self.env.single_pack_current_a:.0f} A total")
@@ -587,11 +614,15 @@ class FlightManager:
         e = self.env
         if self.battery < e.battery_land and self.mode is not Mode.LAND:
             self._set_mode(Mode.LAND, "battery_critical")
+            self._battery_state(BatteryState.LAND)
             return
         if self.mode is Mode.HOLD_LEVEL or not x.position_valid:
             return                       # cannot navigate home without position: GNSS rules apply
+        if self.battery < e.battery_reserve + self._return_cost(x) + 0.10:
+            self._battery_state(BatteryState.LOW)   # warning: 10 points before the return trigger
         if self.mode is not Mode.RETURN and self.battery < e.battery_reserve + self._return_cost(x):
             self._set_mode(Mode.RETURN, "battery_return_reserve")
+            self._battery_state(BatteryState.RETURN)
         elif self.mode is not Mode.RETURN and math.hypot(x.p[0], x.p[1]) > e.geofence_radius + 5.0:
             self._set_mode(Mode.RETURN, "geofence_breach")
         elif self.mode is Mode.FLY and not ok:
@@ -600,12 +631,27 @@ class FlightManager:
             else:
                 self._set_mode(Mode.RETURN, "rc_link_lost")
 
+    def drain_rate(self) -> float | None:
+        """Charge fraction used per second over the last 20 s; None until 5 s of history."""
+        if len(self.battery_hist) < 2 or self.battery_hist[-1][0] - self.battery_hist[0][0] < 5.0:
+            return None
+        (t0, b0), (t1, b1) = self.battery_hist[0], self.battery_hist[-1]
+        return max(0.0, (b0 - b1) / (t1 - t0))
+
+    def time_to_return(self) -> float | None:
+        """Telemetry: seconds until the battery return trigger at the present drain rate
+        (0 once reached). None when unknown (no drain history or no drain)."""
+        rate = self.drain_rate()
+        if not rate:
+            return None
+        margin = self.battery - self.env.battery_reserve - self._return_cost(self.est.x)
+        return max(0.0, margin / rate)
+
     def _return_cost(self, x) -> float:
         """Battery fraction needed to fly home and land, from the measured drain rate."""
-        if len(self.battery_hist) < 2 or self.battery_hist[-1][0] - self.battery_hist[0][0] < 5.0:
+        rate = self.drain_rate()
+        if rate is None:
             return 0.0
-        (t0, b0), (t1, b1) = self.battery_hist[0], self.battery_hist[-1]
-        rate = max(0.0, (b0 - b1) / (t1 - t0))
         e = self.env
         climb = max(0.0, e.return_alt + x.p[2]) / e.max_climb
         t_home = climb + math.hypot(x.p[0], x.p[1]) / e.cruise_speed + max(e.return_alt, -x.p[2]) / e.land_speed
@@ -676,6 +722,7 @@ class FlightManager:
         self.events.append(f"{self.t:8.3f}s {text}")
 
     def _status(self, out: ControlOutput | None, sat: bool = False) -> ManagerStatus:
+        self.last_saturated = sat
         return ManagerStatus(self.mode, self.reason, self.last_decision, self.last_decision_reason,
                              out, self.est.x, sat, events=self.events,
                              obstacle_sensors_fitted=self.ctrl.c.obstacle_sensors_fitted)
