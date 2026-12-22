@@ -20,7 +20,7 @@ Rules enforced (the script fails if any is broken):
   3. Signals marked clock/timing-capture go on HDGC (global clock) pins.
   4. Redundant channel pairs (..._A / ..._B) are on different banks, so a
      single bank supply or VCCO fault cannot take out both.
-  5. No pin is used twice; no actuator or motor-command signal exists
+  5. No pin is used twice; actuator signals exist only in the output-authority group (ADR 0007)
      (FSCP-S-005): every output is a sensor-bus control or a status line.
 
 Usage:
@@ -169,6 +169,17 @@ LANE_SIGNALS = [
     ("lane_id[2]", "in",  66, False, "", "Lane identity", "board strap; odd parity: valid codes [2:0] = 001, 010, 100 only (open wire reads 1)"),
 ]
 
+# Added 2026-12-22: the output-authority group for the subscale vehicle (ADR 0007, ADR 0013,
+# FSCP-S-005, S-008 to S-010). Bank 45, 3.3 V. These go ONLY through the carrier's hardware
+# output gate, which the arm switch and emergency stop control in hardware; the FPGA
+# reads arm/e-stop state back on disc_in[0]/disc_in[1]. Phase 4, so no earlier pin moves.
+# The crewed stage replaces these with the vote_tx links (ADR 0012).
+OUTPUT_AUTHORITY_SIGNALS = [
+    *[(f"esc_cmd[{i}]", "out", 45, False, "", "Output authority", f"motor {i} command (DShot) to the hardware output gate" if i == 0 else f"motor {i}") for i in range(8)],
+    ("esc_refresh", "out", 45, False, "", "Output authority", "heartbeat toggle; the hardware gate opens only while it toggles (FPGA hung or unconfigured = outputs blocked)"),
+]
+OUTPUT_AUTHORITY_PORTS = {s[0] for s in OUTPUT_AUTHORITY_SIGNALS}
+
 HD_BANKS = {43, 44, 45}
 HP_BANKS = {64, 65, 66}
 PL_BANKS = HD_BANKS | HP_BANKS
@@ -204,7 +215,7 @@ def allocate(som, pkg):
     # Two phases so later additions never move an earlier assignment. Within a phase,
     # clock-capable (GC) signals go first so they get the scarce GC pins. A GC request in
     # the second phase falls back to a plain pin (flagged) if its bank has no GC pin left.
-    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS)):
+    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS), (4, OUTPUT_AUTHORITY_SIGNALS)):
         # differential pairs first in phase 3, so they get whole IO pairs
         for sig in sorted(signals, key=lambda s: (not s[1].endswith("_diff"), not s[3])):
             port, direction, bank, gc, chan, iface, note = sig
@@ -240,7 +251,7 @@ def allocate(som, pkg):
             pool.remove(pick)
             plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
                              pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
-    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS)}
+    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS + OUTPUT_AUTHORITY_SIGNALS)}
     def key(p):
         base = p["port"][:-2] if p.get("diff") else p["port"].removesuffix("_nspare")
         return (order[base], p["port"])
@@ -257,7 +268,11 @@ def check(plan, som, pkg):
         if p["gc"]:
             assert re.search(r"_(HD)?GC(_|$)", p["pin_name"]), f"{p['port']}: needs a GC pin"
         # ESC outputs are added later as a separate reviewed output-authority group (ADR 0007).
-        assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), "actuator signal"
+        # actuator outputs exist only as the reviewed output-authority group (ADR 0007), all on one bank
+        if p["port"] in OUTPUT_AUTHORITY_PORTS:
+            assert p["dir"] == "out" and p["bank"] == 45, "output-authority group must be bank 45 outputs"
+        else:
+            assert not re.search(r"motor|esc|pwm|actuat|servo", p["port"], re.I), f"actuator signal outside the output-authority group: {p['port']}"
         if p.get("diff"):
             mate = next(q for q in plan if q["port"] == p["port"][:-1] + ("n" if p["port"].endswith("p") else "p"))
             assert re.search(r"_L(\d+)", p["pin_name"]).group(1) == re.search(r"_L(\d+)", mate["pin_name"]).group(1), \
