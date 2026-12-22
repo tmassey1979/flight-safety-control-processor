@@ -164,7 +164,7 @@ The refresh generator is a separate small block that watches the mixer's command
 
 **Two pilot links (owner, 2026-12-22).** The primary link is `rc_rx` (2.4 GHz). The backup is `rc2_rx` (915 MHz). The primary has priority while it is healthy. The backup takes control when the primary is lost, or when the backup pilot sets the take-over switch on its own channel. Releasing the switch gives control back to a healthy primary. Either pilot's kill switch cuts the motors in hardware. The link-loss behaviour in the table above starts only when **both** links are lost. Each CRSF parser drops any frame that fails its CRC: the backup receiver prints boot text on the same line at power-up. Missing frames for `rc_timeout` (1 s) count as signal loss on that link.
 
-**Ground station "fly here" (approved by the owner, 2026-12-22).** A `goto` request is checked by the governor like any setpoint: geofence, ceiling and staleness on arrival. Once accepted, the target is latched, so it needs no repeating. Any newer request replaces it, including stick movement. It is rejected while both links are lost. Its telemetry goes back on `rc_tx`: an obstacle summary (8 sectors plus up and down, about 16 B at 10 Hz) and a state frame (about 32 B at 5 Hz). The transmitter reads only a status snapshot, so it cannot affect the control path, and stale sectors are sent as unknown.
+**Ground station "fly here" (approved by the owner, 2026-12-22).** A `goto` request is checked by the governor like any setpoint: geofence, ceiling and staleness on arrival. Once accepted, the target is latched, so it needs no repeating. Any newer request replaces it, including stick movement. It is rejected while both links are lost. Its telemetry goes back on `rc_tx`: an obstacle summary (8 sectors plus up and down, about 16 B at 10 Hz) and a state frame (42 B at 5 Hz, section 3d). The transmitter reads only a status snapshot, so it cannot affect the control path, and stale sectors are sent as unknown.
 
 **Lost-link time limit:** none (owner, 2026-12-22: "finish the mission").
 
@@ -196,6 +196,35 @@ The PL refuses the waiver if it is malformed, outside its dates, or loaded witho
 The floor applies to mission legs, "fly here" and the return, not to takeoff, landing or manual stick flight. The map is bare ground: trees taller than the clearance and buildings are only seen by the obstacle sensors, which still lead.
 
 **Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
+
+## 3d. State frame on `rc_tx`: battery and status telemetry (FSCP-F-015, S-013; owner, 2026-12-22)
+
+The owner asked for battery levels on the ground. The state frame carries them, with position, mode and link state. It is a fixed 42-byte, little-endian payload sent at 5 Hz. The radio wraps it (a CRSF custom frame on the primary link). Bytes 0 to 39 are self-contained so that a satellite message can reuse them unchanged, with its signature in place of the CRC. The reference encoder and decoder are `src/fscp/flight/telemetry.py`.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 1 | version (1) |
+| 1 | 1 | mode: 0 disarmed, 1 fly, 2 hold level, 3 land, 4 motors off, 5 mission, 6 return |
+| 2 | 1 | flags: b0 armed, b1 position valid, b2 altitude valid, b3 link 1 up, b4 link 2 up, b5 obstacle sensors fitted, b6 mixer saturated, b7 motor failed |
+| 3 | 1 | battery state: 0 OK, 1 low (within 10 points of the return trigger), 2 returning on the reserve, 3 landing (below 10%), 4 pack lost. The worst state reached is held for the flight and resets at arming |
+| 4 | 2 | u16 seconds since power-on |
+| 6 | 8 | i32 north and i32 east of home [0.1 m] |
+| 14 | 2 | i16 height above takeoff [0.1 m] |
+| 16 | 6 | i16 velocity north, east, down [cm/s] |
+| 22 | 2 | u16 heading [0.01 deg] |
+| 24 | 2 | u8 current waypoint, u8 waypoints loaded |
+| 26 | 1 | u8 charge used for decisions, the lowest pack [%] (255 unknown) |
+| 27 | 1 | u8 packs OK |
+| 28 | 5 | pack 1 (INA228 0x40): u16 voltage [10 mV], i16 current [0.1 A, + discharging], u8 charge [%] |
+| 33 | 5 | pack 2 (INA228 0x44): same |
+| 38 | 2 | u16 seconds until the battery return trigger at the present drain rate (0 reached, 0xFFFF unknown) |
+| 40 | 2 | u16 CRC-16/CCITT-FALSE over bytes 0 to 39 |
+
+A missing reading is sent as 0xFFFF (voltage), -32768 (current) or 255 (charge). The ground drops any frame with the wrong length, version or CRC. The transmitter reads only a status snapshot, so it cannot change flight state. The time-to-return uses the same 20-second drain rate as the return decision, so it is only as good as the charge estimate.
+
+**Home frame (16 B).** Position in the state frame is relative to home, so a handheld that joins late or restarts also needs home. It is sent at arming and every 30 s: byte 0 is 0x81 (home frame, version 1); byte 1 is flags (b0 home set); then i32 latitude and i32 longitude in 1e-7 degrees, i32 altitude above mean sea level in cm, and a CRC-16 over bytes 0 to 13. Home is latched from the GNSS fix while disarmed and cannot move in flight.
+
+**Rates.** Rates are settable. The long-range radio setting carries only about 50 to 115 bytes per second down (ExpressLRS telemetry bandwidth table), so the long-range preset sends the state frame at 1 Hz, the home frame every 30 s and no obstacle summary: about 43 bytes per second. The short-range preset is 5 Hz state and 10 Hz obstacle summary. Each frame is built when its slot comes up, so the newest data is always sent and nothing queues.
 
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)
 

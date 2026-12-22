@@ -29,7 +29,7 @@ def fly(duration, script, seed=1, params=None, failed_motors=frozenset(), setup=
     def on_step(t, m, v, s):
         if rc(t) and every(t, 0.02):          # CRSF frames at 50 Hz while the link is up
             m.rc_frame(t)
-        if every(t, 0.1):
+        if every(t, 0.1) and battery(t) is not None:     # None: the script feeds pack readings
             m.battery_update(battery(t))
         if abs(t - 0.2) < DT / 2:
             m.arm()
@@ -883,3 +883,109 @@ class HexFirstBuildTests(unittest.TestCase):
         for group in ((0, 2, 4), (1, 3, 5), (0, 1, 2), (3, 4, 5)):
             with self.assertRaises(LayoutError):
                 Mixer(Layout.HEX_X, 0.5, 0.018, 29.4, 6, frozenset(group))
+
+
+class StateFrameTests(unittest.TestCase):
+    """State frame on rc_tx (F-015, S-013): per-pack voltage/current/charge and battery state."""
+
+    def test_crc_check_value(self):
+        from fscp.flight.telemetry import crc16
+        self.assertEqual(crc16(b"123456789"), 0x29B1)
+
+    def test_battery_drain_shows_in_frames_warning_then_return(self):
+        from fscp.flight.manager import BatteryState
+        from fscp.flight.telemetry import FRAME_LEN, decode_state, encode_state
+        frames = []
+
+        def script(t, m, v, s):
+            goto((60.0, 0.0, -10.0))(t, m, v, s)
+            if every(t, 0.1):
+                charge = max(0.0, 0.55 - t / 300.0)        # draining, both packs
+                for pack, amps in ((1, 42.0), (2, 40.5)):
+                    m.pack_update(pack, 21.0 + 4.2 * charge, amps, charge)
+            if every(t, 0.2):                              # 5 Hz
+                frames.append(encode_state(m))
+
+        m, v, s, r = fly(95.0, script, params=FIRST_BUILD_HEX, battery=lambda t: None)
+        self.assertTrue(all(len(f) == FRAME_LEN for f in frames))
+        dec = [decode_state(f) for f in frames]
+        self.assertTrue(all(d is not None for d in dec))
+        states = [d["battery_state"] for d in dec]
+        self.assertIn(BatteryState.LOW, states)
+        self.assertIn(BatteryState.RETURN, states)
+        self.assertLess(states.index(BatteryState.LOW), states.index(BatteryState.RETURN))
+        mid = dec[len(dec) // 3]
+        self.assertAlmostEqual(mid["packs"][0]["amps"], 42.0)
+        self.assertAlmostEqual(mid["packs"][1]["amps"], 40.5)
+        self.assertGreater(mid["packs"][0]["volts"], 21.0)
+        self.assertEqual(mid["charge_pct"], min(p["charge_pct"] for p in mid["packs"]))
+        self.assertGreater(max(d["north_m"] for d in dec), 5.0)
+        ttr = [d["time_to_return_s"] for d in dec]
+        self.assertIsNone(ttr[0])                                   # no drain history yet
+        first_return = states.index(BatteryState.RETURN)
+        self.assertGreater(ttr[first_return - 25], 0)               # counting down before it
+        self.assertLessEqual(ttr[first_return], 1)
+
+    def test_corrupt_or_short_frames_are_dropped(self):
+        from fscp.flight.telemetry import decode_state, encode_state
+        m, v, s = new_flight(FIRST_BUILD_HEX)
+        f = bytearray(encode_state(m))
+        self.assertIsNotNone(decode_state(bytes(f)))
+        d = decode_state(bytes(f))
+        self.assertIsNone(d["packs"][0]["volts"])   # no reading yet
+        f[30] ^= 0x01
+        self.assertIsNone(decode_state(bytes(f)))
+        self.assertIsNone(decode_state(bytes(f[:-1])))
+
+    def test_critical_charge_reports_land(self):
+        from fscp.flight.manager import BatteryState
+        from fscp.flight.telemetry import decode_state, encode_state
+        frames = []
+
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            if every(t, 0.1):
+                m.pack_update(1, 21.4, 30.0, 0.05 if t > 6.0 else 0.9)
+            if every(t, 0.2):
+                frames.append(decode_state(encode_state(m)))
+
+        fly(9.0, script, params=FIRST_BUILD_HEX, battery=lambda t: None)
+        self.assertEqual(frames[-1]["battery_state"], BatteryState.LAND)
+        self.assertEqual(frames[-1]["mode"], Mode.LAND)
+        self.assertEqual(frames[-1]["packs"][0]["charge_pct"], 5)
+
+    def test_pack_loss_is_reported(self):
+        from fscp.flight.manager import BatteryState
+        from fscp.flight.telemetry import decode_state, encode_state
+        m, v, s = new_flight(FIRST_BUILD_HEX)
+        m.report_battery_packs(1)
+        d = decode_state(encode_state(m))
+        self.assertEqual(d["battery_state"], BatteryState.PACK_LOST)
+        self.assertEqual(d["packs_ok"], 1)
+
+    def test_home_frame_and_long_range_rates(self):
+        from fscp.flight.telemetry import (HOME_LEN, LONG_RANGE, TelemetryTx, decode_home, decode_state)
+        tx, sent = TelemetryTx(LONG_RANGE), []
+
+        def setup(m, v, s):
+            m.set_home(38.6270001, -90.1994042, 142.5)
+
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            sent.extend((t, f) for f in tx.poll(t, m))
+
+        m, v, s, r = fly(65.0, script, params=FIRST_BUILD_HEX, setup=setup)
+        homes = [(t, decode_home(f)) for t, f in sent if len(f) == HOME_LEN]
+        states = [(t, decode_state(f)) for t, f in sent if len(f) != HOME_LEN]
+        self.assertTrue(all(h["home_set"] for _, h in homes))
+        self.assertAlmostEqual(homes[0][1]["lat_deg"], 38.6270001, places=6)
+        self.assertAlmostEqual(homes[0][1]["lon_deg"], -90.1994042, places=6)
+        self.assertAlmostEqual(homes[0][1]["alt_msl_m"], 142.5)
+        self.assertTrue(any(abs(t - 0.2) < 0.01 for t, _ in homes))      # sent at arming
+        self.assertEqual(len([1 for t, _ in homes if t > 1.0]), 2)        # then every 30 s
+        self.assertTrue(all(d is not None for _, d in states))
+        self.assertAlmostEqual(len(states) / 65.0, 1.0, delta=0.05)      # 1 Hz on long range
+        bytes_per_s = sum(len(f) for _, f in sent) / 65.0
+        self.assertLess(bytes_per_s, 52.0)       # fits the slowest long-range downlink
+        m.set_home(0.0, 0.0, 0.0)                                         # ignored in flight
+        self.assertEqual(m.home[0], 38.6270001)
