@@ -33,6 +33,8 @@ class VehicleParams:
     eff_config: tuple | None = None
     # Battery current per motor at full commanded thrust, A (current ~ (thrust fraction)^1.5).
     motor_current_full_a: float = 25.0
+    # Separate packs: pack number -> motors it feeds. None = packs share one bus.
+    pack_motors: dict | None = None
 
 
 @dataclass
@@ -236,4 +238,5 @@ FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.5,
                                  inertia=(0.18, 0.18, 0.32), t_max=3.0 * _G, k_m=0.018,
                                  motor_tau=0.06, drag=0.9,
                                  thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),
-                                 eff_config=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7))
+                                 eff_config=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),
+                                 pack_motors={1: (0, 1, 2, 3), 2: (4, 5, 6, 7)})

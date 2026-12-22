@@ -170,6 +170,7 @@ class FlightManager:
         self.return_slow = False
         self.t_cap = vehicle.t_max           # per-motor thrust cap (lowered on single-pack operation)
         self.packs_ok = 2
+        self.pack_charge: dict[int, float] = {}
 
     # ------------------------------------------------------------------ commands
     def link_up(self, link: int) -> bool:
@@ -197,7 +198,12 @@ class FlightManager:
         if kill and self.mode not in (Mode.DISARMED, Mode.MOTORS_OFF):
             self._set_mode(Mode.MOTORS_OFF, "rc_kill")
 
-    def battery_update(self, fraction: float) -> None:
+    def battery_update(self, fraction: float, pack: int | None = None) -> None:
+        """Remaining charge. With separate packs (pack = 1 or 2), decisions use the LOWEST pack,
+        since one can fail or run down first."""
+        if pack is not None:
+            self.pack_charge[pack] = fraction
+            fraction = min(self.pack_charge.values())
         self.battery = fraction
         self.battery_hist.append((self.t, fraction))
         self.battery_hist = [h for h in self.battery_hist if self.t - h[0] <= 20.0]
@@ -372,9 +378,20 @@ class FlightManager:
                     self._set_mode(Mode.FLY, "pilot_takeover")
         self.pending.clear()
 
+    def report_pack_lost(self, pack: int) -> None:
+        """Separate packs (power board as of 2026-12-22): INA228 0x40 = pack 1 feeds M0-M3 (top),
+        0x44 = pack 2 feeds M4-M7 (bottom). Losing a pack is losing its four motors, then LAND."""
+        group = self.vp.pack_motors.get(pack) if self.vp.pack_motors else None
+        if not group:
+            self.report_battery_packs(self.packs_ok - 1)
+            return
+        self._event(f"battery pack {pack} lost: motors {sorted(group)} off")
+        for i in group:
+            self.report_motor_failure(i)
+
     def report_battery_packs(self, packs_ok: int) -> None:
-        """Battery packs still connected (from the INA228 monitors). With one pack left, cap total
-        current at single_pack_current_a and LAND (owner's first build: two 6S 10 Ah packs)."""
+        """Shared-bus packs only: with one pack left feeding every motor, cap total current at
+        single_pack_current_a and LAND."""
         if packs_ok >= self.packs_ok:
             return
         self.packs_ok = packs_ok

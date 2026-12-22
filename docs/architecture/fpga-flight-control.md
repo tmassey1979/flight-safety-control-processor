@@ -101,7 +101,9 @@ Final sizing values (8.5 kg, 0.410 m) and a check of the proposed wiring: the to
 
 The top/bottom wiring split is the right one: no single ESC or battery failure removes a whole arm. Surviving a whole-arm loss (a broken arm) is not claimed. The lower-rotor ratio must be measured on a thrust stand. The RTL mixer tables will fold `eff` in, and the efficiency switch on top-motor loss, when they are regenerated (not done yet).
 
-**One battery pack lost** (from the schematic and sizing threads). Each 10 Ah pack is rated for 120 A continuous, and full throttle on one pack could ask for about 200 A. When the INA228 monitors report a single pack, the PL:
+**Separate battery packs (power board, 2026-12-22).** Pack 1 (INA228 at 0x40) feeds M0 to M3 (top). Pack 2 (0x44) feeds M4 to M7 (bottom). Each has its own 0.2 milliohm shunt, about 205 A full scale. When a pack's bus voltage drops out, `report_pack_lost(pack)` turns that pack's four motors off in the mixer and the vehicle lands. This is the same case as losing a top or bottom group: about 1 deg of tilt and a peak of 72 %. The remaining pack only ever feeds its own four motors (about 100 A at full throttle, under its 120 A rating), so no current cap is needed. Low-battery decisions use the lowest pack. Both monitors share `batt_alert_n`, so both are read to find which pack raised it.
+
+**One battery pack lost on a shared bus** (applies only if the packs are paralleled, which was the earlier design). Each 10 Ah pack is rated for 120 A continuous, and full throttle on one pack could ask for about 200 A. When the INA228 monitors report a single pack, the PL:
 - caps each motor's thrust so that every running motor at the cap draws `single_pack_current_a` (110 A). The current model is 25 A per motor at full thrust, scaling as (thrust fraction)^1.5, which gives a 67 % cap with 8 motors. The cap is recomputed after a motor loss.
 - goes to LAND with reason `battery_pack_lost`.
 

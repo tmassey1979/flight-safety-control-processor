@@ -821,3 +821,31 @@ class SinglePackTests(unittest.TestCase):
         m.report_battery_packs(1)
         # 8 motors x 25 A x f^1.5 = 110 A  ->  f = 0.671
         self.assertAlmostEqual(m.t_cap / FIRST_BUILD_COAX.t_max, (110.0 / 200.0) ** (2 / 3), places=6)
+
+
+class SeparatePackTests(unittest.TestCase):
+    """Power board 2026-12-22: pack 1 (INA228 0x40) feeds M0-M3, pack 2 (0x44) feeds M4-M7."""
+    def _lose(self, pack):
+        p = FIRST_BUILD_COAX
+
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            if abs(t - 6.0) < DT / 2:
+                v.failed = frozenset(p.pack_motors[pack])
+                m.report_pack_lost(pack)
+        return fly(22.0, script, params=p)
+
+    def test_losing_either_pack_turns_its_motors_off_and_lands(self):
+        for pack in (1, 2):
+            m, v, s, r = self._lose(pack)
+            self.assertTrue(any(f"battery pack {pack} lost" in e for e in m.events))
+            self.assertEqual(m.disabled, frozenset(FIRST_BUILD_COAX.pack_motors[pack]))
+            self.assertEqual(m.t_cap, FIRST_BUILD_COAX.t_max)    # no shared-bus cap needed
+            self.assertEqual(r.status.mode, Mode.DISARMED)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0)
+
+    def test_low_battery_uses_the_lowest_pack(self):
+        m, v, s = new_flight(FIRST_BUILD_COAX)
+        m.battery_update(0.8, pack=1)
+        m.battery_update(0.3, pack=2)
+        self.assertEqual(m.battery, 0.3)
