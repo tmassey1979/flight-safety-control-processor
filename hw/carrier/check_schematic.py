@@ -70,7 +70,7 @@ for i,c in enumerate('ab'):
 exp|={'U90':{'1':'PACK_N','4':'PACK_F','5':'GND','6':'GND','8':'LANE_12V','9':'LANE_12V'},'U91':{'1':'OR_VCAP','2':'GND','3':'LANE_12V','4':'VBAT_RAW','5':'OR_GATE','6':'LANE_12V'},'Q50':{'1':'LANE_12V','4':'OR_GATE','5':'VBAT_RAW'},
  'U92':{'1':'BU_DG','2':'BU_IN','3':'BU_MID','4':'BU_SW','5':'BU_OV','6':'BU_EN','7':'GND','8':'BU_HG','9':'VBAT_RAW','10':'BU_MID','11':'BU_CAP','12':'BU_MID'},'Q51':{'1':'BU_IN','4':'BU_DG','5':'BU_MID'},'Q52':{'1':'VBAT_RAW','4':'BU_HG','5':'BU_MID'},
  'J64':{'1':'V5_AUX','2':'GND','3':'RC_RX_J','4':'RC_TX_J'}}
-exp['J60']={**{str(5+2*k):f'esc_cmd[{k}]' for k in range(8)},'21':'esc_refresh','23':'PWRGD_PL','25':'ARM_STAT','27':'ESTOP_STAT','1':'V5_BUCK','3':'V3V3_IO','29':'V1V8_B','31':'batt_scl','33':'batt_sda','35':'batt_alert_n','36':'ESC_TLM',**gnd(6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,38,40)}
+exp['J60']={**{str(5+2*k):f'esc_cmd[{k}]' for k in range(8)},'21':'esc_refresh','23':'PWRGD_PL','25':'ARM_STAT','27':'ESTOP_STAT','1':'V5_BUCK','3':'V3V3_IO','29':'V1V8_B','31':'batt_scl','33':'batt_sda','35':'batt_alert_n','36':'esc_telem',**gnd(6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,38,40)}
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
@@ -86,7 +86,7 @@ use={'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_p
 for (c,p),n in tab.items():
     if n in('obst_pod_en[2]','obst_pod_en[5]'): ok(pin.get((f'J{int(c)+1}',p),'unconnected').startswith('unconnected'),f'{n} should be open')
 tab={k:use.get(n,n) for k,n in tab.items() if n not in('obst_pod_en[2]','obst_pod_en[5]')}
-ok(len(tab)==104,f'pin table {len(tab)}')
+ok(len(tab)==105,f'pin table {len(tab)}')
 # 1.8 V banks: a port listed in bank 64 must be on an HPC pin, bank 65 on HPB, everything else on HD pins
 import csv
 sig={(r['connector'][-1],r['pin']):r['signal'] for r in csv.DictReader(open(pathlib.Path(__file__).resolve().parent/'som240_pins.csv'))}

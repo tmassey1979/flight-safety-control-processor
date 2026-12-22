@@ -16,7 +16,7 @@ Supports [k26-lane-board.md](k26-lane-board.md), section 1a: build the small unc
 | Lane number | Resistors set lane 1 (001). `lane_id[2:0]` uses 001, 010 and 100, and an open wire reads 1, so one broken wire never reads as another lane |
 
 J60: pins 1-2 5 V, 3-4 3.3 V, 5 to 19 (odd) `esc_cmd[0..7]`, 21 `esc_refresh`, 23 `PWRGD_PL`, 25 arm status, 27 emergency stop status,
-29 1.8 V (bank B), 31/33/35 battery monitor bus, 36 motor telemetry (reserved), 37/39 housekeeping I2C, the rest ground.
+29 1.8 V (bank B), 31/33/35 battery monitor bus, 36 `esc_telem`, one shared serial line from the motor controllers, 37/39 housekeeping I2C, the rest ground.
 With no power board attached, both status inputs read 0: disarmed and stopped.
 
 ## Pads only, not fitted (red cross in the drawing)
@@ -37,7 +37,7 @@ ISOW1432 and ISOW1044, which have built-in isolated power, were not used: no sto
 
 - The K26 connectors do not carry the FPGA `DONE` signal. `PWRGD_PL` only says the FPGA has power. The gate therefore has to rely on
   `esc_refresh` toggling, which only a configured FPGA can produce, plus the pull-downs.
-- Motor telemetry has no FPGA pin, and a one-way output gate cannot pass bidirectional DShot replies.
+- `esc_refresh` is a 500 Hz square wave. The gate is to block after 5 ms without an edge.
 - Converter input range (18 to 75 V), pin positions and surge limit to be read from the Traco data sheet. Inrush into its input capacitors is not limited.
 - Surge protection on the RS-485 and CAN cables is only checked for CAN.
 - Footprints missing for the converter and LM74800.
