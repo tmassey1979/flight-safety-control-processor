@@ -32,6 +32,11 @@ public sealed class SimulationTelemetryService : IDisposable
         _usePhoneSensors = !_usePhoneSensors;
         _engine.AddEvent(_usePhoneSensors ? "DATA SOURCE: PHONE SENSORS" : "DATA SOURCE: DETERMINISTIC SIMULATION");
     });
+    public void ToggleHoldMode() => Mutate(() =>
+    {
+        _phone.HoldUpright = !_phone.HoldUpright;
+        _engine.AddEvent(_phone.HoldUpright ? "PHONE HOLD: UPRIGHT" : "PHONE HOLD: FLAT");
+    });
     public void ToggleImuFault() => Mutate(_engine.ToggleImuFault);
     public void ToggleGpsFault() => Mutate(_engine.ToggleGpsFault);
     public void ToggleRangeFault() => Mutate(_engine.ToggleRangeFault);
@@ -112,7 +117,7 @@ public sealed class SimulationTelemetryService : IDisposable
             f.DecisionKind, sensors, f.SupervisorHealthy, f.DeadlineMet,
             f.OverflowInjectionEnabled, _engine.IsReplaying, _engine.ReplayIndex,
             _engine.RecordedFrames, _usePhoneSensors ? "phone-sensor-session" : "local-deterministic-session", f.Hash,
-            _usePhoneSensors, _phone.Current.Status);
+            _usePhoneSensors, _phone.Current.Status, _phone.HoldUpright);
     }
     public void Dispose() => _timer.Dispose();
 }

@@ -18,4 +18,4 @@ public sealed record TelemetrySnapshot(
     SensorChannelSnapshot[] Sensors, bool SupervisorHealthy, bool DeadlineMet,
     bool OverflowInjectionEnabled, bool IsReplaying, int ReplayIndex, int RecordedFrames,
     string SessionId, string DeterministicFrameHash,
-    bool UsingPhoneSensors, string PhoneSensorStatus);
+    bool UsingPhoneSensors, string PhoneSensorStatus, bool PhoneHeldUpright);

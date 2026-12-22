@@ -24,6 +24,14 @@ public sealed class PhoneSensorService
     private DateTimeOffset? _orientationAt, _locationAt, _pressureAt;
     private string _status = "Phone sensors not started";
     private bool _started;
+    private volatile bool _holdUpright = true;
+
+    /// <summary>
+    /// True (default): phone held upright in portrait, screen facing the user. The back of the phone is the
+    /// nose, and roll is twisting the phone like a steering wheel. False: phone lying flat, screen up, top edge
+    /// as the nose.
+    /// </summary>
+    public bool HoldUpright { get => _holdUpright; set => _holdUpright = value; }
 
     public Reading Current
     {
@@ -97,7 +105,7 @@ public sealed class PhoneSensorService
 
     private void OnOrientation(object? sender, OrientationSensorChangedEventArgs e)
     {
-        var (roll, pitch, heading) = ToAircraftAngles(e.Reading.Orientation);
+        var (roll, pitch, heading) = ToAircraftAngles(e.Reading.Orientation, _holdUpright);
         lock (_gate) { _roll = roll; _pitch = pitch; _heading = heading; _orientationAt = DateTimeOffset.UtcNow; }
     }
 
@@ -120,22 +128,30 @@ public sealed class PhoneSensorService
     }
 
     /// <summary>
-    /// Converts the device-to-world quaternion (world: x east, y north, z up) into aircraft-style angles,
-    /// treating the phone's top edge as the nose and its screen as the top of the aircraft.
+    /// Converts the device-to-world quaternion (world: x east, y north, z up) into aircraft-style angles.
     /// Roll is positive right-wing-down, pitch positive nose-up, heading is degrees from magnetic north.
+    /// Flat: nose = device +Y (top edge), right wing = +X, up = +Z (screen).
+    /// Upright: nose = device -Z (out of the back), right wing = +X, up = +Y (top edge).
+    /// Each angle is taken from the elevation of the body axes, so neither hold has a singularity in normal use.
     /// </summary>
-    internal static (double Roll, double Pitch, double Heading) ToAircraftAngles(Quaternion q)
+    internal static (double Roll, double Pitch, double Heading) ToAircraftAngles(Quaternion q, bool upright)
     {
         double w = q.W, x = q.X, y = q.Y, z = q.Z;
-        var r01 = 2 * (x * y - z * w);
-        var r11 = 1 - 2 * (x * x + z * z);
-        var r20 = 2 * (x * z - y * w);
-        var r21 = 2 * (y * z + x * w);
-        var r22 = 1 - 2 * (x * x + y * y);
+        // Rotation matrix columns are the device axes expressed in world coordinates.
+        var r00 = 1 - 2 * (y * y + z * z); var r01 = 2 * (x * y - z * w); var r02 = 2 * (x * z + y * w);
+        var r10 = 2 * (x * y + z * w); var r11 = 1 - 2 * (x * x + z * z); var r12 = 2 * (y * z - x * w);
+        var r20 = 2 * (x * z - y * w); var r21 = 2 * (y * z + x * w); var r22 = 1 - 2 * (x * x + y * y);
+
+        // Body axes in world coordinates (east, north, up).
+        var right = (E: r00, N: r10, U: r20);
+        var (nose, up) = upright
+            ? ((E: -r02, N: -r12, U: -r22), (E: r01, N: r11, U: r21))
+            : ((E: r01, N: r11, U: r21), (E: r02, N: r12, U: r22));
+
         const double deg = 180 / Math.PI;
-        var pitch = Math.Asin(Math.Clamp(r21, -1, 1)) * deg;
-        var roll = Math.Atan2(-r20, r22) * deg;
-        var heading = (Math.Atan2(r01, r11) * deg + 360) % 360;
+        var pitch = Math.Asin(Math.Clamp(nose.U, -1, 1)) * deg;
+        var roll = Math.Atan2(-right.U, up.U) * deg;
+        var heading = (Math.Atan2(nose.E, nose.N) * deg + 360) % 360;
         return (roll, pitch, heading);
     }
 }

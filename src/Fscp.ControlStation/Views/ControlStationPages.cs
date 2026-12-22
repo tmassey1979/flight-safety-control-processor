@@ -77,6 +77,10 @@ public sealed class FlightDeckPage(SimulationTelemetryService t) : ControlStatio
             Status(s.UsingPhoneSensors ? "Phone sensors" : "Deterministic simulation", true,
                 s.UsingPhoneSensors ? "Roll/pitch/heading from orientation sensor • altitude & speed from GPS (barometer fallback) • battery from phone" : "All values synthetic"),
             Muted(s.PhoneSensorStatus),
+            Muted(s.PhoneHeldUpright
+                ? "Hold: upright, screen facing you. Twist like a steering wheel to roll; tilt the top toward you to pitch up."
+                : "Hold: flat, screen up, top edge forward. Dip an edge to roll; lift the top edge to pitch up."),
+            Action(s.PhoneHeldUpright ? "HOLD MODE: UPRIGHT (TAP FOR FLAT)" : "HOLD MODE: FLAT (TAP FOR UPRIGHT)", t.ToggleHoldMode),
             Action(s.UsingPhoneSensors ? "SWITCH TO SIMULATION" : "USE PHONE SENSORS", t.TogglePhoneSensors, "#254A3E")));
         Stack.Children.Add(Card("Session status", status, Muted($"TICK {s.Tick:N0} • {s.Timestamp:HH:mm:ss.fff} UTC • {s.SafetyDecision}")));
         Stack.Children.Add(Card("Attitude indicator", new GraphicsView { HeightRequest = 190, Drawable = new AttitudeIndicatorDrawable(s.RollDegrees, s.PitchDegrees) }, Metrics(("ROLL", $"{s.RollDegrees:+0.0;-0.0;0.0}°"), ("PITCH", $"{s.PitchDegrees:+0.0;-0.0;0.0}°"), ("HEADING", $"{s.HeadingDegrees:000}°"), ("ALTITUDE", $"{s.AltitudeMeters:0.0} m"))));
