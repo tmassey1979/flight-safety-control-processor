@@ -14,6 +14,7 @@ from fscp.flight.mixer import Layout, LayoutError, Mixer
 from fscp.flight.sim import new_flight, run
 import dataclasses
 
+from fscp.flight.terrain import TerrainMap
 from fscp.flight.vehicle import SUBSCALE_PRESETS, Cylinder, VehicleParams
 
 DT = 0.002
@@ -572,3 +573,119 @@ class AltitudeCeilingAndWaiverTests(unittest.TestCase):
         m.est.x.attitude_valid = True
         self.assertTrue(m.arm())
         self.assertAlmostEqual(m._flight_ceiling, 121.92)
+
+
+def sloped_map(slope_e=0.2, rows=40, cols=40, cell=10.0, bump=None, **kw):
+    """Synthetic FSTR table centred on home (0, 0): ground rises slope_e m per m eastward."""
+    lo, hi = [], []
+    for r in range(rows):
+        for c in range(cols):
+            e0, e1 = (c - cols / 2) * cell, (c - cols / 2 + 1) * cell
+            g0, g1 = slope_e * e0, slope_e * e1
+            if bump and bump(r, c):
+                g1 += 40.0
+            lo.append(math.floor(min(g0, g1) * 10))
+            hi.append(math.ceil(max(g0, g1) * 10))
+    mlat, mlon = 111_000.0, 85_000.0
+    return TerrainMap.build(lo, hi, rows, cols, cell, 40.0 - rows / 2 * cell / mlat,
+                            -90.0 - cols / 2 * cell / mlon, m_per_deg_lat=mlat, m_per_deg_lon=mlon, **kw)
+
+
+class TerrainTests(unittest.TestCase):
+    """Owner, 2026-12-22: USGS ground data so the 400 ft limit and the trip home follow the
+    ground, with a 30 m tree clearance (setting). FSCP-S-013."""
+    HOME = (40.0, -90.0)
+
+    def _mgr(self, blob=None):
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        ok, why = m.load_terrain(blob or sloped_map(), *self.HOME)
+        self.assertTrue(ok, why)
+        return m
+
+    def test_format_roundtrip_and_corruption_refused(self):
+        blob = sloped_map()
+        t = TerrainMap.parse(blob)
+        self.assertEqual((t.rows, t.cols, t.cell_m, t.clearance_m, t.margin_m), (40, 40, 10.0, 30.0, 5.0))
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        bad = bytearray(blob); bad[100] ^= 1
+        self.assertEqual(m.load_terrain(bytes(bad), *self.HOME), (False, "payload_crc"))
+        bad = bytearray(blob); bad[9] ^= 1
+        self.assertEqual(m.load_terrain(bytes(bad), *self.HOME), (False, "header_crc"))
+        self.assertEqual(m.load_terrain(blob[:-4], *self.HOME), (False, "bad_length"))
+        self.assertEqual(m.terrain_status, "refused:bad_length")
+
+    def test_table_not_covering_geofence_is_refused(self):
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        self.assertEqual(m.load_terrain(sloped_map(rows=16, cols=16), *self.HOME)[1], "does_not_cover_geofence")
+
+    def test_ceiling_follows_ground(self):
+        m = self._mgr()
+        # uphill (east) the ceiling rises; downhill (west) it falls, looking ahead 50 m at 5 m/s
+        self.assertGreater(m.ceiling_at(0.0, 80.0, 5.0), m.ceiling_at(0.0, 0.0, 5.0))
+        self.assertLess(m.ceiling_at(0.0, -80.0, 5.0), 121.92 - 5.0)
+        # at home: lowest ground within 50 m (west) is -10 m; home cell highest is +2 m; margin 5 m
+        self.assertAlmostEqual(m.ceiling_at(0.0, 0.0, 5.0), 121.92 - 10.0 - 2.0 - 5.0, places=6)
+
+    def test_floor_is_highest_ground_plus_30_m_from_home_lowest(self):
+        m = self._mgr()
+        # highest ground within one cell is +4 m (next cell east); home cell lowest is 0; +30 m
+        self.assertAlmostEqual(m.floor_at(0.0, 0.0), 4.0 - 0.0 + 30.0, places=6)
+
+    def test_mission_below_tree_floor_or_above_ceiling_is_refused(self):
+        m = self._mgr()
+        self.assertEqual(m.load_mission([Waypoint((0.0, 60.0, -20.0))])[1], "wp0_below_terrain_floor")
+        self.assertEqual(m.load_mission([Waypoint((0.0, -60.0, -110.0))])[1], "wp0_above_terrain_ceiling")
+        self.assertEqual(m.load_mission([Waypoint((0.0, 0.0, -50.0)), Waypoint((0.0, 60.0, -60.0))]), (True, "ok"))
+
+    def test_leg_between_waypoints_is_checked_not_just_waypoints(self):
+        bump = lambda r, c: r == 20 and c == 25          # a 40 m spike between the two waypoints
+        m = self._mgr(sloped_map(slope_e=0.0, bump=bump))
+        why = m.load_mission([Waypoint((5.0, 0.0, -40.0)), Waypoint((5.0, 90.0, -40.0))])[1]
+        self.assertEqual(why, "wp1_below_terrain_floor")
+
+    def test_goto_below_floor_is_raised(self):
+        m = self._mgr()
+        m.last_rc_t[1] = 0.0
+        m.request(SetpointRequest("goto", (0.0, 60.0, -10.0), 0.0, 0.0))
+        m._take_requests()
+        self.assertEqual(m.last_decision, Decision.CONSTRAIN)
+        self.assertIn("terrain_floor", m.last_decision_reason)
+        self.assertLessEqual(m.active.target[2], -m.floor_at(0.0, 60.0) + 1e-9)
+
+    def test_mission_climbs_straight_up_to_floor_before_moving(self):
+        def setup(m, v, s):
+            self.assertTrue(m.load_terrain(sloped_map(slope_e=0.0), *self.HOME)[0])
+            self.assertEqual(m.load_mission([Waypoint((0.0, 0.0, -35.0)), Waypoint((40.0, 0.0, -35.0))]), (True, "ok"))
+
+        def script(t, m, v, s):
+            if abs(t - 0.4) < DT / 2:
+                m.start_mission()
+        m, v, s, r = fly(30.0, script, setup=setup, params=SUBSCALE_PRESETS[8])
+        floor = m.floor_at(0.0, 0.0)
+        for x in r.samples:
+            if -x.p[2] < floor - 2.0:
+                self.assertLess(math.hypot(x.p[0], x.p[1]), 1.5)
+        self.assertTrue(any(vm.norm(vm.sub(x.p, (40.0, 0.0, -35.0))) < 1.5 for x in r.samples))
+
+    def test_return_home_flies_above_highest_ground_on_the_way(self):
+        def setup(m, v, s):
+            self.assertTrue(m.load_terrain(sloped_map(slope_e=0.1), *self.HOME)[0])
+            self.assertEqual(m.load_mission([Waypoint((0.0, 0.0, -40.0)), Waypoint((0.0, 80.0, -50.0))]), (True, "ok"))
+
+        def script(t, m, v, s):
+            if abs(t - 0.4) < DT / 2:
+                m.start_mission()
+        m, v, s, r = fly(160.0, script, setup=setup, rc=lambda t: t < 3.0, params=SUBSCALE_PRESETS[8])
+        self.assertTrue(any("mission_complete_no_link" in e for e in m.events))
+        ret = [x for x in r.samples if x.mode == "return"]
+        self.assertTrue(ret)
+        for x in ret:
+            if math.hypot(x.p[0], x.p[1]) > 10.0:
+                self.assertGreater(-x.p[2], m.floor_at(x.p[0], x.p[1]) - 3.0)
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+
+    def test_no_table_keeps_above_takeoff_rule(self):
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        self.assertEqual(m.terrain_status, "absent")
+        self.assertEqual(m.ceiling_at(0.0, 500.0, 5.0), 121.92)
+        self.assertEqual(m.floor_at(0.0, 500.0), 0.0)

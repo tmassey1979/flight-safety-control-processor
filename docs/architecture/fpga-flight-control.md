@@ -128,6 +128,22 @@ The refresh generator is a separate small block that watches the mixer's command
 
 The PL refuses the waiver if it is malformed, outside its dates, or loaded without GNSS time. The ceiling is fixed at arming for the whole flight, and the waiver counts only if it stays valid for the maximum flight time (`max_flight_time`, 30 min) after arming. It never drops in flight. Arming is refused if any mission waypoint is above the active ceiling, for example when the waiver expired after the mission was loaded. Every mission waypoint and every request (including "fly here") is checked against the ceiling. Known limit: height is measured above the takeoff point, but the FAA limit is height above the ground under the aircraft. Over rising or falling terrain the two differ, so the operator must leave a margin (no terrain data yet). The waiver record travels under a CRC. The waiver's area restrictions are not checked by the PL; the geofence is the PL's area limit.
 
+**Ground elevation (owner approved 2026-12-22; 30 m tree clearance by owner).** The app downloads USGS ground data before takeoff and builds an `FSTR` v1 table (layout in `src/fscp/flight/terrain.py`). The table holds up to 128 x 128 cells, each with the lowest and highest ground. It is CRC-32 checked and fits 2 UltraRAMs. The A53 loads it while disarmed, before the waiver and mission, and it is accepted or refused whole and locked at arming. The PL uses only ground differences from the home cell, never GNSS altitude against map height.
+
+| Quantity | Rule |
+|---|---|
+| Ceiling at a position | legal ceiling (400 ft, or waiver) + lowest ground within max(1 cell, speed x 10 s) - home cell's **highest** ground - margin (5 m) |
+| Floor (tree clearance) | highest ground within 1 cell - home cell's **lowest** ground + clearance (30 m, a setting) |
+| Mission legs | every half cell along every leg, including the climb from home, must be between floor and ceiling; otherwise the whole mission is refused. Floor above ceiling also refuses it |
+| Takeoff on a mission | climbs straight up to the floor before moving sideways |
+| "Fly here" | target below the floor is raised to it; above the ceiling is lowered |
+| Return home | height = highest floor along the line home, capped by the lowest ceiling on it; if the cap wins, it returns slowly (2 m/s) at the ceiling and logs it |
+| No table | today's rule: height above takeoff, floor 0; status `absent` shown in the app |
+| Table refused or not covering home and the geofence | `refused:<reason>`; the mission cannot use terrain |
+| GNSS lost | no lookups; HOLD_LEVEL then LAND as before |
+
+The floor applies to mission legs, "fly here" and the return, not to takeoff, landing or manual stick flight. The map is bare ground: trees taller than the clearance and buildings are only seen by the obstacle sensors, which still lead.
+
 **Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
 
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)

@@ -35,6 +35,7 @@ from enum import Enum
 from . import vecmath as vm
 from .control import ControlOutput, ControlParams, Controller
 from .estimator import EstimatedState, Estimator, EstimatorParams
+from .terrain import TerrainError, TerrainMap
 from .mixer import LayoutError, Mixer
 from .vehicle import G, SensorFrame, VehicleParams
 
@@ -83,6 +84,7 @@ class Envelope:
     battery_land: float = 0.10          # below this, land where it is
     cruise_speed: float = 5.0           # m/s, mission and return legs
     max_flight_time: float = 1800.0     # s; a waiver must stay valid this long past arming
+    terrain_lookahead: float = 10.0     # s of horizontal travel the terrain ceiling looks ahead
 
 
 @dataclass(frozen=True)
@@ -160,6 +162,9 @@ class FlightManager:
         self.waiver: Waiver | None = None
         self.utc_now: int | None = None
         self._flight_ceiling = envelope.max_altitude   # fixed at arming for the whole flight
+        self.terrain: TerrainMap | None = None
+        self.terrain_status = "absent"                 # absent / loaded / refused:<reason>
+        self.return_slow = False
 
     # ------------------------------------------------------------------ commands
     def link_up(self, link: int) -> bool:
@@ -208,6 +213,14 @@ class FlightManager:
                 return False, f"wp{i}_outside_geofence"
             if -w.p[2] > self.ceiling() or w.p[2] > -1.0:
                 return False, f"wp{i}_altitude"
+        if self.terrain is not None:
+            base = self.ceiling(self.env.max_flight_time)
+            prev = (0.0, 0.0, wps[0].p[2])           # vertical climb from home to the first leg
+            for i, w in enumerate(wps):
+                why = self._check_leg(prev, w.p, base)
+                if why:
+                    return False, f"wp{i}_{why}"
+                prev = w.p
         self.mission, self.wp_index, self.mission_done = wps, 0, False
         self._event(f"mission loaded ({len(wps)} waypoints)")
         return True, "ok"
@@ -242,6 +255,71 @@ class FlightManager:
         self.waiver = w
         self._event(f"waiver {w.number} loaded: ceiling {w.ceiling_m:.0f} m")
         return True, "ok"
+
+    # ------------------------------------------------------------------ terrain (S-013)
+    def load_terrain(self, blob: bytes | None, home_lat: float = 0.0, home_lon: float = 0.0) -> tuple[bool, str]:
+        """Load the FSTR ground table while disarmed, before the mission. Refused whole if it is
+        corrupt, or does not cover home and the whole geofence. None clears it."""
+        if self.mode is not Mode.DISARMED:
+            return False, "locked_while_armed"
+        if blob is None:
+            self.terrain, self.terrain_status = None, "absent"
+            return True, "cleared"
+        try:
+            t = TerrainMap.parse(blob).bind_home(home_lat, home_lon)
+        except TerrainError as exc:
+            self.terrain, self.terrain_status = None, f"refused:{exc}"
+            return False, str(exc)
+        if not t.covers_circle(self.env.geofence_radius):
+            self.terrain, self.terrain_status = None, "refused:does_not_cover_geofence"
+            return False, "does_not_cover_geofence"
+        self.terrain, self.terrain_status = t, "loaded"
+        self._event(f"terrain loaded ({t.rows}x{t.cols} cells of {t.cell_m:.0f} m)")
+        return True, "ok"
+
+    def ceiling_at(self, n: float, e: float, speed: float, base: float | None = None) -> float:
+        """Height above home allowed here: the legal ceiling above the LOWEST ground within the
+        look-ahead radius, measured against the home cell's HIGHEST ground, less the margin."""
+        base = self._flight_ceiling if base is None else base
+        t = self.terrain
+        if t is None:
+            return base
+        r = max(t.cell_m, speed * self.env.terrain_lookahead)
+        return base + t.lowest_within(n, e, r) - t.home_cell()[1] - t.margin_m
+
+    def floor_at(self, n: float, e: float) -> float:
+        """Minimum height above home for mission legs, "fly here" and the return: highest ground
+        nearby, measured against the home cell's LOWEST ground, plus the tree clearance."""
+        t = self.terrain
+        if t is None:
+            return 0.0
+        return t.highest_within(n, e, t.cell_m) - t.home_cell()[0] + t.clearance_m
+
+    def _check_leg(self, a, b, base: float) -> str:
+        t = self.terrain
+        d = math.hypot(b[0] - a[0], b[1] - a[1])
+        n = max(1, math.ceil(d / (0.5 * t.cell_m)))
+        for k in range(n + 1):
+            f = k / n
+            pn, pe = a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f
+            h = -(a[2] + (b[2] - a[2]) * f)
+            fl, ce = self.floor_at(pn, pe), self.ceiling_at(pn, pe, self.env.cruise_speed, base)
+            if fl > ce:
+                return "terrain_floor_above_ceiling"
+            if h < fl - 1e-6:
+                return "below_terrain_floor"
+            if h > ce + 1e-6:
+                return "above_terrain_ceiling"
+        return ""
+
+    def _terrain_limits(self, x, target, speed):
+        """Clamp a target's altitude to [floor, ceiling] for the current and target positions."""
+        if self.terrain is None:
+            return target
+        fl = max(self.floor_at(x.p[0], x.p[1]), self.floor_at(target[0], target[1]))
+        ce = min(self.ceiling_at(x.p[0], x.p[1], speed), self.ceiling_at(target[0], target[1], speed))
+        h = vm.clip(-target[2], min(fl, ce), ce)
+        return (target[0], target[1], -h)
 
     def start_mission(self) -> bool:
         if self.mode is not Mode.FLY or not self.mission or not self.link_ok():
@@ -318,9 +396,13 @@ class FlightManager:
             if h > e.geofence_radius:
                 x, y = x * e.geofence_radius / h, y * e.geofence_radius / h
                 reasons.append("geofence")
-            if -z > self._flight_ceiling:
-                z = -self._flight_ceiling
+            ce = self.ceiling_at(x, y, e.cruise_speed) if self.terrain is not None else self._flight_ceiling
+            if -z > ce:
+                z = -ce
                 reasons.append("altitude_ceiling")
+            if r.kind == "goto" and self.terrain is not None and -z < min(self.floor_at(x, y), ce):
+                z = -min(self.floor_at(x, y), ce)
+                reasons.append("terrain_floor")
             if z > 0.0:
                 z = 0.0
                 reasons.append("below_ground")
@@ -401,7 +483,8 @@ class FlightManager:
         elif self.active is None:
             v_sp = self.ctrl.velocity_from_position(x, self.hold_p)
         elif self.active.kind in ("position", "goto"):
-            v_sp = self._toward(x, self.active.target, self.env.cruise_speed) if self.active.kind == "goto" \
+            v_sp = self._toward(x, self._terrain_limits(x, self.active.target, self.env.cruise_speed),
+                                self.env.cruise_speed) if self.active.kind == "goto" \
                 else self.ctrl.velocity_from_position(x, self.active.target)
             self.hold_p = self.active.target
         else:
@@ -488,15 +571,30 @@ class FlightManager:
                     else:
                         self._set_mode(Mode.RETURN, "mission_complete_no_link")
         self.hold_yaw = w.yaw
-        return self._toward(x, w.p, self.env.cruise_speed), w.yaw
+        tgt = self._terrain_limits(x, w.p, self.env.cruise_speed)
+        if self.terrain is not None and -x.p[2] < self.floor_at(x.p[0], x.p[1]) - 1.0:
+            return self._toward(x, (x.p[0], x.p[1], tgt[2]), 0.0), w.yaw      # climb straight up first
+        return self._toward(x, tgt, self.env.cruise_speed), w.yaw
 
     def _return_setpoint(self, x):
         e = self.env
         alt = max(e.return_alt, -x.p[2])
+        speed = e.cruise_speed
+        if self.terrain is not None:
+            t = self.terrain
+            here, home = (x.p[0], x.p[1]), (0.0, 0.0)
+            fl = max(t.along(here, home, lambda n, ee, r: self.floor_at(n, ee)))
+            ce = min(t.along(here, home, lambda n, ee, r: self.ceiling_at(n, ee, speed)))
+            alt = min(fl, ce)
+            if fl > ce:
+                speed = 2.0
+                if not self.return_slow:
+                    self.return_slow = True
+                    self._event("return clearance reduced by the ceiling: slow return")
         if math.hypot(x.p[0], x.p[1]) > e.wp_radius:
-            if -x.p[2] < e.return_alt - 1.0 and math.hypot(x.p[0], x.p[1]) > 5.0:
+            if -x.p[2] < alt - 1.0 and math.hypot(x.p[0], x.p[1]) > 5.0:
                 return self._toward(x, (x.p[0], x.p[1], -alt), 0.0)        # climb first
-            return self._toward(x, (0.0, 0.0, -alt), e.cruise_speed)
+            return self._toward(x, (0.0, 0.0, -alt), speed)
         self._set_mode(Mode.LAND, "home_reached")
         self.hold_p = (0.0, 0.0, x.p[2])
         return self._toward(x, (0.0, 0.0, x.p[2]), 0.0)
