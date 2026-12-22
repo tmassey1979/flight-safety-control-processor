@@ -147,11 +147,14 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
   - **Arming** requires valid pulses in the not-kill range (about **< 1300 us**) from **both** receivers, which also catches a missing or factory-configured receiver.
   - Suggested circuit: per input, a retriggerable one-shot (74LVC1G123-class) timed at the threshold plus a flip-flop that samples the input at the one-shot's end (pulse longer than threshold = kill vote), followed by an RC/counter filter over several frames. No MCU or software.
   - Separate supplies or fuses for the two kill receivers.
-- **Pre-flight checks (add to the S-010 procedure):** confirm both kill receivers are set to No Pulses on failsafe; with props off, switch off each transmitter in turn and confirm the motors keep running (no kill) and that arming is refused while a receiver is silent; then confirm each kill switch cuts motor power.
+- **Pre-flight checks (add to the S-010 procedure):** confirm both kill receivers are set to No Pulses on failsafe; confirm telemetry is off on the ER4 (it shares the pilot transmitter with the RP3); with props off, switch off each transmitter in turn and confirm the motors keep running (no kill) and that arming is refused while a receiver is silent; then confirm each kill switch cuts motor power.
 - **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. Terry confirmed on 2026-12-22 that there is **no time limit**: with both links lost it finishes the mission. Noted risk: with no link the radio kills can't reach it, and 14 CFR 107.19(e) expects the remote pilot to be able to direct the aircraft, so missions should stay short and within visual line of sight. This is PL flight-controller behaviour (FPGA thread), not board hardware.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
 
 ### 5.6 Pilot radio and video link (Terry, 2026-12-22)
+
+Ground station: Terry's dedicated handheld (Raspberry Pi, touch screen, joysticks, kill button; ground-station thread) drives the 2.4 GHz link through a RadioMaster Ranger Micro module and its kill button reaches the ER4 kill path. The 915 MHz Pocket stays a separate backup handheld. Missions load over the carrier's Ethernet before arming. No carrier change needed, except that showing radar on the ground station needs a data downlink beyond ExpressLRS telemetry (see open item below).
+
 
 | Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
 |---|---|---|
@@ -165,6 +168,7 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **Power:** a dedicated, LC-filtered **12 V buck** from the battery (a full 6S pack is already at the unit's 25.2 V limit, and motor spikes would exceed it), load-switched with the enable on an A53 GPIO, fused at about 1.5 A, on a locking connector. Budget about 10 W. The unit runs very hot (40 C ambient limit), so mount it in moving air.
 - **OSD serial logic level:** not stated by the maker. PS MIO is 1.8 V, so fit a level translator (and confirm the unit's UART level on the bench before connecting).
 - **RF separation:** 5.8 GHz video, 2.4 GHz control, GNSS at 1.2/1.5 GHz, radar at 60 GHz. Mount the video antenna low or at the rear, at least 20 cm from the GNSS antennas (which go on top), and keep the video unit's cable away from the GNSS front ends.
+- **Open: data downlink for the ground station.** ExpressLRS telemetry is too slow for a radar picture. Options: a telemetry/data radio on a PS UART or the Ethernet port (A53 side, non-critical). To be chosen with the ground-station thread.
 - Regulatory: FCC added new foreign-made drone parts, including data/communication links, to its Covered List in Dec 2025. Models authorized before then can still be sold, so buy current, already-authorized models.
 
 ## 6. Board-level
