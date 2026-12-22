@@ -86,6 +86,7 @@ PL flight controller (estimation, stabilization, mixer, avoidance; ADR-0010) -->
   2. a retriggerable refresh monitor fed by `esc_refresh`, which the **PL flight controller itself** toggles every control cycle (no software, no A53 involvement),
   3. the arming loop from 5.2 in the "armed" state.
   Disabled buffer = lines held low = ESCs see no DShot frames = motors stay off.
+- **Gate details (pins assigned in PR 8, bank 45, 3.3 V):** `esc_cmd[0..7]` on SOM240_1 C22, C23, C24, D17, C20, A15, D20, D21; `esc_refresh` on B21. The refresh monitor is an AC-coupled missing-pulse detector (charge pump or retriggerable monostable, 74LVC1G123-class), so a refresh line stuck high **or** low blocks the outputs. All nine gate inputs have pull-downs, and the gate defaults to blocked, because HD pins float during FPGA configuration. Arm and e-stop states are read back on `disc_in[0]` and `disc_in[1]`.
 - **In flight, faults don't cut the motors** (ADR-0010): an A53/Linux crash, a stale command source or a latched FSCP fault are handled by the PL flight controller, which keeps flying. The gate only drops the outputs when the vehicle is disarmed, on the bench, or the FPGA itself is lost (not configured or stopped refreshing). `sup_fault_n` is therefore *not* an input to the gate; it stays a status line to the external supervisor.
 - **Layout config (F-011)**: 8 numbered outputs with fixed silkscreen; motor count and geometry live in validated config, not hardware. Unpopulated channels are allowed.
 
@@ -109,6 +110,18 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Per-motor controller | small ESC MCU (AT32F421 / STM32G0 class) running AM32 firmware, DShot input | proven open ESC firmware; telemetry back to K26 |
 | Sensing | low-side shunt per motor + bus shunt, NTC per power stage | current limit, telemetry, thermal derate |
 | Bulk caps | low-ESR electrolytics + ceramics at every bridge | ripple and regen |
+
+**4, 6 or 8 motors from one board (Terry, 2026-12-22).** The subscale power board always has 8 channel footprints, laid out as two 4-channel blocks (block A = channels 1-4, block B = channels 5-8), each with its own battery feed, bulk capacitors and current shunt. A build populates only what its frame needs:
+
+| Frame | Populated channels | Not populated |
+|---|---|---|
+| Quad (4) | block A: 1-4 | all of block B (FETs, drivers, ESC MCUs, caps, motor connectors) |
+| Hex (6) | 1-4 and 5-6 | 7-8 |
+| Octo / coaxial X8 (8) | 1-8 | none |
+
+- An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
+- The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
+- Unpopulated block B means the quad build also leaves out block B's battery connector and copper load, so it can use a lighter pack and harness.
 
 **Board consequences**: 8 x 40 A = 320 A continuous total at full load. That needs busbars or 4 oz copper on the battery bus, more than one battery connector (e.g. 2 x AS150/XT90), and real airflow. This is the strongest reason to split into a logic board (SOM + sensors) stacked over a power board (8 inverters + arming switch).
 
