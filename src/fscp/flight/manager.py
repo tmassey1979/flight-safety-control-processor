@@ -17,6 +17,14 @@ SYS-009). Faults select a defined per-class response (FSCP-S-003, F-013):
 | motor failure, layout still full  | reconfigure mixer, LAND                         |
 | motor failure, layout not full    | keep best-effort mixing, LAND (S-011 limit)      |
 | layout invalid                    | cannot arm, motors off (F-011, S-008)           |
+| RC link lost (owner, 2026-12-22)  | keep flying the loaded mission; take the link   |
+|                                   | back if it returns; at mission end with no link |
+|                                   | RETURN home and land (F-015). Manual flight     |
+|                                   | with no mission: RETURN                          |
+| battery below return reserve      | RETURN (overrides mission, link or not; S-013)  |
+| battery below land reserve        | LAND where it is (S-013)                        |
+| outside geofence (wind, drift)    | RETURN (S-013)                                  |
+| RC kill received                  | MOTORS_OFF (the cut itself is in hardware)      |
 """
 from __future__ import annotations
 
@@ -36,7 +44,9 @@ class Mode(Enum):
     FLY = "fly"
     HOLD_LEVEL = "hold_level"
     LAND = "land"
-    MOTORS_OFF = "motors_off"   # unrecoverable fault; outputs forced off
+    MOTORS_OFF = "motors_off"   # unrecoverable fault or RC kill; outputs forced off
+    MISSION = "mission"         # flying the loaded, locked mission (F-015)
+    RETURN = "return"           # return home at return altitude, then LAND (F-015, S-013)
 
 
 class Decision(Enum):
@@ -64,6 +74,21 @@ class Envelope:
     max_request_age: float = 0.5        # s
     land_speed: float = 0.7
     gnss_hold_timeout: float = 20.0
+    rc_timeout: float = 1.0             # s without a valid RC frame = link lost
+    return_alt: float = 15.0            # m, minimum altitude for the return leg
+    wp_radius: float = 0.7              # m, waypoint reached
+    max_waypoints: int = 64             # mission table size in the PL
+    battery_reserve: float = 0.20       # fraction left on landing at home after a return
+    battery_land: float = 0.10          # below this, land where it is
+    cruise_speed: float = 5.0           # m/s, mission and return legs
+
+
+@dataclass(frozen=True)
+class Waypoint:
+    """Mission waypoint, NED metres relative to home; hold = seconds to wait on arrival."""
+    p: vm.Vec
+    yaw: float = 0.0
+    hold: float = 0.0
 
 
 @dataclass
@@ -107,14 +132,70 @@ class FlightManager:
         self.alt_lost_at: float | None = None
         self.t = 0.0
         self.motor_count = len(self.mixer.motors) if self.mixer else vehicle.motor_count
+        self.mission: tuple[Waypoint, ...] = ()
+        self.wp_index = 0
+        self.wp_arrived_at: float | None = None
+        self.mission_done = False
+        self.last_rc_t: float | None = None
+        self.link_was_ok = False
+        self.battery = 1.0
+        self.battery_hist: list[tuple[float, float]] = []
+        self.return_phase = ""
 
     # ------------------------------------------------------------------ commands
+    def link_ok(self) -> bool:
+        return self.last_rc_t is not None and self.t - self.last_rc_t <= self.env.rc_timeout
+
+    def rc_frame(self, t: float, kill: bool = False) -> None:
+        """A valid CRSF frame from the safety-pilot receiver. kill = the pilot's kill switch is on.
+        The motor cut itself is done by the hardware kill stage; the PL follows it to MOTORS_OFF."""
+        self.last_rc_t = t
+        if kill and self.mode not in (Mode.DISARMED, Mode.MOTORS_OFF):
+            self._set_mode(Mode.MOTORS_OFF, "rc_kill")
+
+    def battery_update(self, fraction: float) -> None:
+        self.battery = fraction
+        self.battery_hist.append((self.t, fraction))
+        self.battery_hist = [h for h in self.battery_hist if self.t - h[0] <= 20.0]
+
+    def load_mission(self, waypoints) -> tuple[bool, str]:
+        """Load the mission table (from the A53 over AXI, before arming). The whole mission is
+        rejected, never silently changed, if any waypoint breaks the envelope. Locked while armed."""
+        if self.mode is not Mode.DISARMED:
+            return False, "locked_while_armed"
+        wps = tuple(waypoints)
+        e = self.env
+        if not wps or len(wps) > e.max_waypoints:
+            return False, "bad_length"
+        for i, w in enumerate(wps):
+            if not all(math.isfinite(v) for v in (*w.p, w.yaw, w.hold)) or w.hold < 0:
+                return False, f"wp{i}_malformed"
+            if math.hypot(w.p[0], w.p[1]) > e.geofence_radius:
+                return False, f"wp{i}_outside_geofence"
+            if -w.p[2] > e.max_altitude or w.p[2] > -1.0:
+                return False, f"wp{i}_altitude"
+        self.mission, self.wp_index, self.mission_done = wps, 0, False
+        self._event(f"mission loaded ({len(wps)} waypoints)")
+        return True, "ok"
+
+    def start_mission(self) -> bool:
+        if self.mode is not Mode.FLY or not self.mission or not self.link_ok():
+            self._event("mission start refused")
+            return False
+        self.wp_index, self.wp_arrived_at, self.mission_done = 0, None, False
+        self._set_mode(Mode.MISSION, "mission_start")
+        return True
+
     def arm(self) -> bool:
         x = self.est.x
         if self.mixer is None or self.mode is not Mode.DISARMED or not x.attitude_valid:
             self._event(f"arm refused ({'layout invalid' if self.mixer is None else self.mode.value})")
             return False
+        if not self.link_ok():
+            self._event("arm refused (no RC link)")   # link lost before takeoff: stay on the ground
+            return False
         self.mode, self.reason = Mode.FLY, "armed"
+        self.link_was_ok = True
         self.hold_p, self.hold_yaw = x.p, vm.q_to_euler(x.q)[2]
         self.ctrl.reset()
         self._event("armed")
@@ -131,6 +212,9 @@ class FlightManager:
             self.decisions.append((self.t, decision, reason))
             if accepted is not None:
                 self.active = accepted
+                if self.mode in (Mode.MISSION, Mode.RETURN) and self.link_ok():
+                    self.hold_p = self.est.x.p
+                    self._set_mode(Mode.FLY, "pilot_takeover")
         self.pending.clear()
 
     def report_motor_failure(self, index: int) -> None:
@@ -143,7 +227,7 @@ class FlightManager:
             self._event(f"motor {index} failed: mixer reconfigured")
         except LayoutError:
             self._event(f"motor {index} failed: layout cannot reconfigure (S-011 limit)")
-        if self.mode in (Mode.FLY, Mode.HOLD_LEVEL):
+        if self.mode in (Mode.FLY, Mode.HOLD_LEVEL, Mode.MISSION, Mode.RETURN):
             self._set_mode(Mode.LAND, f"motor_{index}_failed")
 
     # ------------------------------------------------------------------ evaluation
@@ -156,6 +240,8 @@ class FlightManager:
             return Decision.REJECT, "timestamp_in_future", None
         if self.t - r.t > e.max_request_age:
             return Decision.REJECT, "stale", None
+        if not self.link_ok():
+            return Decision.REJECT, "rc_link_lost", None
         x, y, z = r.target
         reasons = []
         if r.kind == "position":
@@ -206,7 +292,7 @@ class FlightManager:
         if not x.position_valid:
             if self.gnss_lost_since is None:
                 self.gnss_lost_since = frame.t
-            if self.mode is Mode.FLY:
+            if self.mode in (Mode.FLY, Mode.MISSION, Mode.RETURN):
                 self._set_mode(Mode.HOLD_LEVEL, "gnss_invalid")
             elif self.mode is Mode.HOLD_LEVEL and frame.t - self.gnss_lost_since > self.env.gnss_hold_timeout:
                 self._set_mode(Mode.LAND, "gnss_hold_timeout")
@@ -215,6 +301,8 @@ class FlightManager:
             if self.mode is Mode.HOLD_LEVEL:
                 self.hold_p = x.p
                 self._set_mode(Mode.FLY, "gnss_recovered")
+
+        self._link_battery_geofence(x)
 
         # Stale active request: fall back to holding position (request governance, SYS-009).
         if self.active is not None and frame.t - self.active.t > self.env.max_request_age and self.mode is Mode.FLY:
@@ -229,6 +317,10 @@ class FlightManager:
             if x.position_valid:
                 hv = self.ctrl.velocity_from_position(x, (self.hold_p[0], self.hold_p[1], x.p[2]))
                 v_sp = (hv[0], hv[1], self.env.land_speed)
+        elif self.mode is Mode.MISSION:
+            v_sp, yaw_sp = self._mission_setpoint(x)
+        elif self.mode is Mode.RETURN:
+            v_sp = self._return_setpoint(x)
         elif self.mode is Mode.HOLD_LEVEL:
             alt_hold = self.ctrl.velocity_from_position(x, (x.p[0], x.p[1], self.hold_p[2]))
             v_sp = (0.0, 0.0, alt_hold[2])
@@ -257,6 +349,80 @@ class FlightManager:
                 self._set_mode(Mode.DISARMED, "landed")
                 return off, self._status(out, mix.saturated)
         return mix.thrusts, self._status(out, mix.saturated)
+
+    # ------------------------------------------------------------------ mission / return
+    def _link_battery_geofence(self, x) -> None:
+        ok = self.link_ok()
+        if ok != self.link_was_ok and self.mode is not Mode.DISARMED:
+            self._event("rc link restored" if ok else "rc link lost")
+        self.link_was_ok = ok
+        flying = self.mode in (Mode.FLY, Mode.MISSION, Mode.RETURN, Mode.HOLD_LEVEL)
+        if not flying:
+            return
+        e = self.env
+        if self.battery < e.battery_land and self.mode is not Mode.LAND:
+            self._set_mode(Mode.LAND, "battery_critical")
+            return
+        if self.mode is Mode.HOLD_LEVEL or not x.position_valid:
+            return                       # cannot navigate home without position: GNSS rules apply
+        if self.mode is not Mode.RETURN and self.battery < e.battery_reserve + self._return_cost(x):
+            self._set_mode(Mode.RETURN, "battery_return_reserve")
+        elif self.mode is not Mode.RETURN and math.hypot(x.p[0], x.p[1]) > e.geofence_radius + 5.0:
+            self._set_mode(Mode.RETURN, "geofence_breach")
+        elif self.mode is Mode.FLY and not ok:
+            if self.mission and not self.mission_done:
+                self._set_mode(Mode.MISSION, "rc_link_lost_resume_mission")
+            else:
+                self._set_mode(Mode.RETURN, "rc_link_lost")
+
+    def _return_cost(self, x) -> float:
+        """Battery fraction needed to fly home and land, from the measured drain rate."""
+        if len(self.battery_hist) < 2 or self.battery_hist[-1][0] - self.battery_hist[0][0] < 5.0:
+            return 0.0
+        (t0, b0), (t1, b1) = self.battery_hist[0], self.battery_hist[-1]
+        rate = max(0.0, (b0 - b1) / (t1 - t0))
+        e = self.env
+        climb = max(0.0, e.return_alt + x.p[2]) / e.max_climb
+        t_home = climb + math.hypot(x.p[0], x.p[1]) / e.cruise_speed + max(e.return_alt, -x.p[2]) / e.land_speed
+        return 1.3 * rate * t_home
+
+    def _toward(self, x, target: vm.Vec, speed: float) -> vm.Vec:
+        v = self.ctrl.velocity_from_position(x, target)
+        h = math.hypot(v[0], v[1])
+        if h > speed:
+            v = (v[0] * speed / h, v[1] * speed / h, v[2])
+        return v
+
+    def _mission_setpoint(self, x):
+        w = self.mission[self.wp_index]
+        if vm.norm(vm.sub(w.p, x.p)) < self.env.wp_radius:
+            if self.wp_arrived_at is None:
+                self.wp_arrived_at = self.t
+            if self.t - self.wp_arrived_at >= w.hold:
+                self.wp_arrived_at = None
+                if self.wp_index + 1 < len(self.mission):
+                    self.wp_index += 1
+                    self._event(f"waypoint {self.wp_index} next")
+                else:
+                    self.mission_done = True
+                    if self.link_ok():
+                        self.hold_p, self.hold_yaw = w.p, w.yaw
+                        self._set_mode(Mode.FLY, "mission_complete_holding_for_pilot")
+                    else:
+                        self._set_mode(Mode.RETURN, "mission_complete_no_link")
+        self.hold_yaw = w.yaw
+        return self._toward(x, w.p, self.env.cruise_speed), w.yaw
+
+    def _return_setpoint(self, x):
+        e = self.env
+        alt = max(e.return_alt, -x.p[2])
+        if math.hypot(x.p[0], x.p[1]) > e.wp_radius:
+            if -x.p[2] < e.return_alt - 1.0 and math.hypot(x.p[0], x.p[1]) > 5.0:
+                return self._toward(x, (x.p[0], x.p[1], -alt), 0.0)        # climb first
+            return self._toward(x, (0.0, 0.0, -alt), e.cruise_speed)
+        self._set_mode(Mode.LAND, "home_reached")
+        self.hold_p = (0.0, 0.0, x.p[2])
+        return self._toward(x, (0.0, 0.0, x.p[2]), 0.0)
 
     # ------------------------------------------------------------------ helpers
     def _set_mode(self, mode: Mode, reason: str) -> None:

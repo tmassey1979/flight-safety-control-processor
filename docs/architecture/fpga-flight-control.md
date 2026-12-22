@@ -90,6 +90,29 @@ The carrier's hardware gate blocks every motor if `esc_refresh` has no edge for 
 
 The refresh generator is a separate small block that watches the mixer's command-valid strobe and the manager's mode register. It is never driven by Linux or the PS.
 
+## 3c. Missions and RC link loss (FSCP-F-015, S-013; owner decision 2026-12-22)
+
+**How the mission reaches the PL.** The ground station (the app) sends the mission to the A53. The A53 writes it, while disarmed, into a 64-entry waypoint table in PL BRAM over AXI4-Lite: position NED relative to home, yaw and hold time, plus a CRC. The PL validates the whole table against the envelope (geofence, ceiling, at least 1 m above ground, finite values). It accepts the table or rejects all of it, and reports the result in a status register. On arming, the table is write-locked. The PL never takes a mission from Linux while flying.
+
+**Behaviour.**
+
+| Situation | Response |
+|---|---|
+| No RC link before takeoff | Arming is refused. |
+| Link lost during the mission | Keep flying the mission. Pilot requests are rejected until the link returns. |
+| Link returns | The mission continues. Any pilot stick or setpoint request takes over (FLY). |
+| Mission ends with the link up | Hold at the last waypoint for the pilot (battery rules still apply). |
+| Mission ends with the link still lost | RETURN: climb to the return altitude (15 m), fly home, LAND. |
+| Link lost in manual flight, no mission left | RETURN. |
+| Battery below return cost + 20 % reserve | RETURN, link or not. The cost comes from the measured drain rate and the distance and height to home, with a 1.3x margin. |
+| Battery below 10 % | LAND where it is. |
+| More than 5 m outside the geofence | RETURN. |
+| GNSS lost | HOLD_LEVEL, then LAND after the timeout. It cannot navigate home without position. |
+| Obstacle in the path | The velocity limiter is always on, so the vehicle stops short. It does not route around (known limit, section 7). |
+| RC kill received | The hardware kill stage cuts the motors, and the PL follows to MOTORS_OFF. Losing the kill receiver's signal cuts nothing. |
+
+**Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
+
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)
 
 Proposed format, for agreement with the carrier thread. Each pod is a radar module with its own microcontroller that also reads the ToF sensor. It sends one obstacle frame per measurement cycle, split into 64-byte CAN-FD frames:

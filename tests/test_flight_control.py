@@ -9,7 +9,7 @@ import math
 import unittest
 
 from fscp.flight import vecmath as vm
-from fscp.flight.manager import Decision, Envelope, FlightManager, Mode, SetpointRequest
+from fscp.flight.manager import Decision, Envelope, FlightManager, Mode, SetpointRequest, Waypoint
 from fscp.flight.mixer import Layout, LayoutError, Mixer
 from fscp.flight.sim import new_flight, run
 import dataclasses
@@ -19,12 +19,17 @@ from fscp.flight.vehicle import SUBSCALE_PRESETS, Cylinder, VehicleParams
 DT = 0.002
 
 
-def fly(duration, script, seed=1, params=None, failed_motors=frozenset(), setup=None, **kw):
+def fly(duration, script, seed=1, params=None, failed_motors=frozenset(), setup=None,
+        rc=lambda t: True, battery=lambda t: 1.0, **kw):
     m, v, s = new_flight(params, seed=seed, failed_motors=failed_motors, **kw)
     if setup:
         setup(m, v, s)
 
     def on_step(t, m, v, s):
+        if rc(t) and every(t, 0.02):          # CRSF frames at 50 Hz while the link is up
+            m.rc_frame(t)
+        if every(t, 0.1):
+            m.battery_update(battery(t))
         if abs(t - 0.2) < DT / 2:
             m.arm()
         script(t, m, v, s)
@@ -258,6 +263,7 @@ class RequestGovernanceTests(unittest.TestCase):
         m, v, s = new_flight()
 
         def script(t, m, v, s):
+            m.rc_frame(t)
             for when, req in requests:
                 if abs(t - when) < DT / 2:
                     m.request(req(t))
@@ -324,3 +330,107 @@ class FixedPointMixerTests(unittest.TestCase):
             tbl, valid, _ = select(tables, code, count, mask)
             self.assertFalse(valid)
             self.assertEqual(mix_fixed(tbl, valid, 20 << 16, 0, 0, 0, 10 << 16)[0], [0] * 8)
+
+
+class MissionAndLinkLossTests(unittest.TestCase):
+    """Owner, 2026-12-22: on RC link loss keep flying the planned mission, take the link back if
+    it returns, otherwise finish the mission and return home. Only a received kill cuts motors.
+    FSCP-F-015, S-013."""
+    WPS = (Waypoint((0.0, 0.0, -10.0)), Waypoint((30.0, 0.0, -10.0), hold=1.0),
+           Waypoint((30.0, 30.0, -12.0)), Waypoint((0.0, 30.0, -10.0)))
+
+    def _mission(self, duration, rc=lambda t: True, battery=lambda t: 1.0, extra=None, wps=None):
+        def setup(m, v, s):
+            self.assertEqual(m.load_mission(wps or self.WPS), (True, "ok"))
+
+        def script(t, m, v, s):
+            if abs(t - 0.4) < DT / 2:
+                self.assertTrue(m.start_mission())
+            if extra:
+                extra(t, m, v, s)
+        return fly(duration, script, setup=setup, rc=rc, battery=battery,
+                   params=SUBSCALE_PRESETS[8])
+
+    def _visited(self, r, p, tol=1.5):
+        return any(vm.norm(vm.sub(x.p, p)) < tol for x in r.samples)
+
+    def test_mission_with_link_completes_and_holds_for_pilot(self):
+        m, v, s, r = self._mission(70.0)
+        for w in self.WPS:
+            self.assertTrue(self._visited(r, w.p), w)
+        self.assertEqual(r.status.mode, Mode.FLY)
+        self.assertEqual(r.status.reason, "mission_complete_holding_for_pilot")
+
+    def test_link_lost_for_good_finishes_mission_then_returns_home_and_lands(self):
+        m, v, s, r = self._mission(110.0, rc=lambda t: t < 8.0)
+        for w in self.WPS:
+            self.assertTrue(self._visited(r, w.p), w)
+        self.assertTrue(any("mission_complete_no_link" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertLess(math.hypot(v.s.p[0], v.s.p[1]), 1.5)
+        self.assertTrue(v.s.on_ground)
+
+    def test_link_returns_mid_mission_and_mission_continues(self):
+        m, v, s, r = self._mission(70.0, rc=lambda t: not (8.0 < t < 20.0))
+        self.assertTrue(any("rc link lost" in e for e in m.events))
+        self.assertTrue(any("rc link restored" in e for e in m.events))
+        self.assertEqual(r.status.reason, "mission_complete_holding_for_pilot")
+
+    def test_pilot_requests_rejected_while_link_lost(self):
+        def extra(t, m, v, s):
+            if 10.0 < t < 12.0 and every(t):
+                m.request(SetpointRequest("position", (0.0, 0.0, -5.0), 0.0, t))
+        m, v, s, r = self._mission(14.0, rc=lambda t: t < 8.0, extra=extra)
+        self.assertTrue(any(d[2] == "rc_link_lost" for d in m.decisions))
+        self.assertEqual(r.status.mode, Mode.MISSION)
+
+    def test_pilot_takeover_while_link_up(self):
+        def extra(t, m, v, s):
+            if t > 10.0 and every(t):
+                m.request(SetpointRequest("position", (5.0, 0.0, -5.0), 0.0, t))
+        m, v, s, r = self._mission(20.0, extra=extra)
+        self.assertTrue(any("pilot_takeover" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.FLY)
+
+    def test_manual_flight_link_loss_with_no_mission_returns_home(self):
+        m, v, s, r = fly(60.0, lambda t, m, v, s: goto((20.0, 10.0, -8.0))(t, m, v, s) if t < 8.0 else None,
+                         rc=lambda t: t < 8.0, params=SUBSCALE_PRESETS[8])
+        self.assertTrue(any("(rc_link_lost)" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertLess(math.hypot(v.s.p[0], v.s.p[1]), 1.5)
+
+    def test_low_battery_overrides_mission_even_without_link(self):
+        m, v, s, r = self._mission(80.0, rc=lambda t: t < 5.0, battery=lambda t: 1.0 - t / 60.0)
+        self.assertTrue(any("battery_return_reserve" in e for e in m.events))
+        self.assertFalse(any("mission_complete" in e for e in m.events))
+        self.assertTrue(v.s.on_ground)
+        self.assertLess(math.hypot(v.s.p[0], v.s.p[1]), 1.5)
+
+    def test_critical_battery_lands_in_place(self):
+        m, v, s, r = self._mission(40.0, battery=lambda t: 0.05 if t > 12.0 else 1.0)
+        self.assertTrue(any("battery_critical" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+
+    def test_no_link_before_takeoff_cannot_arm(self):
+        m, v, s, r = fly(3.0, goto((0.0, 0.0, -5.0)), rc=lambda t: False)
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertTrue(any("no RC link" in e for e in m.events))
+        self.assertTrue(v.s.on_ground)
+
+    def test_rc_kill_stops_motors(self):
+        def extra(t, m, v, s):
+            if abs(t - 10.0) < DT / 2:
+                m.rc_frame(t, kill=True)
+        m, v, s, r = self._mission(12.0, extra=extra)
+        self.assertEqual(r.status.mode, Mode.MOTORS_OFF)
+        self.assertEqual(r.status.reason, "rc_kill")
+
+    def test_bad_missions_are_rejected_whole_and_locked_in_flight(self):
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        self.assertEqual(m.load_mission([Waypoint((500.0, 0.0, -10.0))])[1], "wp0_outside_geofence")
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -80.0))])[1], "wp0_altitude")
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, float("nan")))])[1], "wp0_malformed")
+        self.assertEqual(m.load_mission([])[1], "bad_length")
+        self.assertEqual(m.load_mission([Waypoint((1.0, 0.0, -5.0))] * 65)[1], "bad_length")
+        m.mode = Mode.MISSION
+        self.assertEqual(m.load_mission(self.WPS)[1], "locked_while_armed")
