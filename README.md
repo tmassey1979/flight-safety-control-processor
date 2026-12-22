@@ -83,6 +83,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
 - `src/Fscp.ControlStation.*/` — Avalonia (C#) visualization-only control station for Android, Windows, Linux and Raspberry Pi. See `src/Fscp.ControlStation.UI/README.md`.
+- `src/fscp/environmental_awareness.py` — offline object-separation risk model with advisory labels only; see `simulation/environmental-awareness.md`.
 - `src/Fscp.FlightLimits/` — maximum altitude rule used by the app: 400 ft above ground, higher only with a valid FAA waiver.
 - `src/Fscp.Terrain/` — USGS ground elevation download, offline storage, and height rules that follow the ground. See `docs/architecture/ground-elevation.md`.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
