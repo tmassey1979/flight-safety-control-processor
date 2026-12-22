@@ -8,6 +8,9 @@ that the RTL reproduces exactly:
 Inputs are clamped first (thrust to [0, n * t_max], |torque| <= TAU_MAX) so that no
 internal value exceeds the RTL widths.
 
+Stage 0 uses the full table; later stages (yaw given up) use a yaw-free table, so the
+yaw torque floats to whatever keeps roll and pitch (e.g. hex-X with one motor out).
+
 Configuration tables cover each layout with no failed motor and with any single failed
 motor. A layout code, motor count or failure mask with no table entry is invalid and
 gives all-zero outputs (FSCP-F-011, FSCP-S-008). For a single failure the layout cannot
@@ -16,6 +19,7 @@ reconfig_ok = 0 (best effort, S-011 limit).
 """
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 from .mixer import Layout, LayoutError, Mixer
@@ -39,9 +43,12 @@ class MixTable:
     active: int                     # bit mask of slots driven
     p: tuple                        # N_SLOTS x 4 (thrust, roll, pitch, yaw) Q8.24
     inv_u: tuple                    # N_SLOTS, Q8.24 (0 for inactive slots)
+    pf: tuple                       # yaw-free allocation, N_SLOTS x 3 (thrust, roll, pitch) Q8.24
+    inv_uf: tuple                   # N_SLOTS, Q8.24, for pf
 
 
-EMPTY = MixTable(False, 0, tuple((0, 0, 0, 0) for _ in range(N_SLOTS)), tuple(0 for _ in range(N_SLOTS)))
+EMPTY = MixTable(False, 0, tuple((0, 0, 0, 0) for _ in range(N_SLOTS)), tuple(0 for _ in range(N_SLOTS)),
+                 tuple((0, 0, 0) for _ in range(N_SLOTS)), tuple(0 for _ in range(N_SLOTS)))
 
 
 def build_tables(arm: float, k_m: float) -> dict[tuple[int, int], MixTable]:
@@ -54,14 +61,16 @@ def build_tables(arm: float, k_m: float) -> dict[tuple[int, int], MixTable]:
                 mx = Mixer(layout, arm, k_m, 1.0, n, disabled)
             except LayoutError:
                 continue
-            p = [(0, 0, 0, 0)] * N_SLOTS
-            inv = [0] * N_SLOTS
+            p, pf = [(0, 0, 0, 0)] * N_SLOTS, [(0, 0, 0)] * N_SLOTS
+            inv, invf = [0] * N_SLOTS, [0] * N_SLOTS
             for j, i in enumerate(mx.active):
-                row = mx._p[j]
+                row, rowf = mx._p[j], mx._p_free[j]
                 p[i] = tuple(q(v, P_FRAC) for v in row)
                 inv[i] = 0 if row[0] == 0.0 else q(1.0 / row[0], P_FRAC)  # 0 = no collective share
+                pf[i] = tuple(q(v, P_FRAC) for v in rowf[:3])
+                invf[i] = 0 if rowf[0] == 0.0 else q(1.0 / rowf[0], P_FRAC)
             active = sum(1 << i for i in mx.active)
-            tables[(code, f)] = MixTable(True, active, tuple(p), tuple(inv))
+            tables[(code, f)] = MixTable(True, active, tuple(p), tuple(inv), tuple(pf), tuple(invf))
     return tables
 
 
@@ -80,7 +89,7 @@ def select(tables, layout_code: int, motor_count: int, failed_mask: int) -> tupl
     if (layout_code, k + 1) in tables:
         return tables[(layout_code, k + 1)], True, True
     base = tables[(layout_code, 0)]
-    return MixTable(True, base.active & ~failed_mask, base.p, base.inv_u), True, False
+    return dataclasses.replace(base, active=base.active & ~failed_mask), True, False
 
 
 def _clamp(x: int, lo: int, hi: int) -> int:
@@ -105,10 +114,10 @@ def mix_fixed(table: MixTable, valid: bool, thrust: int, tau_l: int, tau_m: int,
         for i in range(N_SLOTS):
             if not (table.active >> i) & 1:
                 continue
-            p = table.p[i]
+            p = table.p[i] if yaw_en else table.pf[i]       # yaw given up: yaw-free table
             acc = p[1] * tau[0] + p[2] * tau[1] + (p[3] * tau[2] if yaw_en else 0)
             a[i] = (acc >> (P_FRAC + shift)) if att_en else 0
-            inv = table.inv_u[i]
+            inv = table.inv_u[i] if yaw_en else table.inv_uf[i]
             if inv == 0:                       # no collective share: c cannot fix this motor
                 infeasible = infeasible or not 0 <= a[i] <= t_max
                 continue
@@ -124,6 +133,7 @@ def mix_fixed(table: MixTable, valid: bool, thrust: int, tau_l: int, tau_m: int,
             c = _clamp(thrust, lo, hi)
             for i in range(N_SLOTS):
                 if (table.active >> i) & 1:
-                    out[i] = _clamp(a[i] + ((c * table.p[i][0]) >> P_FRAC), 0, t_max)
+                    u = table.p[i][0] if yaw_en else table.pf[i][0]
+                    out[i] = _clamp(a[i] + ((c * u) >> P_FRAC), 0, t_max)
             return out, clamped or stage > 0 or c != thrust
     raise AssertionError("final stage is always feasible")

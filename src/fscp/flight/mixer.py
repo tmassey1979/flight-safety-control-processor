@@ -92,28 +92,42 @@ class Mixer:
              [-motors[i].y for i in self.active],
              [motors[i].x for i in self.active],
              [motors[i].spin * k_m for i in self.active]]
-        # Pseudo-inverse P = B^T (B B^T)^-1, column by column.
-        bbt = [[sum(b[r][k] * b[c][k] for k in range(len(self.active))) for c in range(4)] for r in range(4)]
+        self._p = self._pinv(b)
+        # Yaw-free allocation (rows thrust, L, M only): used when roll/pitch cannot be met while
+        # holding zero yaw torque, e.g. a hex with one motor out, where the zero-yaw solution
+        # leaves the opposite motor with no collective share. Giving up heading keeps it level.
+        self._p_free = [row[:3] + [0.0] for row in self._pinv(b[:3])]
+
+    @staticmethod
+    def _pinv(b: list[list[float]]) -> list[list[float]]:
+        """Pseudo-inverse P = B^T (B B^T)^-1 (n x 4, missing rows padded with zero columns)."""
+        rows, n = len(b), len(b[0])
+        bbt = [[sum(b[r][k] * b[c][k] for k in range(n)) for c in range(rows)] for r in range(rows)]
         try:
-            cols = [solve_linear(bbt, [1.0 if r == c else 0.0 for r in range(4)]) for c in range(4)]
+            cols = [solve_linear(bbt, [1.0 if r == c else 0.0 for r in range(rows)]) for c in range(rows)]
         except ValueError as exc:
             raise LayoutError("geometry cannot control thrust, roll, pitch and yaw independently") from exc
-        inv = [[cols[c][r] for c in range(4)] for r in range(4)]  # (B B^T)^-1
-        self._p = [[sum(b[k][j] * inv[k][c] for k in range(4)) for c in range(4)] for j in range(len(self.active))]
-        for row in self._p:  # snap numerically-zero coefficients to exact zero
+        inv = [[cols[c][r] for c in range(rows)] for r in range(rows)]  # (B B^T)^-1
+        p = [[sum(b[k][j] * inv[k][c] for k in range(rows)) for c in range(rows)] + [0.0] * (4 - rows)
+             for j in range(n)]
+        for row in p:  # snap numerically-zero coefficients to exact zero
             for c in range(4):
                 if abs(row[c]) < 1e-9:
                     row[c] = 0.0
+        return p
 
-    def _alloc(self, wrench: tuple[float, float, float, float]) -> list[float]:
-        return [sum(row[c] * wrench[c] for c in range(4)) for row in self._p]
+    def _alloc(self, wrench: tuple[float, float, float, float], free: bool = False) -> list[float]:
+        return [sum(row[c] * wrench[c] for c in range(4)) for row in (self._p_free if free else self._p)]
 
     def mix(self, thrust: float, roll: float, pitch: float, yaw: float) -> MixResult:
-        """Attitude-priority allocation: keep roll/pitch, then yaw, then collective thrust."""
-        unit = self._alloc((1.0, 0.0, 0.0, 0.0))
+        """Attitude-priority allocation: keep roll/pitch, then yaw, then collective thrust.
+        When yaw is given up, the yaw-free allocation is used, so the yaw torque floats to
+        whatever keeps roll and pitch (the vehicle may turn; heading is recovered later)."""
         saturated = False
         for yaw_scale, att_scale in ((1.0, 1.0), (0.0, 1.0), (0.0, 0.5), (0.0, 0.25), (0.0, 0.0)):
-            att = self._alloc((0.0, roll * att_scale, pitch * att_scale, yaw * yaw_scale))
+            free = yaw_scale == 0.0
+            unit = self._alloc((1.0, 0.0, 0.0, 0.0), free)
+            att = self._alloc((0.0, roll * att_scale, pitch * att_scale, yaw * yaw_scale), free)
             lo, hi = -math.inf, math.inf
             for j, (a, u) in enumerate(zip(att, unit)):  # 0 <= a + c*u <= t_max*eff (real thrust)
                 tm = self.t_max * self.eff[self.active[j]]

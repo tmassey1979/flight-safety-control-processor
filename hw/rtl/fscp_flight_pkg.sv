@@ -12,6 +12,8 @@ package fscp_flight_pkg;
     logic [N_SLOTS-1:0]                  active;
     logic signed [N_SLOTS-1:0][3:0][31:0] p;      // [slot][thrust, roll, pitch, yaw]
     logic signed [N_SLOTS-1:0][31:0]     inv_u;
+    logic signed [N_SLOTS-1:0][2:0][31:0] pf;     // yaw-free: [slot][thrust, roll, pitch]
+    logic signed [N_SLOTS-1:0][31:0]     inv_uf;
   } mix_entry_t;
 
 `include "fscp_mixer_tables.svh"

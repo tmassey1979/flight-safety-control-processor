@@ -3,7 +3,8 @@
 //
 // Allocates [thrust, roll, pitch, yaw] to per-motor thrust with attitude priority:
 // stage 0 full wrench; stage 1 drops yaw; stages 2/3 halve and quarter roll/pitch;
-// stage 4 thrust only (always feasible). In each stage the collective c is the
+// stage 4 thrust only (always feasible). Stages 1-4 use the yaw-free table (pf, inv_uf):
+// yaw torque floats so roll/pitch can be kept (hex-X with one motor out gives up heading). In each stage the collective c is the
 // requested thrust clamped to the interval that keeps every active motor inside
 // [0, t_max]. Bit-exact with src/fscp/flight/fixed_mixer.py.
 //
@@ -85,16 +86,21 @@ module fscp_mixer
   logic signed [95:0] acc;
   logic signed [47:0] a_i, lo_i, hi_i;
   logic signed [95:0] lo_p, hi_p, cu_p;
+  logic signed [31:0] p_u, p_l, p_m, inv_i;
   always_comb begin
-    acc  = 96'(tbl.p[idx][1]) * 96'(tl_c) + 96'(tbl.p[idx][2]) * 96'(tm_c)
+    p_u   = yaw_en ? tbl.p[idx][0] : tbl.pf[idx][0];
+    p_l   = yaw_en ? tbl.p[idx][1] : tbl.pf[idx][1];
+    p_m   = yaw_en ? tbl.p[idx][2] : tbl.pf[idx][2];
+    inv_i = yaw_en ? tbl.inv_u[idx] : tbl.inv_uf[idx];
+    acc  = 96'(p_l) * 96'(tl_c) + 96'(p_m) * 96'(tm_c)
          + (yaw_en ? 96'(tbl.p[idx][3]) * 96'(tn_c) : 96'sd0);
     a_i  = att_en ? 48'(acc >>> (P_FRAC + 32'(att_sh))) : 48'sd0;
-    lo_p = -(96'(a_i)) * 96'(tbl.inv_u[idx]);
-    hi_p = (96'(tmax_r) - 96'(a_i)) * 96'(tbl.inv_u[idx]);
+    lo_p = -(96'(a_i)) * 96'(inv_i);
+    hi_p = (96'(tmax_r) - 96'(a_i)) * 96'(inv_i);
     // 1/u < 0 swaps the interval ends; 1/u = 0 means the motor has no collective share.
-    lo_i = (tbl.inv_u[idx] < 0) ? 48'(hi_p >>> P_FRAC) : 48'(lo_p >>> P_FRAC);
-    hi_i = (tbl.inv_u[idx] < 0) ? 48'(lo_p >>> P_FRAC) : 48'(hi_p >>> P_FRAC);
-    cu_p = 96'(c) * 96'(tbl.p[idx][0]);
+    lo_i = (inv_i < 0) ? 48'(hi_p >>> P_FRAC) : 48'(lo_p >>> P_FRAC);
+    hi_i = (inv_i < 0) ? 48'(lo_p >>> P_FRAC) : 48'(hi_p >>> P_FRAC);
+    cu_p = 96'(c) * 96'(p_u);
   end
 
   // ---------------------------------------------------------------- control
@@ -147,7 +153,7 @@ module fscp_mixer
           end
           if (act[idx]) begin
             a[idx] <= a_i;
-            if (tbl.inv_u[idx] == 32'sd0) begin
+            if (inv_i == 32'sd0) begin
               if (a_i < 0 || a_i > 48'(tmax_r)) infeas <= 1'b1;
             end else begin
               if (!any || lo_i > lo) lo <= lo_i;

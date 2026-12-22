@@ -142,10 +142,15 @@ class Controller:
         z_body = vm.q_rotate(est.q, (0.0, 0.0, 1.0))
         thrust = max(0.0, -vm.dot(f, z_body))
 
-        # Attitude -> rate.
+        # Attitude -> rate, tilt first: roll/pitch rates come from the shortest rotation that
+        # brings the body z axis onto the desired one, so a large heading error (for example a
+        # hex spinning after a motor loss) does not weaken the levelling. Yaw uses the full error.
+        q_red = vm.q_mul(vm.q_from_two_vectors(z_body, z_body_des), est.q)
+        qr = vm.q_mul(vm.q_conj(est.q), q_red)
+        sr = 1.0 if qr[0] >= 0.0 else -1.0
         qe = vm.q_mul(vm.q_conj(est.q), q_sp)
         sgn = 1.0 if qe[0] >= 0.0 else -1.0
-        w_sp = (2.0 * c.att_kp * sgn * qe[1], 2.0 * c.att_kp * sgn * qe[2], 2.0 * c.att_kp * sgn * qe[3])
+        w_sp = (2.0 * c.att_kp * sr * qr[1], 2.0 * c.att_kp * sr * qr[2], 2.0 * c.att_kp * sgn * qe[3])
         w_sp = (vm.clip(w_sp[0], -c.max_rate, c.max_rate), vm.clip(w_sp[1], -c.max_rate, c.max_rate),
                 vm.clip(w_sp[2], -c.max_yaw_rate, c.max_yaw_rate))
 

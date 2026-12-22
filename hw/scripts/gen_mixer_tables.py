@@ -1,7 +1,7 @@
 """Generate hw/rtl/fscp_mixer_tables.svh from the reference mixer (src/fscp/flight).
 
 The ROM holds, for every layout (codes 1..4) and every single-motor failure, the
-pseudo-inverse rows and 1/u in Q8.24. Index = layout_code * 9 + f (f = 0 none,
+pseudo-inverse rows and 1/u in Q8.24, full (p, inv_u) and yaw-free (pf, inv_uf). Index = layout_code * 9 + f (f = 0 none,
 f = k + 1 motor k failed). Geometry: arm and k_m are vehicle parameters; the values
 below are the example simulation vehicle and must be replaced for a real airframe.
 
@@ -37,6 +37,9 @@ def main():
             if any(p):
                 lines.append(f"      e.p[{i}][0] = {sv(p[0])}; e.p[{i}][1] = {sv(p[1])}; "
                              f"e.p[{i}][2] = {sv(p[2])}; e.p[{i}][3] = {sv(p[3])}; e.inv_u[{i}] = {sv(m.inv_u[i])};")
+                pf = m.pf[i]
+                lines.append(f"      e.pf[{i}][0] = {sv(pf[0])}; e.pf[{i}][1] = {sv(pf[1])}; "
+                             f"e.pf[{i}][2] = {sv(pf[2])}; e.inv_uf[{i}] = {sv(m.inv_uf[i])};")
         lines.append("    end")
     lines += ["    default: ;", "  endcase", "  return e;", "endfunction", ""]
     pathlib.Path(a.out).write_text("\n".join(lines))

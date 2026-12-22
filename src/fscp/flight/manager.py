@@ -431,6 +431,17 @@ class FlightManager:
                 eff[top + 4] = 1.0
         return tuple(eff)
 
+    def _spin_lead(self, torque, wz: float):
+        """Motors answer about motor_tau late. While the body spins fast (a hex that gave up
+        heading after a motor loss) a roll/pitch torque arrives turned by wz * motor_tau, so
+        it is turned ahead by the same angle. Below 30 deg/s this is under 2 deg and has no
+        effect worth having, so it is skipped."""
+        if abs(wz) < math.radians(30.0):
+            return torque
+        a = -wz * self.vp.motor_tau
+        ca, sa = math.cos(a), math.sin(a)
+        return (ca * torque[0] - sa * torque[1], sa * torque[0] + ca * torque[1], torque[2])
+
     def report_motor_failure(self, index: int) -> None:
         if self.mixer is None:
             return
@@ -557,7 +568,7 @@ class FlightManager:
             self.hold_p = x.p
 
         out = self.ctrl.update(x, v_sp, yaw_sp, dt, horizontal_hold_level=level)
-        mix = self.mixer.mix(out.thrust, *out.torque)
+        mix = self.mixer.mix(out.thrust, *self._spin_lead(out.torque, x.w[2]))
 
         if self.mode is Mode.LAND:
             hover = self.vp.mass * G
