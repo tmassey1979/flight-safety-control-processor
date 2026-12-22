@@ -133,3 +133,29 @@ The FPGA now flies the vehicle (ADR 0010), so the carrier thread routed all flig
 - Bank 45 spares are reserved for the ESC output group. That group will be added as a separate reviewed output-authority group (ADR 0007).
 
 Still to check in Vivado: the I/O planning DRC, and the 1.8 V I/O levels of each part against its data sheet.
+
+## Update 2026-12-21: lane-board pins for the crewed three-lane architecture (ADR 0012)
+
+A third allocation phase (`LANE_SIGNALS`) puts the lane-board group on HP bank 66 (VCCO 1.8 V). No earlier pin moved.
+
+- Two cross-channel links, `ccdl0_*` and `ccdl1_*`. Each is an LVDS TX pair and an RX pair on whole IO pairs, with 100 ohm on-die termination on the RX pairs. They run through isolated LVDS buffers on the lane board.
+- Four voter links: `vote_tx[0:3]` and `vote_rx[0:3]`, at LVCMOS18, into isolated RS-485 transceivers.
+- Lane-identity straps: `lane_id[1:0]`.
+
+On crewed builds, `obst_can_*_tx/stby` and `obst_pod_en` are unused, because lanes listen only. ESC outputs exist only on the subscale build. The CCDL protocol and the voter frame format are defined with the lane RTL.
+
+Revised the same day, on the carrier thread's proposal:
+- **The CCDL is now isolated full-duplex RS-485 (ISO1452), not LVDS.** The ADN4654 output is undefined when the other lane is unpowered, and the fail-safe ADN4655 is nearly out of stock. `ccdl0_tx`/`ccdl0_rx`/`ccdl1_tx`/`ccdl1_rx` are now single-ended LVCMOS18 on the former `_p` pins (C3, D7, D4, C6). The `_n` pins are held as spares, so going back to LVDS needs no re-pinning. The CCDL budget is about 2 to 4 Mbit/s per direction (1 kHz frames of a few hundred bytes), well inside the ISO1452's 50 Mbit/s. The link will run at 12.5 or 25 Mbit/s.
+- **`lane_id[2]` added (SOM240_1_A9, pin G6) for odd parity.** The straps are pulled up and tied to ground in the harness, so an open wire reads 1. Only 001 (lane 1), 010 (lane 2) and 100 (lane 3) are accepted. Any other code, including 111 for all wires open, holds the lane out of the vote.
+
+## Update 2026-12-22: output-authority group for the subscale vehicle (ADR 0007, ADR 0013)
+
+The owner chose to build the subscale vehicle first (ADR 0013), so the output-authority group is now assigned. It is phase 4 on bank 45 (3.3 V), and no earlier pin moved.
+
+- `esc_cmd[0:7]`: one DShot output per motor, for 4, 6 or 8 motors. Unused channels stay low.
+- `esc_refresh`: a heartbeat toggle. The carrier's hardware output gate passes `esc_cmd` only while `esc_refresh` keeps toggling, and only when the arm switch and emergency stop allow it in hardware. If the FPGA is unconfigured, hung or held in reset, the outputs are blocked.
+- The FPGA reads the gate state back: arm on `disc_in[0]` and emergency stop on `disc_in[1]`. It never controls the gate directly.
+- Carrier requirement: put pull-downs on the `esc_cmd` and `esc_refresh` gate inputs, and make the gate default to blocked. HD-bank pins can float or be pulled up while the FPGA is configuring.
+- The generator rule now allows actuator outputs only inside this group, and only on bank 45.
+
+Bank 45 has one free pin left.

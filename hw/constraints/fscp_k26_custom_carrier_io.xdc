@@ -2,7 +2,7 @@
 # hw/scripts/gen_k26_io_plan.py; edit the script, not this file.
 #
 # Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO: 43/44/45 = 3.3 V,
-# 64/65 = 1.8 V on the carrier. All signals are sensor-bus or status
+# 64/65/66 = 1.8 V on the carrier. All signals are sensor-bus or status
 # lines; ESC outputs are a separate group, not in this file yet (FSCP-S-005).
 # NOT yet checked in Vivado: run the I/O planning DRC before layout.
 
@@ -86,11 +86,35 @@ set_property PACKAGE_PIN L1    [get_ports batt_scl]  ;# som240_2_b18, bank 65, B
 set_property PACKAGE_PIN K1    [get_ports batt_sda]  ;# som240_2_b19, bank 65, BATT I2C
 set_property PACKAGE_PIN J1    [get_ports batt_alert_n]  ;# som240_2_a20, bank 65, BATT I2C
 set_property PACKAGE_PIN B10   [get_ports mag_buf_en]  ;# som240_1_b20, bank 45, MAG_A I2C
+set_property PACKAGE_PIN G1    [get_ports ccdl0_tx]  ;# som240_1_c3, bank 66, CCDL 0 (RS-485, single-ended)
+set_property PACKAGE_PIN E1    [get_ports ccdl0_rx]  ;# som240_1_d7, bank 66, CCDL 0 (RS-485, single-ended)
+set_property PACKAGE_PIN F2    [get_ports ccdl1_tx]  ;# som240_1_d4, bank 66, CCDL 1 (RS-485, single-ended)
+set_property PACKAGE_PIN G3    [get_ports ccdl1_rx]  ;# som240_1_c6, bank 66, CCDL 1 (RS-485, single-ended)
+set_property PACKAGE_PIN E4    [get_ports {vote_tx[0]}]  ;# som240_1_b4, bank 66, Voter link
+set_property PACKAGE_PIN E3    [get_ports {vote_tx[1]}]  ;# som240_1_b5, bank 66, Voter link
+set_property PACKAGE_PIN C1    [get_ports {vote_tx[2]}]  ;# som240_1_b1, bank 66, Voter link
+set_property PACKAGE_PIN B1    [get_ports {vote_tx[3]}]  ;# som240_1_b2, bank 66, Voter link
+set_property PACKAGE_PIN A2    [get_ports {vote_rx[0]}]  ;# som240_1_a3, bank 66, Voter link
+set_property PACKAGE_PIN A1    [get_ports {vote_rx[1]}]  ;# som240_1_a4, bank 66, Voter link
+set_property PACKAGE_PIN B3    [get_ports {vote_rx[2]}]  ;# som240_1_b7, bank 66, Voter link
+set_property PACKAGE_PIN A3    [get_ports {vote_rx[3]}]  ;# som240_1_b8, bank 66, Voter link
+set_property PACKAGE_PIN B4    [get_ports {lane_id[0]}]  ;# som240_1_c9, bank 66, Lane identity
+set_property PACKAGE_PIN A4    [get_ports {lane_id[1]}]  ;# som240_1_c10, bank 66, Lane identity
+set_property PACKAGE_PIN G6    [get_ports {lane_id[2]}]  ;# som240_1_a9, bank 66, Lane identity
+set_property PACKAGE_PIN B11   [get_ports {esc_cmd[0]}]  ;# som240_1_c22, bank 45, Output authority
+set_property PACKAGE_PIN A10   [get_ports {esc_cmd[1]}]  ;# som240_1_c23, bank 45, Output authority
+set_property PACKAGE_PIN A12   [get_ports {esc_cmd[2]}]  ;# som240_1_c24, bank 45, Output authority
+set_property PACKAGE_PIN F10   [get_ports {esc_cmd[3]}]  ;# som240_1_d17, bank 45, Output authority
+set_property PACKAGE_PIN F12   [get_ports {esc_cmd[4]}]  ;# som240_1_c20, bank 45, Output authority
+set_property PACKAGE_PIN F11   [get_ports {esc_cmd[5]}]  ;# som240_1_a15, bank 45, Output authority
+set_property PACKAGE_PIN E10   [get_ports {esc_cmd[6]}]  ;# som240_1_d20, bank 45, Output authority
+set_property PACKAGE_PIN D10   [get_ports {esc_cmd[7]}]  ;# som240_1_d21, bank 45, Output authority
+set_property PACKAGE_PIN E12   [get_ports esc_refresh]  ;# som240_1_b21, bank 45, Output authority
 
-set_property IOSTANDARD LVCMOS33 [get_ports {imu_a_sclk imu_a_mosi imu_a_miso imu_a_cs_n imu_a_drdy imu_b_sclk imu_b_mosi imu_b_miso imu_b_cs_n imu_b_drdy gnss_a_tx gnss_a_rx gnss_a_pps gnss_a_rst_n gnss_b_tx gnss_b_rx gnss_b_pps gnss_b_rst_n air_a_sclk air_a_mosi air_a_miso air_a_cs_n air_a_drdy air_b_sclk air_b_mosi air_b_miso air_b_cs_n can_a_tx can_a_rx can_a_stby can_b_tx can_b_rx can_b_stby {disc_in[0]} {disc_in[1]} {disc_in[2]} {disc_in[3]} {disc_in[4]} {disc_in[5]} {disc_in[6]} {disc_in[7]} mag_scl mag_sda mag_drdy bms_tx bms_rx bms_de sup_heartbeat sup_fault_n ext_wdt_ok time_pps_in imu_b_cs2_n imu_b_drdy2 mag_buf_en}]
-set_property IOSTANDARD LVCMOS18 [get_ports {flow_sclk flow_mosi flow_miso flow_cs_n flow_motion flow_rst_n obst_can_a_tx obst_can_a_rx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_miso imu_c_cs_n imu_c_drdy obst_can_b_tx obst_can_b_rx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda batt_alert_n}]
-set_property DRIVE 8 [get_ports {imu_a_sclk imu_a_mosi imu_a_cs_n imu_b_sclk imu_b_mosi imu_b_cs_n gnss_a_tx gnss_a_rst_n gnss_b_tx gnss_b_rst_n air_a_sclk air_a_mosi air_a_cs_n air_b_sclk air_b_mosi air_b_cs_n can_a_tx can_a_stby can_b_tx can_b_stby mag_scl mag_sda bms_tx bms_de sup_heartbeat sup_fault_n imu_b_cs2_n flow_sclk flow_mosi flow_cs_n flow_rst_n obst_can_a_tx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_cs_n obst_can_b_tx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda mag_buf_en}]
-set_property SLEW SLOW [get_ports {imu_a_sclk imu_a_mosi imu_a_cs_n imu_b_sclk imu_b_mosi imu_b_cs_n gnss_a_tx gnss_a_rst_n gnss_b_tx gnss_b_rst_n air_a_sclk air_a_mosi air_a_cs_n air_b_sclk air_b_mosi air_b_cs_n can_a_tx can_a_stby can_b_tx can_b_stby mag_scl mag_sda bms_tx bms_de sup_heartbeat sup_fault_n imu_b_cs2_n flow_sclk flow_mosi flow_cs_n flow_rst_n obst_can_a_tx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_cs_n obst_can_b_tx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda mag_buf_en}]
+set_property IOSTANDARD LVCMOS33 [get_ports {imu_a_sclk imu_a_mosi imu_a_miso imu_a_cs_n imu_a_drdy imu_b_sclk imu_b_mosi imu_b_miso imu_b_cs_n imu_b_drdy gnss_a_tx gnss_a_rx gnss_a_pps gnss_a_rst_n gnss_b_tx gnss_b_rx gnss_b_pps gnss_b_rst_n air_a_sclk air_a_mosi air_a_miso air_a_cs_n air_a_drdy air_b_sclk air_b_mosi air_b_miso air_b_cs_n can_a_tx can_a_rx can_a_stby can_b_tx can_b_rx can_b_stby {disc_in[0]} {disc_in[1]} {disc_in[2]} {disc_in[3]} {disc_in[4]} {disc_in[5]} {disc_in[6]} {disc_in[7]} mag_scl mag_sda mag_drdy bms_tx bms_rx bms_de sup_heartbeat sup_fault_n ext_wdt_ok time_pps_in imu_b_cs2_n imu_b_drdy2 mag_buf_en {esc_cmd[0]} {esc_cmd[1]} {esc_cmd[2]} {esc_cmd[3]} {esc_cmd[4]} {esc_cmd[5]} {esc_cmd[6]} {esc_cmd[7]} esc_refresh}]
+set_property IOSTANDARD LVCMOS18 [get_ports {flow_sclk flow_mosi flow_miso flow_cs_n flow_motion flow_rst_n obst_can_a_tx obst_can_a_rx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_miso imu_c_cs_n imu_c_drdy obst_can_b_tx obst_can_b_rx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda batt_alert_n ccdl0_tx ccdl0_rx ccdl1_tx ccdl1_rx {vote_tx[0]} {vote_tx[1]} {vote_tx[2]} {vote_tx[3]} {vote_rx[0]} {vote_rx[1]} {vote_rx[2]} {vote_rx[3]} {lane_id[0]} {lane_id[1]} {lane_id[2]}}]
+set_property DRIVE 8 [get_ports {imu_a_sclk imu_a_mosi imu_a_cs_n imu_b_sclk imu_b_mosi imu_b_cs_n gnss_a_tx gnss_a_rst_n gnss_b_tx gnss_b_rst_n air_a_sclk air_a_mosi air_a_cs_n air_b_sclk air_b_mosi air_b_cs_n can_a_tx can_a_stby can_b_tx can_b_stby mag_scl mag_sda bms_tx bms_de sup_heartbeat sup_fault_n imu_b_cs2_n flow_sclk flow_mosi flow_cs_n flow_rst_n obst_can_a_tx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_cs_n obst_can_b_tx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda mag_buf_en ccdl0_tx ccdl1_tx {vote_tx[0]} {vote_tx[1]} {vote_tx[2]} {vote_tx[3]} {esc_cmd[0]} {esc_cmd[1]} {esc_cmd[2]} {esc_cmd[3]} {esc_cmd[4]} {esc_cmd[5]} {esc_cmd[6]} {esc_cmd[7]} esc_refresh}]
+set_property SLEW SLOW [get_ports {imu_a_sclk imu_a_mosi imu_a_cs_n imu_b_sclk imu_b_mosi imu_b_cs_n gnss_a_tx gnss_a_rst_n gnss_b_tx gnss_b_rst_n air_a_sclk air_a_mosi air_a_cs_n air_b_sclk air_b_mosi air_b_cs_n can_a_tx can_a_stby can_b_tx can_b_stby mag_scl mag_sda bms_tx bms_de sup_heartbeat sup_fault_n imu_b_cs2_n flow_sclk flow_mosi flow_cs_n flow_rst_n obst_can_a_tx obst_can_a_stby {obst_pod_en[0]} {obst_pod_en[1]} {obst_pod_en[2]} imu_c_sclk imu_c_mosi imu_c_cs_n obst_can_b_tx obst_can_b_stby {obst_pod_en[3]} {obst_pod_en[4]} {obst_pod_en[5]} batt_scl batt_sda mag_buf_en ccdl0_tx ccdl1_tx {vote_tx[0]} {vote_tx[1]} {vote_tx[2]} {vote_tx[3]} {esc_cmd[0]} {esc_cmd[1]} {esc_cmd[2]} {esc_cmd[3]} {esc_cmd[4]} {esc_cmd[5]} {esc_cmd[6]} {esc_cmd[7]} esc_refresh}]
 # Discrete inputs fail to a known level if a wire opens; FSCP still
 # treats them as untrusted and checks them (FSCP-S-001).
 set_property PULLDOWN TRUE [get_ports {{disc_in[0]} {disc_in[1]} {disc_in[2]} {disc_in[3]} {disc_in[4]} {disc_in[5]} {disc_in[6]} {disc_in[7]} ext_wdt_ok}]
