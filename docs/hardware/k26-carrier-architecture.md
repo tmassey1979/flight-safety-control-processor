@@ -148,7 +148,7 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
   - Suggested circuit: per input, a retriggerable one-shot (74LVC1G123-class) timed at the threshold plus a flip-flop that samples the input at the one-shot's end (pulse longer than threshold = kill vote), followed by an RC/counter filter over several frames. No MCU or software.
   - Separate supplies or fuses for the two kill receivers.
 - **Pre-flight checks (add to the S-010 procedure):** confirm both kill receivers are set to No Pulses on failsafe; with props off, switch off each transmitter in turn and confirm the motors keep running (no kill) and that arming is refused while a receiver is silent; then confirm each kill switch cuts motor power.
-- **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. This is PL flight-controller behaviour (FPGA thread), not board hardware.
+- **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. Terry confirmed on 2026-12-22 that there is **no time limit**: with both links lost it finishes the mission. Noted risk: with no link the radio kills can't reach it, and 14 CFR 107.19(e) expects the remote pilot to be able to direct the aircraft, so missions should stay short and within visual line of sight. This is PL flight-controller behaviour (FPGA thread), not board hardware.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
 
 ### 5.6 Pilot radio and video link (Terry, 2026-12-22)
