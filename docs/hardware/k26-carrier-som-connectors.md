@@ -20,7 +20,7 @@ drawn for the old part. Before layout, compare it with Samtec's -4-0-A drawing a
 | Linux console | J5, MIO36/37, 1.8 V | A 3.3 V USB serial cable can damage the SOM |
 | Reset and status | Test points TP20 to TP28 | Bring-up |
 
-ESC pins stay unconnected: ADR 0007 requires a reviewed ESC interface before pins are assigned.
+The ESC pins go to the hardware motor gate, see [k26-carrier-motor-power.md](k26-carrier-motor-power.md).
 
 ## Checks
 
@@ -32,5 +32,5 @@ K26 board; its 205 PL pins match AMD's board file. The other pins were compared 
 - KiCad ERC has not been run.
 - Compare the footprint and pin numbering with Samtec's drawing and AMD's mating rules before layout.
 - HP banks 64 and 65 have separate supply pins (UG1091): `VCCO_HPC` (C44, D42) runs from `V1V8_A` and `VCCO_HPB` (A44, B42) from `V1V8_B`, for the third IMU, optical flow, battery monitor and obstacle buses. `VCCO_HPA` (bank 66) stays grounded. All drawn signals on these banks are connected.
-- MIO 38 to 43 are free.
+- MIO 38 to 40 serve the video transmitter. MIO 41 to 43 are free.
 - USB is not connected.

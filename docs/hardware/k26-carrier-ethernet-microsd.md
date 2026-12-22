@@ -24,7 +24,7 @@ Owner decision, 2026-12-21: one Ethernet port and one microSD slot, to load soft
 | 44 | PHY reset, active low (KV260 uses 38) |
 | 26 | Card power enable, on by default |
 
-MIO 38 to 43 (SPI0) are free since the third IMU and optical flow moved to PL pins, and MIO 52 to 63 stay free for USB.
+MIO 38 to 40 serve the video transmitter, MIO 41 to 43 are free, and MIO 52 to 63 stay free for USB.
 
 Device tree differences from KV260: PHY reset on GPIO 44, card power on GPIO 26. Keep `no-1-8-v`, because the card
 runs at 3.3 V only (high speed, up to 25 MB/s). The board still boots from the SOM's QSPI; U-Boot can then load Linux

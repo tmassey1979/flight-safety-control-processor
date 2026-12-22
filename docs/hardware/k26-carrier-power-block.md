@@ -1,7 +1,8 @@
 # K26 carrier: logic power block
 
 Status: draft schematic, 2026-12-21, in `hw/carrier/`. Not reviewed, simulated or built. Supports ADR 0009 item 6.
-Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only; the motor bus is a separate block.
+Assumed, not confirmed by the owner: battery up to 6S (25.2 V). Logic power only; the motor bus is on the power distribution board, which also feeds J1 through a 15 A fuse.
+The video supply branches off `VBAT_RAW` with its own fuse, see [k26-carrier-motor-power.md](k26-carrier-motor-power.md).
 
 ## Chain and parts
 

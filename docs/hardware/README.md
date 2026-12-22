@@ -11,6 +11,7 @@
 | [k26-carrier-som-connectors.md](k26-carrier-som-connectors.md) | K26 connector sheet: boot mode, level shifting, JTAG, console, open items |
 | [k26-carrier-ethernet-microsd.md](k26-carrier-ethernet-microsd.md) | Ethernet port and microSD slot: parts, MIO pins, straps, open items |
 | [k26-carrier-interfaces.md](k26-carrier-interfaces.md) | CAN, BMS, power board connector, safety pilot receiver, and the circuits left unfitted for the larger vehicle |
+| [k26-carrier-motor-power.md](k26-carrier-motor-power.md) | Motor signal gate, arming, radio kill, motor controller connectors, video supply and the power distribution board |
 | [k26-carrier-parts-status.md](k26-carrier-parts-status.md) | Production status and stock of the carrier parts, and which need replacing |
 | [k26-custom-carrier-io-plan.md](k26-custom-carrier-io-plan.md) | PL pin plan and the rules behind it (generated) |
 | [k26-custom-carrier-io-table.md](k26-custom-carrier-io-table.md) | PL pin table (generated, do not edit by hand) |

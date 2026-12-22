@@ -9,12 +9,14 @@ Open `k26-carrier.kicad_pro` in KiCad 7 or newer. Status: draft. Not reviewed, s
 | `io.kicad_sch` | Gigabit Ethernet, microSD | `docs/hardware/k26-carrier-ethernet-microsd.md` |
 | `sensors.kicad_sch` | IMUs, barometers, GNSS, magnetometers, optical flow, board temperature, 1.8 V bank supply | `docs/hardware/k26-carrier-sensors.md` |
 | `pods.kicad_sch` | Two daisy-chain ports for the radar pods: CAN-FD, switched 5 V, enable | `docs/hardware/k26-carrier-obstacle-sensing.md` |
-| `battery.kicad_sch` | Motor battery terminals, shunt, INA228 battery monitor | `docs/hardware/k26-carrier-sensors.md` |
-| `interfaces.kicad_sch` | Isolated CAN-FD A and B, isolated RS-485 for the BMS, power board connector, safety pilot receiver | `docs/hardware/k26-carrier-interfaces.md` |
+| `motors.kicad_sch` | Motor signal gate, arming logic, power board and motor controller connectors, controller current | `docs/hardware/k26-carrier-motor-power.md` |
+| `radio.kicad_sch` | Two hardware radio kill decoders, backup receiver, video supply and serial | `docs/hardware/k26-carrier-motor-power.md` |
+| `interfaces.kicad_sch` | Isolated CAN-FD A and B, isolated RS-485 for the BMS, safety pilot receiver | `docs/hardware/k26-carrier-interfaces.md` |
 | `links.kicad_sch` | Lane links, voter links, lane number. Not fitted on the small vehicle, except the lane number straps | `docs/hardware/k26-carrier-interfaces.md` |
 | `lanepower.kicad_sch` | Isolated converter and backup battery. Not fitted on the small vehicle | `docs/hardware/k26-carrier-interfaces.md` |
 
-Still to draw: the power board (safety gate, arming switch, emergency stop, 8 motor channels). The battery sheet moves there.
+`power-board/` is a second KiCad project for the separate power distribution board: battery inputs and monitor, arming plug, stop switch and the two motor
+power switches (`docs/hardware/k26-carrier-motor-power.md`). It uses the symbols in this folder.
 Parts with a red cross in the drawing have pads but are not fitted on the small vehicle.
 
 The sheets are generated, so change `gen_schematic.py` rather than the drawings:
@@ -22,7 +24,9 @@ The sheets are generated, so change `gen_schematic.py` rather than the drawings:
 ```
 python3 gen_schematic.py .
 kicad-cli sch export netlist -o /tmp/n.net k26-carrier.kicad_sch
-python3 check_schematic.py /tmp/n.net
+kicad-cli sch export netlist -o /tmp/p.net power-board/k26-power-board.kicad_sch
+python3 check_schematic.py /tmp/n.net /tmp/p.net
+python3 sim_arming.py /tmp/n.net /tmp/p.net
 ```
 
 PL pins are read from `docs/hardware/k26-custom-carrier-io-table.md`, so the schematic follows the pin plan.
@@ -30,6 +34,8 @@ PL pins are read from `docs/hardware/k26-custom-carrier-io-table.md`, so the sch
 `check_schematic.py` compares key IC pins with the datasheet pinouts and the K26 connector with the pin table, looks for
 single-pin nets and I2C address clashes, and recalculates the protection thresholds and the 3.3 V window. It does not
 replace KiCad's ERC, which has not been run.
+
+`sim_arming.py` steps the gate, arming and radio kill logic from the netlists at three timing tolerances. It is a logic model, not a circuit simulation.
 
 ## Third-party data
 

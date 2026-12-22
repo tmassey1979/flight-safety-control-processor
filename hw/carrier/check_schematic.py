@@ -1,10 +1,11 @@
 import re,sys,collections
 # datasheet pin -> role, typed from the datasheets, independent of the generator tables
-t=open(sys.argv[1]).read()
-nets={}
-for m in re.finditer(r'\(net \(code "?\d+"?\) \(name "([^"]*)"\)(.*?)(?=\n    \(net |\Z)',t,re.S):
-    nets[m[1].split('/')[-1]]=set(re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)',m[2]))
-pin={p:n for n,s in nets.items() for p in s}
+def load(f):
+    t=open(f).read(); nets={}
+    for m in re.finditer(r'\(net \(code "?\d+"?\) \(name "([^"]*)"\)(.*?)(?=\n    \(net |\Z)',t,re.S):
+        nets[m[1].split('/')[-1]]=set(re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)',m[2]))
+    return nets,{p:n for n,s in nets.items() for p in s}
+nets,pin=load(sys.argv[1]); pnets,ppin=load(sys.argv[2])   # carrier, power distribution board
 bad=0
 def ok(c,msg):
     global bad
@@ -45,9 +46,7 @@ exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_
 for u,m,c in(('U31','U32','A'),('U36','U37','B')):   # bank supplies and their monitors
     exp[u]={'1':'V5_BUCK','2':'V3V3_IO_PG','3':'V5_BUCK','4':'GND','5':f'PL18{c}_FB','7':f'PL18{c}_SW','8':'GND'}
     exp[m]={'10':f'PL18{c}_OUT','9':f'V1V8_{c}','8':f'V1V8_{c}','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
-exp|={'U50':{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
- 'R230':{'1':'VBAT_PACK','2':'BATT_KP','3':'BATT_KN','4':'VBAT_MOTOR'},'R231':{'1':'BATT_KP','2':'BATT_INP'},'R232':{'1':'BATT_KN','2':'BATT_INN'},'R233':{'1':'VBAT_PACK','2':'BATT_VBUS'},
- 'R234':{'1':'V1V8_B','2':'batt_scl'},'R235':{'1':'V1V8_B','2':'batt_sda'},'R236':{'1':'V1V8_B','2':'batt_alert_n'}}
+exp|={'R234':{'1':'V1V8_B','2':'batt_scl'},'R235':{'1':'V1V8_B','2':'batt_sda'},'R236':{'1':'V1V8_B','2':'batt_alert_n'}}
 # Obstacle chains, connector order from k26-carrier-obstacle-sensing.md
 for b,c in enumerate('ab'):
     C=c.upper(); u=40+4*b
@@ -70,7 +69,33 @@ for i,c in enumerate('ab'):
 exp|={'U90':{'1':'PACK_N','4':'PACK_F','5':'GND','6':'GND','8':'LANE_12V','9':'LANE_12V'},'U91':{'1':'OR_VCAP','2':'GND','3':'LANE_12V','4':'VBAT_RAW','5':'OR_GATE','6':'LANE_12V'},'Q50':{'1':'LANE_12V','4':'OR_GATE','5':'VBAT_RAW'},
  'U92':{'1':'BU_DG','2':'BU_IN','3':'BU_MID','4':'BU_SW','5':'BU_OV','6':'BU_EN','7':'GND','8':'BU_HG','9':'VBAT_RAW','10':'BU_MID','11':'BU_CAP','12':'BU_MID'},'Q51':{'1':'BU_IN','4':'BU_DG','5':'BU_MID'},'Q52':{'1':'VBAT_RAW','4':'BU_HG','5':'BU_MID'},
  'J64':{'1':'V5_AUX','2':'GND','3':'RC_RX_J','4':'RC_TX_J'}}
-exp['J60']={**{str(5+2*k):f'esc_cmd[{k}]' for k in range(8)},'21':'esc_refresh','23':'PWRGD_PL','25':'ARM_STAT','27':'ESTOP_STAT','1':'V5_BUCK','3':'V3V3_IO','29':'V1V8_B','31':'batt_scl','33':'batt_sda','35':'batt_alert_n','36':'esc_telem',**gnd(6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,38,40)}
+# Motor signal gate, arming, radio kill, video: pins retyped from the data sheets
+stk={'1':'V3V3_IO','2':'V3V3_IO','3':'LOOP_IN','5':'ARMED_J','7':'ARM_EN','9':'PWR_ALERT_N','11':'batt_scl','13':'batt_sda','15':'batt_alert_n',**gnd(4,6,8,10,12,14,16)}
+exp|={'J60':stk,'U100':{**{str(k+2):f'esc_cmd[{k}]' for k in range(8)},**{str(18-k):f'ESC_S{k+1}' for k in range(8)},'19':'GATE_BLOCK','20':'V3V3_IO','10':'GND'},
+ 'U102':{'1':'REFRESH_OK','3':'PWRGD_PL','6':'ARM_EN','4':'GATE_BLOCK','2':'GND','5':'V3V3_IO'},'R411':{'1':'V3V3_IO','2':'GATE_BLOCK'},
+ 'U109':{'1':'HK_I2C_SDA','3':'GND','4':'ESCA_I','5':'ESCB_I','6':'VIDEO_V','8':'V3V3_IO','9':'HK_I2C_SDA','10':'HK_I2C_SCL'},
+ 'J67':{'1':'V5_RX1','2':'GND','3':'KRX1_J'},'J68':{'1':'V5_RX2','2':'GND','3':'RC2_J','4':'KRX2_J'},'F6':{'1':'V5_BUCK','2':'V5_RX1'},'F7':{'1':'V5_BUCK','2':'V5_RX2'},'R485':{'1':'RC2_J','2':'rc2_rx'},
+ 'U140':{'1':'GND','2':'VID_IN','3':'VIDEO_EN','4':'VID_RON','5':'VID_FB','7':'VID_BST','8':'VID_SW','9':'GND'},'F8':{'1':'VBAT_RAW','2':'VID_F'},'D67':{'1':'VID_IN','2':'VID_F'},
+ 'U141':{'1':'V1V8_PS','3':'OSD_TX_1V8','4':'OSD_TX','5':'V1V8_PS','6':'V3V3_IO'},'U142':{'1':'V1V8_PS','3':'OSD_RX_1V8','4':'OSD_RX','5':'GND','6':'V3V3_IO'},'U143':{'1':'V1V8_PS','3':'VIDEO_EN_1V8','4':'VIDEO_EN','5':'V1V8_PS','6':'V3V3_IO'},'J69':{'1':'V9_VIDEO','2':'GND','3':'OSD_TX_J','4':'OSD_RX_J'}}
+for k,c in enumerate('AB'): exp[f'J{65+k}']={'1':f'ESC{c}_CUR','2':f'ESC{c}_TLM',**{str(6-i):f'ESC_S{4*k+i+1}' for i in range(4)},'8':'GND'}; ok(pin.get((f'J{65+k}','7'),'unconnected').startswith('unconnected'),'battery on ESC connector must stay open')
+for k in range(8): ok(('R%d'%(412+k),'1') in nets[f'ESC_S{k+1}'] and pin[('R%d'%(412+k),'2')]=='GND',f'pull-down on ESC_S{k+1}'); ok((f'R{370+k}','1') in nets[f'esc_cmd[{k}]'],f'pull-down on esc_cmd[{k}]')
+ok(('R378','1') in nets['esc_refresh'],'esc_refresh pull-down')
+for n in ('esc_cmd[0]','ESC_S1'): ok(not any(r.startswith('U') and r!='U100' for r,_ in nets[n]),f'{n} bypasses the gate')
+def shunt(k): return {'1':'VBAT_PACK','4':'VBAT_BUS','2':f'SH{k}_P','3':f'SH{k}_N'}
+pexp={'J200':stk,'R500':shunt(0),'R501':shunt(1),'U200':{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
+ 'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_BATT','2':'GND'},'F200':{'1':'VBAT_PACK','2':'LOGIC_BATT'}}
+for k,c in enumerate('AB'):
+    q=lambda x:f'{c}_{x}'
+    pexp[f'U{201+k}']={'1':q('UV'),'2':'PRE_ON','3':'SW_ON','4':'PWR_ALERT_N','5':'PWR_ALERT_N',**gnd(6,7,8,10),'9':q('TMR'),'11':q('PG'),'12':q('BST'),'13':q('OUT'),'14':q('GATE'),'15':q('GATE'),'17':q('CSN'),'18':q('CSP'),'19':q('ISCP'),'20':q('VS')}
+    pexp[f'R{510+20*k}']={'1':'VBAT_BUS','2':q('KP'),'3':q('CSN'),'4':q('SW')}; pexp[f'J{208+2*k}']={'1':q('OUT')}
+    for i in(0,1): pexp[f'Q{200+5*k+i}']={'1':q(f'G{i}'),'9':q('SW'),**{str(j):q('OUT') for j in range(2,9)}}
+    pexp[f'Q{202+5*k}']={'4':q('PG'),'5':q('PRE'),**{str(j):q('OUT') for j in(1,2,3)}}
+    ok({r for r,_ in pnets[q('OUT')]}&{r for r,_ in pnets['VBAT_BUS']}==set(),f'block {c} output joined to the bus')
+for r,ps in pexp.items():
+    for p,n in ps.items(): ok(ppin.get((r,p))==n,f'power board {r}.{p} is {ppin.get((r,p))}, want {n}')
+for n,q in pnets.items(): ok(len(q)>1 or n.startswith('unconnected'),f'power board single-pin net {n}')
+print('motor power trip %.0f A (%.0f to %.0f), undervoltage on %.2f V off %.2f V'%(*((i*1e-6*(2740+464))/2e-4 for i in(15.6,13.7,17.6)),1.18*6.76,1.11*6.76))
+print('bus shunt at 200 A: %.1f mV, full scale 40.96 mV = %.0f A'%(200*.1,409.6)); print('video %.2f V, %.0f kHz'%(1.2*(1+453/69.8),1.2*(1+453/69.8)*2500/75))
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
@@ -86,7 +111,7 @@ use={'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_p
 for (c,p),n in tab.items():
     if n in('obst_pod_en[2]','obst_pod_en[5]'): ok(pin.get((f'J{int(c)+1}',p),'unconnected').startswith('unconnected'),f'{n} should be open')
 tab={k:use.get(n,n) for k,n in tab.items() if n not in('obst_pod_en[2]','obst_pod_en[5]')}
-ok(len(tab)==105,f'pin table {len(tab)}')
+ok(len(tab)==106,f'pin table {len(tab)}')
 # 1.8 V banks: a port listed in bank 64 must be on an HPC pin, bank 65 on HPB, everything else on HD pins
 import csv
 sig={(r['connector'][-1],r['pin']):r['signal'] for r in csv.DictReader(open(pathlib.Path(__file__).resolve().parent/'som240_pins.csv'))}
@@ -102,13 +127,13 @@ print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),
 sens=re.compile(r'(imu|air|gnss|mag|batt)_')
 offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
 hpnet=re.compile(r'(imu_c|flow|obst|batt)_')
-offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_|rc_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx','disc_in[0]','disc_in[1]')}
+offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_|rc_|rc2_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx',*(f'disc_in[{k}]' for k in range(5)))}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}
 a={u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U7','U8','U9','U10')}
-a|={**{u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U32','U37')},**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')}}; print({k:hex(v) for k,v in a.items()})
-ok(len(set(a.values()))==8 and 0x40 not in a.values(),'I2C clash')
+a|={**{u:0x40+4*adr[pin[(u,'1')]]+adr[pin[(u,'2')]] for u in('U32','U37')},**{u:0x48+adr[pin[(u,'4')]] for u in('U29','U30')},'U109':0x48+adr[pin[('U109','1')]]}; print({k:hex(v) for k,v in a.items()})
+ok(len(set(a.values()))==9 and 0x40 not in a.values(),'I2C clash')
 Rt=887+75+40.2
 print('UVLO %.2f V, OVP %.2f V, eFuse limit %.2f A, PG %.2f V'%(1.2*Rt/115.2,1.2*Rt/40.2,18/3.65,1.2*(499+71.5)/71.5))
 v=.6*(1+88.7/19.6); r=.002*88.7/108.3
@@ -120,8 +145,6 @@ v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lk8=70e-9*40.2e3; lo8=v8*(1-.01-r8)-.3*.02
 hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==24,f'HP ports {len(hp)}')
 vf=1.9; df=.015;   # TLV75719 fixed output, +/-1.5 %
 print('1V9 flow %.3f..%.3f (limits 1.8..2.1)'%(vf*(1-df),vf*(1+df))); ok(vf*(1-df)>1.8 and vf*(1+df)<2.1,'1V9')
-for a in(320,480): print('motor shunt at %d A: %.1f mV, %.1f W'%(a,a*.05,a*a*50e-6))
-ok(480*.05<40.96,'shunt range')
 wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait)); ok(not wait,f'no pin for {wait}')
 for n in hp: ok(len(nets[n])>=2 and any(r=='J3' for r,_ in nets[n]),f'{n} not at the K26')
 # Galvanic barrier: only the isolator, its supply and the 1M bleed may touch both sides, and no part may join two links

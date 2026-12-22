@@ -73,6 +73,21 @@ No better-stocked part that fits was found for the first four rows.
 | Molex 43045-0800 (same family as the connectors used) | Avnet 93,735, Newark 16,027, Mouser 12,514. The 4 and 6 pin sizes were not checked |
 | TEP 75-7212WI | Active. Sager 45, TRC 45 (possibly the same stock), DigiKey 7. TEP 75-4812WI not checked |
 
+### Added for the motor gate, radio kill and power board (2026-12-22)
+
+| Part | Finding |
+|---|---|
+| SN74CB3Q3245PWR | Active. DigiKey 3,813. Chosen because SN74CBTLV3245APWR was out of stock |
+| SN74LVC1G123DCUR | DigiKey 7,155 in the DCT package. The DCU package used here was not read |
+| TPS48111LQDGXRQ1 | Active. Mouser 4,433, Arrow 0, 26 week lead time |
+| IPT010N08NM5ATMA1 | Active. DigiKey 1,276. Chosen because IAUT300N08S5N012 had 25 at Mouser |
+| WSLP5931L2000FEA | Active. DigiKey 2,646 |
+| LM5164DDAT | DigiKey 3,296 (October copy). LMR36520 and the LM5164DDAR reel version were out of stock |
+| LTC6993 timers | Rejected: active, but no stock at DigiKey |
+
+Stock not read: SN74HC14, HC20, HC21, HC74 and HC164 in TSSOP-14, SN74LVC1G02, 1G08, 1G10, 1G14 and 1G17, ADS1115IDGSR, B260A, B560C, BAT54,
+1206L050YR, SM08B-SRSS-TB, SM03B-GHS-TB, 43650-0400, XT30UPB-F, MSS1246T-473MLB and the 1% C0G timing capacitors.
+
 Listed as active, stock count not read: CSD18563Q5A (26 week lead time), CGA6P1X7S1A476M250AC, SMCJ33CA-13-F, TPD1E05U06DPYR,
 ESD2CAN24DBZRQ1, ECS-2520MV-250-CN-TR.
 
