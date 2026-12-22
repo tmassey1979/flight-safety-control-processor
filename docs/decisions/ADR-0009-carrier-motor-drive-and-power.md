@@ -16,7 +16,7 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
 
 1. **Onboard motor drive.** Each of the 8 channels is a full 3-phase inverter on the carrier: per-motor
    ESC MCU (AM32-class firmware, DShot input), 3-phase gate driver, MOSFET bridge, current and
-   temperature sense. Channels are populated per airframe; layout is configuration, not hardware.
+   temperature sense. Channels are populated per airframe as two 4-channel blocks: 4 motors = block A, 6 = block A + channels 5-6, 8 = both blocks (owner: support 4, 6 or 8 motors, 2026-12-22); layout is configuration, not hardware.
 2. **Flight processor is the PL** (ADR 0010). Estimation, stabilization, mixing and obstacle avoidance
    run in the FPGA fabric with no Linux dependency. No separate flight MCU on the carrier. *(Revised: was
    ArduPilot on the A53 cores per ADR 0008.)*

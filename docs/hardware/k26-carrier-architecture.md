@@ -110,6 +110,18 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Sensing | low-side shunt per motor + bus shunt, NTC per power stage | current limit, telemetry, thermal derate |
 | Bulk caps | low-ESR electrolytics + ceramics at every bridge | ripple and regen |
 
+**4, 6 or 8 motors from one board (Terry, 2026-12-22).** The subscale power board always has 8 channel footprints, laid out as two 4-channel blocks (block A = channels 1-4, block B = channels 5-8), each with its own battery feed, bulk capacitors and current shunt. A build populates only what its frame needs:
+
+| Frame | Populated channels | Not populated |
+|---|---|---|
+| Quad (4) | block A: 1-4 | all of block B (FETs, drivers, ESC MCUs, caps, motor connectors) |
+| Hex (6) | 1-4 and 5-6 | 7-8 |
+| Octo / coaxial X8 (8) | 1-8 | none |
+
+- An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
+- The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
+- Unpopulated block B means the quad build also leaves out block B's battery connector and copper load, so it can use a lighter pack and harness.
+
 **Board consequences**: 8 x 40 A = 320 A continuous total at full load. That needs busbars or 4 oz copper on the battery bus, more than one battery connector (e.g. 2 x AS150/XT90), and real airflow. This is the strongest reason to split into a logic board (SOM + sensors) stacked over a power board (8 inverters + arming switch).
 
 ### 5.4 Bench support (S-010)
