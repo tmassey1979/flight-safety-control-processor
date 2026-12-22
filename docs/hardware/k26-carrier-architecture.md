@@ -139,6 +139,7 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
 - **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Decided (Terry, 2026-12-22):** only an actively received kill command opens the loop in flight; losing the kill receiver's signal does **not** cut the motors. Arming requires a healthy receiver. The ER4's failsafe must be set so its kill channel holds the not-killed value (or stops pulsing, which the stage treats as not-killed in flight) on signal loss; bench-test this.
+- **Two independent kill paths:** the kill stage takes two PWM inputs (kill receiver 1 and the backup kill receiver) and opens the emergency-cut loop if **either** sends an active kill. Neither cuts power on its own signal loss. Because the backup is on another band with its own transmitter, a 2.4 GHz outage or a dead pilot transmitter still leaves a working kill.
 - **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. This is PL flight-controller behaviour (FPGA thread), not board hardware.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
 
@@ -147,7 +148,8 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
 | Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
 |---|---|---|
 | Pilot radio | ExpressLRS 2.4 GHz: RadioMaster Boxer transmitter, RadioMaster RP3 V2 receiver (CRSF) | `rc_rx`/`rc_tx` to the PL (5.5), 5 V |
-| Hardware kill receiver | RadioMaster ER4 (ExpressLRS, PWM out, 4.5 to 8.4 V), bound to the same transmitter; its signal-loss output behaviour must be bench-tested | PWM into the kill stage (5.5); own receiver, shared transmitter |
+| Hardware kill receiver 1 | RadioMaster ER4 (ExpressLRS 2.4 GHz, PWM out, 4.5 to 8.4 V), bound to the pilot's transmitter; signal-loss output behaviour to bench-test |
+| **Backup kill radio** (Terry, 2026-12-22) | a **separate transmitter and receiver on a different band** (ExpressLRS 900 MHz, PWM-output receiver), held by a second person or as a standalone kill fob; exact models picked by the pricing thread | second kill-receiver connector; either kill input cuts motor power | PWM into the kill stage (5.5); own receiver, shared transmitter |
 | Video | Walksnail Avatar HD Pro Kit (dual antennas, 6 to 25.2 V in, about 4.5 W at 1200 mW) + Avatar VRX ground receiver with HDMI out; check the FCC label (2A78Z-AVATAR) before buying | switched, filtered supply + one OSD serial line |
 
 - **Video is self-contained and non-critical.** It is not brought into the K26 video path, so flight never depends on it. A camera into the K26 (MIPI on bank 66/GTH and the K26 EV video codec) stays a later option for recording or vision.
