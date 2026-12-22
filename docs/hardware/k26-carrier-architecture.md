@@ -153,7 +153,7 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
 
 ### 5.6 Pilot radio and video link (Terry, 2026-12-22)
 
-Ground station: Terry's dedicated handheld (Raspberry Pi, touch screen, joysticks, kill button; ground-station thread) drives the 2.4 GHz link through a RadioMaster Ranger Micro module and its kill button reaches the ER4 kill path. The 915 MHz Pocket stays a separate backup handheld. Missions load over the carrier's Ethernet before arming. No carrier change needed, except that showing radar on the ground station needs a data downlink beyond ExpressLRS telemetry (see open item below).
+Ground station: Terry's dedicated handheld (Raspberry Pi, touch screen, joysticks, kill button; ground-station thread) drives the 2.4 GHz link through a RadioMaster Ranger Micro module and its kill button reaches the ER4 kill path. The 915 MHz Pocket stays a separate backup handheld. Missions load over the carrier's Ethernet before arming. No carrier change needed, for the first version (radar summary over ExpressLRS telemetry, see below).
 
 
 | Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
@@ -168,7 +168,7 @@ Ground station: Terry's dedicated handheld (Raspberry Pi, touch screen, joystick
 - **Power:** a dedicated, LC-filtered **12 V buck** from the battery (a full 6S pack is already at the unit's 25.2 V limit, and motor spikes would exceed it), load-switched with the enable on an A53 GPIO, fused at about 1.5 A, on a locking connector. Budget about 10 W. The unit runs very hot (40 C ambient limit), so mount it in moving air.
 - **OSD serial logic level:** not stated by the maker. PS MIO is 1.8 V, so fit a level translator (and confirm the unit's UART level on the bench before connecting).
 - **RF separation:** 5.8 GHz video, 2.4 GHz control, GNSS at 1.2/1.5 GHz, radar at 60 GHz. Mount the video antenna low or at the rear, at least 20 cm from the GNSS antennas (which go on top), and keep the video unit's cable away from the GNSS front ends.
-- **Open: data downlink for the ground station.** ExpressLRS telemetry is too slow for a radar picture. Options: a telemetry/data radio on a PS UART or the Ethernet port (A53 side, non-critical). To be chosen with the ground-station thread.
+- **Ground-station downlink (first version):** no data radio. A radar summary (nearest range in 8 sectors plus up/down, about 16 bytes at 10 Hz) and flight state go out over ExpressLRS telemetry on `rc_tx` through the RP3, about 320 B/s (unverified: CRSF-mode rate and custom-frame pass-through). Fallback if the bench test fails or a full radar picture is wanted: a non-critical radio on the A53 via the existing Ethernet port, needing only a power feed.
 - Regulatory: FCC added new foreign-made drone parts, including data/communication links, to its Covered List in Dec 2025. Models authorized before then can still be sold, so buy current, already-authorized models.
 
 ## 6. Board-level
