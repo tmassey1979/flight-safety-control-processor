@@ -12,7 +12,9 @@ from fscp.flight import vecmath as vm
 from fscp.flight.manager import Decision, Envelope, FlightManager, Mode, SetpointRequest
 from fscp.flight.mixer import Layout, LayoutError, Mixer
 from fscp.flight.sim import new_flight, run
-from fscp.flight.vehicle import Cylinder, VehicleParams
+import dataclasses
+
+from fscp.flight.vehicle import SUBSCALE_PRESETS, Cylinder, VehicleParams
 
 DT = 0.002
 
@@ -193,6 +195,56 @@ class ClosedLoopTests(unittest.TestCase):
         self.assertTrue(all(tilt_deg(x.q) < 15.0 for x in r.samples))
         self.assertEqual(r.status.mode, Mode.DISARMED)
         self.assertTrue(v.s.on_ground)
+
+    def _motor_out(self, layout, n, fm):
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            if abs(t - 6.0) < DT / 2:
+                v.failed = frozenset({fm})
+                m.report_motor_failure(fm)
+        params = SUBSCALE_PRESETS[n] if layout in (Layout.QUAD_X, Layout.HEX_X, Layout.OCTO_X) else \
+            dataclasses.replace(SUBSCALE_PRESETS[8], layout=layout)
+        m, v, s, r = fly(22.0, script, params=params)
+        after = [x for x in r.samples if x.t > 6.0]
+        touch = next((x for x in after if x.p[2] > -0.05), None)
+        return m, v, r, max(tilt_deg(x.q) for x in r.samples), touch
+
+    def test_octo_and_coax_survive_any_single_motor_loss(self):
+        # Owner, 2026-12-22: support 4, 6 or 8 motors. 8-motor layouts: small transient, normal landing.
+        for layout in (Layout.OCTO_X, Layout.COAX_X8):
+            for fm in range(8):
+                m, v, r, tilt, touch = self._motor_out(layout, 8, fm)
+                self.assertEqual(r.status.mode, Mode.DISARMED, (layout, fm))
+                self.assertLess(tilt, 5.0, (layout, fm))
+                self.assertLess(touch.v[2], 1.0, (layout, fm))
+
+    def test_subscale_presets_hover_across_motor_time_constants(self):
+        for n, preset in SUBSCALE_PRESETS.items():
+            for tau in (0.03, 0.05, 0.10):
+                m, v, s, r = fly(10.0, goto((0.0, 0.0, -5.0)), params=dataclasses.replace(preset, motor_tau=tau))
+                end = [x for x in r.samples if x.t > 7.0]
+                self.assertEqual(r.status.mode, Mode.FLY, (n, tau))
+                self.assertLess(max(abs(x.p[2] + 5.0) for x in end), 0.3, (n, tau))
+                self.assertLess(max(tilt_deg(x.q) for x in end), 3.0, (n, tau))
+
+    def test_hex_survives_any_single_motor_loss_with_a_hard_transient(self):
+        # Hex-X: lands after any single loss, but yaw authority is marginal. Measured on the
+        # 6-motor preset: transient tilt up to about 29 deg, drift up to about 16 m, touchdown
+        # up to about 2.3 m/s.
+        for fm in range(6):
+            m, v, r, tilt, touch = self._motor_out(Layout.HEX_X, 6, fm)
+            self.assertEqual(r.status.mode, Mode.DISARMED, fm)
+            self.assertTrue(v.s.on_ground, fm)
+            self.assertLess(tilt, 35.0, fm)
+            self.assertLess(touch.v[2], 3.0, fm)
+
+    def test_quad_motor_loss_is_documented_unrecoverable(self):
+        # S-011 coverage limit: a quad cannot keep attitude control after losing a motor.
+        # The manager reports it and commands LAND with best-effort mixing, but the vehicle tumbles.
+        m, v, r, tilt, touch = self._motor_out(Layout.QUAD_X, 4, 0)
+        self.assertTrue(any("cannot reconfigure" in e for e in m.events))
+        self.assertTrue(any("land (motor_0_failed)" in e for e in m.events))
+        self.assertGreater(tilt, 90.0)
 
     def test_invalid_layout_register_cannot_arm(self):
         m, v, s, r = fly(2.0, goto((0.0, 0.0, -5.0)), layout_register=(Layout.HEX_X, 8))

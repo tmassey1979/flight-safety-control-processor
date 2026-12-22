@@ -181,3 +181,24 @@ class Sensors:
                     best = d if best is None else min(best, d)
             out.append(best)
         return out
+
+
+# Subscale vehicle presets (owner, 2026-12-22: support 4, 6 or 8 motors; ADR 0013).
+# Sizing-thread ESTIMATES, not measured: T-Motor MN5008 KV400 on 6S, 17x5.8 props (4 and 6
+# motors) or 15x5 (8 motors). t_max is the throttle-limited thrust: the bench full-throttle
+# thrust scaled by (rpm limit / full rpm)^2, with the maker's best-efficiency rpm limit of
+# 6,000 (17 in) or 7,000 (15 in). k_m = full-throttle torque / thrust. motor_tau is a
+# placeholder (sweep 0.03 to 0.10 s).
+_G = 9.80665
+_T17 = 3.98 * _G * (6000 / 6860) ** 2      # about 29.9 N
+_T15 = 3.03 * _G * (7000 / 7502) ** 2      # about 25.9 N
+SUBSCALE_PRESETS = {
+    4: VehicleParams(layout=Layout.QUAD_X, motor_count=4, mass=5.5, arm=0.48,
+                     inertia=(0.16, 0.16, 0.27), t_max=_T17, k_m=0.78 / (3.98 * _G), motor_tau=0.05, drag=0.6),
+    6: VehicleParams(layout=Layout.HEX_X, motor_count=6, mass=6.25, arm=0.48,
+                     inertia=(0.21, 0.21, 0.37), t_max=_T17, k_m=0.78 / (3.98 * _G), motor_tau=0.05, drag=0.7),
+    8: VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.65, arm=0.525,
+                     inertia=(0.31, 0.31, 0.57), t_max=_T15, k_m=0.55 / (3.03 * _G), motor_tau=0.05, drag=0.9),
+}
+# Throttle limit per layout as a fraction of full-throttle thrust, for the ESC output stage.
+SUBSCALE_THROTTLE_LIMIT = {4: (6000 / 6860) ** 2, 6: (6000 / 6860) ** 2, 8: (7000 / 7502) ** 2}

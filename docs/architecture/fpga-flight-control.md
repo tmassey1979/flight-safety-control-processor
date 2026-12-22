@@ -61,6 +61,19 @@ All rates are parameters. The values below are the planning baseline used by the
 | Motor failure on a quad | not recoverable in yaw; best effort, then LAND (S-011 limit) |
 | Layout register invalid | cannot arm; outputs off (F-011, S-008) |
 
+## 3a. Motor configurations and single-motor-failure tolerance (FSCP-F-011, S-011)
+
+On 2026-12-22 the owner asked for 4, 6 or 8 motors, chosen by configuration. All three are in the mixer ROM (`gen_mixer_tables.py`), the fixed-point twin, the RTL golden vectors and the simulator. Each layout has a vehicle preset (`SUBSCALE_PRESETS` in `vehicle.py`), using the sizing thread's estimates: T-Motor MN5008 KV400 on 6S. The presets have **not been measured**.
+
+| Layout | Props | Mass (est.) | Thrust limit per motor | Hover per motor | After losing one motor (simulated with the preset) |
+|---|---|---|---|---|---|
+| Quad X (4) | 17x5.8 | 5.5 kg | 29.9 N (throttle 76 %) | 13.5 N | **Not survivable.** The mixer cannot reconfigure, so the manager commands LAND on best-effort mixing, but the vehicle tumbles. This is a documented S-011 limit. Use a quad only where a crash is acceptable. |
+| Hex X (6) | 17x5.8 | 6.25 kg | 29.9 N (throttle 76 %) | 10.2 N | Lands after any single loss, but yaw authority is marginal. Transient tilt reaches about 29 deg, drift up to about 16 m, touchdown up to about 2.3 m/s. |
+| Octo X (8) | 15x5 | 8.65 kg | 25.9 N (throttle 87 %) | 10.6 N | Lands normally after any single loss: about 1 deg transient, 0.1 m drift, about 0.7 m/s touchdown. |
+| Coaxial X8 (8) | | (octo preset used) | | | Lands normally after any single loss, the same as the octo. |
+
+The throttle limit holds each motor inside the maker's best-efficiency rpm range: 6,000 rpm on 17-inch props and 7,000 rpm on 15-inch props. The thrust limit is the bench full-throttle thrust scaled by (rpm limit / full rpm)^2 (`SUBSCALE_THROTTLE_LIMIT`). Hover holds on all three presets across a motor time constant of 0.03 to 0.10 s. The **8-motor layout is recommended to build first**, because it is the only one that loses a motor without a hard transient.
+
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)
 
 Proposed format, for agreement with the carrier thread. Each pod is a radar module with its own microcontroller that also reads the ToF sensor. It sends one obstacle frame per measurement cycle, split into 64-byte CAN-FD frames:
