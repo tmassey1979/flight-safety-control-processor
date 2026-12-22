@@ -14,7 +14,8 @@ Newest decisions last. "Owner decision" means Terry made the call; the ADR recor
 | [0008](ADR-0008-flight-control-from-open-source-autopilot.md) | Flight control laws from an integrated ArduPilot | Superseded by 0010 |
 | [0010](ADR-0010-fpga-runtime-assurance-stability-and-avoidance.md) | The FPGA flies the vehicle: estimation, stabilization, 8-motor mixing and obstacle avoidance in the PL | Accepted (owner decision, 2026-12-21) |
 | [0011](ADR-0011-crewed-two-person-intent-gap-analysis.md) | Crewed two-person intent: gap analysis; this design shall not carry people; the FPGA work continues as a subscale uncrewed prototype | Accepted as a constraint |
-| [0012](ADR-0012-crewed-triple-lane-architecture.md) | Crewed vehicle: three independent flight-control lanes, voting at the motors, 16 motors on 4+ isolated buses, independent parachute, formal safety process | Accepted in direction (owner decision, 2026-12-21) |
+| [0012](ADR-0012-crewed-triple-lane-architecture.md) | Crewed vehicle: three independent flight-control lanes, voting at the motors, 16 motors on 4+ isolated buses, independent parachute, formal safety process | Accepted in direction; deferred to the later stage by ADR 0013 |
+| [0013](ADR-0013-subscale-first-growth-path.md) | Build the uncrewed subscale vehicle (one K26, up to 8 motors) first; keep a growth path to the crewed vehicle (parameterised motor count and mixer, one output interface, reserved lane pins) | Accepted (owner decision, 2026-12-22) |
 
 ## Requirement changes from these decisions (2026-12-21)
 

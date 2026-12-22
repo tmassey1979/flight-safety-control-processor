@@ -1,6 +1,6 @@
 # ADR 0012: Crewed Vehicle Architecture: Three Independent Flight-Control Lanes
 
-- **Status:** Accepted in direction (owner decision, 2026-12-21: redesign for crewed operation now). The details below are a proposal to be refined by hazard analysis.
+- **Status:** Accepted in direction, **deferred to a later stage** (owner, 2026-12-22: build the smaller vehicle first and support greater power later; see ADR 0013). Originally chosen 2026-12-21 as "redesign for crewed operation now". The details below are a proposal to be refined by hazard analysis.
 - **Relates to:** ADR 0010 (the FPGA flies the vehicle), ADR 0011 (crewed gap analysis), FSCP-SYS-007, S-003, S-004, S-007, S-011, S-012
 - **Sizing input:** First-pass sizing from the sizing thread, not engineer-reviewed. About 640 kg gross, 8 arms with 16 motors in coaxial pairs, 28S (about 108 V) power, and external ESCs with PWM and CAN.
 
