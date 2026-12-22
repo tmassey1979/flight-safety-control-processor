@@ -6,6 +6,7 @@ on:
       - "src/Fscp.ControlStation*/**"
       - "src/Fscp.ChipEmulator/**"
       - "src/Fscp.FlightLimits*/**"
+      - "src/Fscp.Terrain*/**"
       - ".github/workflows/android-apk.yml"
   push:
     branches:
@@ -15,6 +16,7 @@ on:
       - "src/Fscp.ControlStation*/**"
       - "src/Fscp.ChipEmulator/**"
       - "src/Fscp.FlightLimits*/**"
+      - "src/Fscp.Terrain*/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -40,6 +42,9 @@ jobs:
 
       - name: Test altitude limit and waiver rules
         run: dotnet test src/Fscp.FlightLimits.Tests
+
+      - name: Test ground elevation download and height rules
+        run: dotnet test src/Fscp.Terrain.Tests
 
       - name: Test the app's screens
         run: dotnet test src/Fscp.ControlStation.Tests

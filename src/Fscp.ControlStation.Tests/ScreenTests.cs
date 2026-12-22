@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Fscp.ControlStation.Services;
 using Fscp.ControlStation.Views;
+using Fscp.Terrain;
 using Xunit;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
@@ -31,13 +32,13 @@ internal sealed class FakeDevice(bool phone) : IDevice, IDeviceSensors
     public Task OpenFileAsync(string path) => Task.CompletedTask;
     public bool Available => true;
     public bool HoldUpright { get; set; } = true;
-    public DeviceReading Current => new(20, 5, 90, DateTimeOffset.UtcNow, 100, 0, DateTimeOffset.UtcNow, null, 80, "test sensors on");
+    public DeviceReading Current => new(20, 5, 90, DateTimeOffset.UtcNow, 100, 0, DateTimeOffset.UtcNow, null, 80, "test sensors on") { Latitude = 39, Longitude = -98 };
     public Task StartAsync() => Task.CompletedTask;
 }
 
 public sealed class ScreenTests : IDisposable
 {
-    private static readonly string[] Tabs = ["FLIGHT", "WAIVER", "3D VIEW", "SENSORS", "PROPULSION", "COMPUTE", "CHIP", "MISSION", "RECORDER"];
+    private static readonly string[] Tabs = ["FLIGHT", "WAIVER", "GROUND", "3D VIEW", "SENSORS", "PROPULSION", "COMPUTE", "CHIP", "MISSION", "RECORDER"];
     private readonly HeadlessUnitTestSession _session = HeadlessUnitTestSession.StartNew(typeof(TestApp));
     public void Dispose() => _session.Dispose();
 
@@ -133,6 +134,52 @@ public sealed class ScreenTests : IDisposable
         Click(window, "CLOSE");
         Assert.False(Shows(window, "IN DATE"));
         Assert.False(device.ScreenKeptOn);
+    });
+
+    [Fact]
+    public Task Ground_page_says_when_there_is_no_data_and_gives_heights_when_there_is() => Run(true, async (window, device) =>
+    {
+        Go(window, "GROUND");
+        Click(window, "CHECK");
+        Assert.True(Shows(window, "Where?"));
+        Click(window, "OK");
+        Click(window, "USE MY LOCATION");
+        Click(window, "CHECK");
+        Assert.True(Shows(window, "No ground data here"));
+
+        // Flat ground 400 m up: 30 m clearance is 98.4 ft, and 400 ft less the 5 m margin is 383.6 ft.
+        const int n = 200;
+        var heights = new float[n * n];
+        Array.Fill(heights, 400f);
+        new TerrainStore(Path.Combine(device.DataFolder, "terrain")).Save(new TerrainArea("Test field", new GeoPoint(39, -98), 800,
+            DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, (int)TerrainArea.RowOf(39) - n / 2, (int)TerrainArea.ColOf(-98) - n / 2, n, n, heights));
+        Click(window, "CHECK");
+        Assert.True(Shows(window, "1,312 ft"));
+        Assert.True(Shows(window, "99 ft"));
+        Assert.True(Shows(window, "383 ft"));
+        if (Environment.GetEnvironmentVariable("FSCP_SCREENSHOTS") is { Length: > 0 } folder)
+        {
+            window.Height = 1700;
+            Dispatcher.UIThread.RunJobs();
+            using var picture = window.CaptureRenderedFrame();
+            picture!.Save(Path.Combine(folder, "ground-checked.png"));
+        }
+        await Task.CompletedTask;
+    });
+
+    /// <summary>Uses the real USGS server, so it only runs when asked: set FSCP_USGS_LIVE=1.</summary>
+    [Fact]
+    public Task Ground_page_downloads_a_real_area_when_asked() => Run(true, async (window, _) =>
+    {
+        if (Environment.GetEnvironmentVariable("FSCP_USGS_LIVE") != "1") return;
+        Go(window, "GROUND");
+        Click(window, "USE MY LOCATION");
+        Click(window, "DOWNLOAD");
+        for (var i = 0; i < 300 && !Shows(window, "Saved on this device."); i++) await Task.Delay(100);
+        Assert.True(Shows(window, "Saved on this device."));
+        Assert.True(Shows(window, "1 mi around 39.0000, -98.0000"));
+        Click(window, "CHECK");
+        Assert.True(Shows(window, "Fly no lower than"));
     });
 
     [Theory]

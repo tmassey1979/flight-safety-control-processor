@@ -10,6 +10,8 @@ using Microsoft.Maui.Storage;
 [assembly: UsesPermission(Android.Manifest.Permission.AccessCoarseLocation)]
 [assembly: UsesPermission(Android.Manifest.Permission.AccessFineLocation)]
 [assembly: UsesPermission(Android.Manifest.Permission.BatteryStats)]
+// Ground elevation download.
+[assembly: UsesPermission(Android.Manifest.Permission.Internet)]
 [assembly: UsesFeature("android.hardware.location", Required = false)]
 [assembly: UsesFeature("android.hardware.location.gps", Required = false)]
 [assembly: UsesFeature("android.hardware.sensor.barometer", Required = false)]

@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Fscp.ControlStation.Services;
 using Fscp.ControlStation.Views;
 using Fscp.FlightLimits;
+using Fscp.Terrain;
 
 namespace Fscp.ControlStation;
 
@@ -17,6 +18,7 @@ public sealed partial class App : Application
     private SimulationTelemetryService? _telemetry;
     private ChipEmulatorService? _chip;
     private AltitudeLimitStore? _limits;
+    private TerrainStore? _terrain;
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -45,7 +47,8 @@ public sealed partial class App : Application
             _telemetry ??= new SimulationTelemetryService(Device.Sensors, Device.DataFolder);
             _chip ??= new ChipEmulatorService();
             _limits ??= new AltitudeLimitStore(Path.Combine(Device.DataFolder, "flight-limits"));
-            var view = new MainView(_telemetry, _chip, _limits);
+            _terrain ??= new TerrainStore(Path.Combine(Device.DataFolder, "terrain"));
+            var view = new MainView(_telemetry, _chip, _limits, _terrain);
             // Start sensors once the screen exists so the location permission prompt can be shown.
             view.Loaded += (_, _) => Dispatcher.UIThread.Post(async () => await Device.Sensors.StartAsync());
             return view;

@@ -9,5 +9,6 @@
   <ItemGroup>
     <ProjectReference Include="../Fscp.ChipEmulator/Fscp.ChipEmulator.csproj" />
     <ProjectReference Include="../Fscp.FlightLimits/Fscp.FlightLimits.csproj" />
+    <ProjectReference Include="../Fscp.Terrain/Fscp.Terrain.csproj" />
   </ItemGroup>
 </Project>

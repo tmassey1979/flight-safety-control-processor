@@ -13,7 +13,8 @@ Engineering workstation for Android, Windows, Linux and Raspberry Pi, backed by 
 - Projected wireframe 3D vehicle visualization driven by the same recorded attitude frame.
 - CHIP tab: live cycle-accurate emulator of the FSCP FPGA fabric (`src/Fscp.ChipEmulator`, checked cycle for cycle against `hw/rtl/fscp_core.sv` by `hw/run_sims.sh`). It shows governor decisions and reasons, boundary records, per-source validity, supervisor latches and the AXI register map, with fault buttons and a chip power cycle. It runs time-scaled at 100 µs per clock.
 - WAIVER tab: maximum altitude and FAA waiver (see below).
-- Six original engineering views plus the 3D view, the CHIP tab and the WAIVER tab.
+- GROUND tab: downloads ground heights for a flying area, for use with no signal (see below).
+- Six original engineering views plus the 3D view, the CHIP tab, the WAIVER tab and the GROUND tab.
 - Optional live phone sensor source (on by default, toggle on the Flight tab): roll, pitch and heading from the phone's orientation sensor, altitude and ground speed from GPS (barometric altitude as a fallback), and battery from the phone. IMU and GNSS ingress freshness follows real sample arrival. Range, propulsion and compute values stay synthetic. Location permission is requested on first launch.
 
 ## Maximum altitude and FAA waiver
@@ -26,6 +27,13 @@ SHOW WAIVER, on the Flight and Waiver tabs, opens a full-screen page to show any
 - An altitude waiver does not replace FAA authorization for controlled airspace (14 CFR 107.41).
 - The exception in 107.51(b) for flying near a structure is not modelled.
 - The app has no aircraft connection, so today the limit is a setting and a check on the example mission. It does not stop an aircraft from climbing.
+
+## Ground data
+
+The GROUND tab downloads bare-ground heights from the US Geological Survey for up to about 6 miles around a place, and keeps them on the device. CHECK shows the ground height there and the lowest and highest safe heights around it as a takeoff point. The clearance above the ground is 30 m unless changed. The map has no trees, buildings or wires. Rules, data source and limits are in `docs/architecture/ground-elevation.md`.
+
+- The phone's location is used only to fill in the place. It is not recorded or exported.
+- The download is the app's only network use.
 
 ## Projects
 
@@ -41,7 +49,7 @@ The C# simulator implements a cross-platform execution of the same documented ar
 
 ## Safety boundary
 
-This is offline architecture research software. No network, serial, GPIO, ESC, motor, actuator or aircraft connection exists. Attitude, altitude, speed and battery are synthetic model values unless the phone sensor source is enabled, in which case they are the host phone's own readings; propulsion feedback is always synthetic. The governor's "simulation_fixture_permitted" assessment is an injected test fixture, not a real vehicle safety determination. The 3D mesh is schematic and is not an aerodynamic, collision or structural model. Do not use this application to operate an aircraft or connect it to physical actuators.
+This is offline architecture research software. No serial, GPIO, ESC, motor, actuator or aircraft connection exists; the only network use is the ground data download. Attitude, altitude, speed and battery are synthetic model values unless the phone sensor source is enabled, in which case they are the host phone's own readings; propulsion feedback is always synthetic. The governor's "simulation_fixture_permitted" assessment is an injected test fixture, not a real vehicle safety determination. The 3D mesh is schematic and is not an aerodynamic, collision or structural model. Do not use this application to operate an aircraft or connect it to physical actuators.
 
 ## Build
 
