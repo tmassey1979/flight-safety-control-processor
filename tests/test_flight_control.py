@@ -15,7 +15,7 @@ from fscp.flight.sim import new_flight, run
 import dataclasses
 
 from fscp.flight.terrain import TerrainMap
-from fscp.flight.vehicle import FIRST_BUILD_8, FIRST_BUILD_COAX, SUBSCALE_PRESETS, Cylinder, VehicleParams
+from fscp.flight.vehicle import FIRST_BUILD_8, FIRST_BUILD_COAX, FIRST_BUILD_HEX, SUBSCALE_PRESETS, Cylinder, VehicleParams
 
 DT = 0.002
 
@@ -849,3 +849,37 @@ class SeparatePackTests(unittest.TestCase):
         m.battery_update(0.8, pack=1)
         m.battery_update(0.3, pack=2)
         self.assertEqual(m.battery, 0.3)
+
+
+class HexFirstBuildTests(unittest.TestCase):
+    """Owner, 2026-12-22: first build is 6 motors on 6 arms, packs joined on one bus."""
+    def _fail(self, motors, pack=False):
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            if abs(t - 6.0) < DT / 2:
+                if pack:
+                    m.report_battery_packs(1)
+                if motors:
+                    v.failed = frozenset(motors)
+                    for i in motors:
+                        m.report_motor_failure(i)
+        return fly(24.0, script, params=FIRST_BUILD_HEX)
+
+    def test_any_single_motor_loss_lands_but_hard(self):
+        # Measured: 23-53 deg tilt, 9-16 m drift, touchdown up to about 4 m/s (motor 1), heading held.
+        for fm in range(6):
+            m, v, s, r = self._fail({fm})
+            self.assertEqual(r.status.mode, Mode.DISARMED, fm)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 60.0, fm)
+
+    def test_one_pack_lost_on_joined_bus_lands_normally(self):
+        m, v, s, r = self._fail(set(), pack=True)
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0)
+
+    def test_three_motors_on_one_controller_cannot_be_survived(self):
+        # S-011 limit: any 3 of 6 lost (alternating = no yaw control; adjacent = thrust centre
+        # off the CG). Do not put three motors on one 4-in-1 controller.
+        for group in ((0, 2, 4), (1, 3, 5), (0, 1, 2), (3, 4, 5)):
+            with self.assertRaises(LayoutError):
+                Mixer(Layout.HEX_X, 0.5, 0.018, 29.4, 6, frozenset(group))

@@ -78,6 +78,18 @@ The throttle limit holds each motor inside the maker's best-efficiency rpm range
 
 The first build uses Tarot 5008 340KV motors on 15x5.5 props, with about 2.2 kg of max thrust per motor. It weighs 8.5 kg, has thrust/weight about 2.1, and uses MicoAir 55A AM32 4-in-1 ESCs. These are the sizing thread's estimates, held in `FIRST_BUILD_8`. Simulated loss of any one motor: about 1 deg of transient tilt, 0.07 m of drift, and a normal landing at 0.7 m/s. After the loss, each remaining motor needs about 55 % of its thrust to hover. Hover holds across a motor time constant of 0.03 to 0.10 s.
 
+**Current first build (owner, 2026-12-22, later): 6 motors on 6 arms (`HEX_X`).** This replaces the stacked 4-arm build described below. Motor order: M0 is at 30 deg right of the nose, then every 60 deg clockwise, with alternating spin (M0, M2, M4 one way; M1, M3, M5 the other). The preset `FIRST_BUILD_HEX` uses the sizing thread's working numbers: 8.2 kg, motors 0.50 m from the centre, 17x5.5 props, 3.0 kg per motor (assumed). Hover is at 46 % of full thrust. Simulated:
+
+| Failure | Result |
+|---|---|
+| any one motor | lands, but hard: 23 to 53 deg of tilt, 9 to 16 m of drift, touchdown 1.3 to 4.1 m/s (worst: M1), heading held within 12 deg |
+| one pack lost, packs joined on one bus (110 A cap = 81 % per motor) | lands normally, 1 deg, peak 46 A |
+| one pack and one motor | same as one motor alone (peak 79 A, the cap does not bind) |
+| two adjacent motors | falls (remaining motors saturate) |
+| **three motors (one 4-in-1 controller)**, alternating or adjacent | **crash either way**. Alternating leaves three motors that all spin the same way, so there is no yaw control. Adjacent leaves the thrust centre off the CG. The mixer refuses both |
+
+**Recommendation:** join the packs on one bus (as the sizing thread plans), and **drive the six motors from six single ESCs**, or from controllers carrying at most one motor each. Any split of three motors per controller turns one controller fault into a crash. A single ESC fault is then a one-motor loss, which lands but hard. Softening the hex motor-out transient is a control-tuning item (S-011 coverage).
+
 **Frame update (owner, 2026-12-22): 8 motors stacked top and bottom on 4 arms.** The `COAX_X8` layout was already in the mixer, ROM tables and RTL vectors. Motor order: 0 to 3 are the top motors at 45, 135, 225 and 315 deg. 4 to 7 are the bottom motors under them, each spinning opposite to the motor above.
 
 `FIRST_BUILD_COAX` uses the sizing thread's estimates: 8.4 kg, 17x5.5 props, motors 0.410 m from the centre (props 110 mm apart, 0.25 D), GNSS antennas 372 mm apart (heading baseline), magnetometer 226 mm behind centre, and 3.0 kg full thrust per isolated motor (untested). The lower rotors give 70 % of their commanded thrust in the upper wake (published coaxial tests; swept from 65 to 80 %).

@@ -240,3 +240,12 @@ FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.5,
                                  thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),
                                  eff_config=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),
                                  pack_motors={1: (0, 1, 2, 3), 2: (4, 5, 6, 7)})
+
+# Owner, 2026-12-22 (later): first build is 6 motors on 6 arms (HEX_X: motors at 30 + 60k deg,
+# alternating spin, M0 at 30 deg right of the nose). Sizing-thread working numbers: 8.2 kg,
+# motors 0.50 m from the centre, 17x5.5 props, 3.0 kg full thrust per motor (assumed). Packs
+# joined on one bus (pack_motors None), so losing a pack keeps all six motors with the
+# single-pack current cap.
+FIRST_BUILD_HEX = VehicleParams(layout=Layout.HEX_X, motor_count=6, mass=8.2, arm=0.50,
+                                inertia=(0.28, 0.28, 0.52), t_max=3.0 * _G, k_m=0.018,
+                                motor_tau=0.06, drag=0.9)
