@@ -196,6 +196,12 @@ TELEMETRY_SIGNALS = [
 ]
 SENSE_ONLY_PORTS = {"esc_telem"}
 
+# Added 2026-12-22: 915 MHz backup pilot receiver (owner wants backup control over 900 MHz).
+# CRSF in only; its kill output goes straight to the hardware kill stage. Phase 7.
+BACKUP_RC_SIGNALS = [
+    ("rc2_rx", "in", 43, False, "", "RC receiver (backup)", "CRSF UART from the 915 MHz backup receiver, 420 kbaud"),
+]
+
 HD_BANKS = {43, 44, 45}
 HP_BANKS = {64, 65, 66}
 PL_BANKS = HD_BANKS | HP_BANKS
@@ -231,7 +237,7 @@ def allocate(som, pkg):
     # Two phases so later additions never move an earlier assignment. Within a phase,
     # clock-capable (GC) signals go first so they get the scarce GC pins. A GC request in
     # the second phase falls back to a plain pin (flagged) if its bank has no GC pin left.
-    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS), (4, OUTPUT_AUTHORITY_SIGNALS), (5, RC_SIGNALS), (6, TELEMETRY_SIGNALS)):
+    for phase, signals in ((1, SIGNALS), (2, NEW_SIGNALS), (3, LANE_SIGNALS), (4, OUTPUT_AUTHORITY_SIGNALS), (5, RC_SIGNALS), (6, TELEMETRY_SIGNALS), (7, BACKUP_RC_SIGNALS)):
         # differential pairs first in phase 3, so they get whole IO pairs
         for sig in sorted(signals, key=lambda s: (not s[1].endswith("_diff"), not s[3])):
             port, direction, bank, gc, chan, iface, note = sig
@@ -267,7 +273,7 @@ def allocate(som, pkg):
             pool.remove(pick)
             plan.append(dict(port=port, dir=direction, bank=bank, pin=pick[1], som=pick[2],
                              pin_name=pick[3], gc=got_gc, chan=chan, iface=iface, note=note))
-    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS + OUTPUT_AUTHORITY_SIGNALS + RC_SIGNALS + TELEMETRY_SIGNALS)}
+    order = {s[0]: i for i, s in enumerate(SIGNALS + NEW_SIGNALS + LANE_SIGNALS + OUTPUT_AUTHORITY_SIGNALS + RC_SIGNALS + TELEMETRY_SIGNALS + BACKUP_RC_SIGNALS)}
     def key(p):
         base = p["port"][:-2] if p.get("diff") else p["port"].removesuffix("_nspare")
         return (order[base], p["port"])

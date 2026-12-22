@@ -173,3 +173,7 @@ The PL treats the RC sticks as pilot setpoint requests, which go through the gov
 
 - `esc_telem` is an input on bank 43 (phase 6, no earlier pin moved). It carries the shared AM32 telemetry line: the PL addresses one ESC at a time with the DShot telemetry bit, and that ESC answers at 115200 baud. Before arming, the PL checks that telemetry comes back from exactly the configured channels, and from no others (F-011, S-008).
 - The FPGA DONE signal is not on the K26 connectors. The carrier's gate is therefore: `esc_refresh` toggling AND `PWRGD_PL` AND the hardware arming loop. This is sufficient, because only a configured, running FPGA can make `esc_refresh` toggle.
+
+## Update 2026-12-22: backup pilot receiver (915 MHz)
+
+`rc2_rx` is a CRSF input from the 915 MHz backup receiver, on bank 43 (phase 7). No earlier pin moved, and bank 43 is now full. The backup receiver's kill output goes straight to the hardware kill stage and has no PL pin. Switchover is done in the PL: the primary link (`rc_rx`) has priority while it is healthy. The backup takes control when the primary is lost, or when the backup pilot sets the take-over switch. The mission link-loss behaviour (F-015) starts only when both links are lost.
