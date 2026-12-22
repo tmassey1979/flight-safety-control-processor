@@ -74,6 +74,22 @@ On 2026-12-22 the owner asked for 4, 6 or 8 motors, chosen by configuration. All
 
 The throttle limit holds each motor inside the maker's best-efficiency rpm range: 6,000 rpm on 17-inch props and 7,000 rpm on 15-inch props. The thrust limit is the bench full-throttle thrust scaled by (rpm limit / full rpm)^2 (`SUBSCALE_THROTTLE_LIMIT`). Hover holds on all three presets across a motor time constant of 0.03 to 0.10 s. The **8-motor layout is recommended to build first**, because it is the only one that loses a motor without a hard transient.
 
+## 3b. When `esc_refresh` stops (output gate heartbeat, ADR 0007, ADR 0010)
+
+The carrier's hardware gate blocks every motor if `esc_refresh` has no edge for 5 ms. The nominal rate is one edge per completed 1 kHz control cycle. The gate cannot tell flight from bench, and AM32 ESCs may need a zero-throttle re-arm after a cut. So in flight the refresh must stop **only when the PL can no longer produce valid motor commands**:
+
+| Condition | `esc_refresh` |
+|---|---|
+| Single control-cycle overrun | Keeps toggling. The last valid command is held for that cycle. |
+| Up to 2 consecutive overruns | Keeps toggling, last command held. |
+| 3 consecutive overruns (no fresh command for 3 ms) | Stops. The gate cuts at 5 ms, so the commands really are stale. |
+| Any latched fault with a flying response (HOLD_LEVEL, LAND, motor loss, sensor loss) | Keeps toggling. The fault is handled by the mode, not by the gate. |
+| MOTORS_OFF mode (all IMUs lost; documented unrecoverable) | Stops. The manager already commands zero. |
+| Disarmed, or any fault while disarmed or on the bench | Stops at once. |
+| FPGA unconfigured, in reset, or the PL watchdog has tripped | Cannot toggle, so the gate blocks. |
+
+The refresh generator is a separate small block that watches the mixer's command-valid strobe and the manager's mode register. It is never driven by Linux or the PS.
+
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)
 
 Proposed format, for agreement with the carrier thread. Each pod is a radar module with its own microcontroller that also reads the ToF sensor. It sends one obstacle frame per measurement cycle, split into 64-byte CAN-FD frames:
