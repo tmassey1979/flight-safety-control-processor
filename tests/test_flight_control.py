@@ -485,3 +485,27 @@ class BackupLinkTests(unittest.TestCase):
                 m.rc_frame(t, kill=True, link=2)
         m, v, s, r = fly(8.0, script, setup=setup, params=SUBSCALE_PRESETS[8])
         self.assertEqual(r.status.reason, "rc_kill")
+
+
+class FlyHereTests(unittest.TestCase):
+    """Ground-station "fly here" (goto): latched target, governor-checked, stick overrides."""
+    def test_goto_is_latched_and_reached(self):
+        def script(t, m, v, s):
+            if abs(t - 1.0) < DT / 2:
+                m.request(SetpointRequest("goto", (20.0, 10.0, -8.0), 0.0, t))
+        m, v, s, r = fly(20.0, script, params=SUBSCALE_PRESETS[8])
+        self.assertLess(vm.norm(vm.sub(v.s.p, (20.0, 10.0, -8.0))), 0.5)
+        self.assertEqual(r.status.mode, Mode.FLY)
+
+    def test_goto_outside_geofence_is_constrained(self):
+        d = RequestGovernanceTests()._decisions([(0.3, lambda t: SetpointRequest("goto", (500.0, 0.0, -10.0), 0.0, t))])
+        self.assertEqual(d[0], (Decision.CONSTRAIN, "geofence"))
+
+    def test_stick_request_replaces_goto(self):
+        def script(t, m, v, s):
+            if abs(t - 1.0) < DT / 2:
+                m.request(SetpointRequest("goto", (20.0, 0.0, -8.0), 0.0, t))
+            if t > 4.0 and every(t):
+                m.request(SetpointRequest("velocity", (0.0, 0.0, 0.0), 0.0, t))
+        m, v, s, r = fly(10.0, script, params=SUBSCALE_PRESETS[8])
+        self.assertLess(v.s.p[0], 15.0)

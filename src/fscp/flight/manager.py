@@ -252,7 +252,7 @@ class FlightManager:
     def _evaluate(self, r: SetpointRequest) -> tuple[Decision, str, SetpointRequest | None]:
         e = self.env
         vals = (*r.target, r.yaw, r.t)
-        if r.kind not in ("position", "velocity") or not all(math.isfinite(v) for v in vals):
+        if r.kind not in ("position", "velocity", "goto") or not all(math.isfinite(v) for v in vals):
             return Decision.REJECT, "malformed", None
         if r.t > self.t + 1e-6:
             return Decision.REJECT, "timestamp_in_future", None
@@ -262,7 +262,7 @@ class FlightManager:
             return Decision.REJECT, "rc_link_lost", None
         x, y, z = r.target
         reasons = []
-        if r.kind == "position":
+        if r.kind in ("position", "goto"):
             h = math.hypot(x, y)
             if h > e.geofence_radius:
                 x, y = x * e.geofence_radius / h, y * e.geofence_radius / h
@@ -323,7 +323,10 @@ class FlightManager:
         self._link_battery_geofence(x)
 
         # Stale active request: fall back to holding position (request governance, SYS-009).
-        if self.active is not None and frame.t - self.active.t > self.env.max_request_age and self.mode is Mode.FLY:
+        # "goto" = the ground station's "fly here": the target is latched once accepted (no repeats
+        # needed); it is replaced by any newer request, e.g. stick movement.
+        if (self.active is not None and self.active.kind != "goto"
+                and frame.t - self.active.t > self.env.max_request_age and self.mode is Mode.FLY):
             self.hold_p, self.hold_yaw = x.p, self.active.yaw
             self.active = None
             self._event("request stale: holding position")
@@ -346,8 +349,9 @@ class FlightManager:
                 v_sp = (0.0, 0.0, self.active.target[2])
         elif self.active is None:
             v_sp = self.ctrl.velocity_from_position(x, self.hold_p)
-        elif self.active.kind == "position":
-            v_sp = self.ctrl.velocity_from_position(x, self.active.target)
+        elif self.active.kind in ("position", "goto"):
+            v_sp = self._toward(x, self.active.target, self.env.cruise_speed) if self.active.kind == "goto" \
+                else self.ctrl.velocity_from_position(x, self.active.target)
             self.hold_p = self.active.target
         else:
             v_sp = self.active.target

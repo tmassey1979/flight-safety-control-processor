@@ -113,6 +113,10 @@ The refresh generator is a separate small block that watches the mixer's command
 
 **Two pilot links (owner, 2026-12-22).** The primary link is `rc_rx` (2.4 GHz). The backup is `rc2_rx` (915 MHz). The primary has priority while it is healthy. The backup takes control when the primary is lost, or when the backup pilot sets the take-over switch on its own channel. Releasing the switch gives control back to a healthy primary. Either pilot's kill switch cuts the motors in hardware. The link-loss behaviour in the table above starts only when **both** links are lost. Each CRSF parser drops any frame that fails its CRC: the backup receiver prints boot text on the same line at power-up. Missing frames for `rc_timeout` (1 s) count as signal loss on that link.
 
+**Ground station "fly here" (proposed by the ground-station thread, not yet approved by the owner).** A `goto` request is checked by the governor like any setpoint: geofence, ceiling and staleness on arrival. Once accepted, the target is latched, so it needs no repeating. Any newer request replaces it, including stick movement. It is rejected while both links are lost. Its telemetry goes back on `rc_tx`: an obstacle summary (8 sectors plus up and down, about 16 B at 10 Hz) and a state frame (about 32 B at 5 Hz). The transmitter reads only a status snapshot, so it cannot affect the control path, and stale sectors are sent as unknown.
+
+**Lost-link time limit:** none (owner, 2026-12-22: "finish the mission").
+
 **Maximum altitude** is a setting (`max_altitude`, checked on every mission waypoint and every request). There is no built-in ceiling, because the owner dropped the 300 ft figure on 2026-12-22. The default is 50 m until it is set. Setting a legal limit for the flight is the operator's job.
 
 **Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
