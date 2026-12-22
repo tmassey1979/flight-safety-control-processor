@@ -138,7 +138,8 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 
 A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
-- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Open, on a decision card to Terry:** what a lost kill-receiver signal does in flight. Drawn default: only an actively received kill command opens the loop in flight; arming requires a healthy receiver.
+- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Decided (Terry, 2026-12-22):** only an actively received kill command opens the loop in flight; losing the kill receiver's signal does **not** cut the motors. Arming requires a healthy receiver. The ER4's failsafe must be set so its kill channel holds the not-killed value (or stops pulsing, which the stage treats as not-killed in flight) on signal loss; bench-test this.
+- **Radio link loss (Terry, 2026-12-22):** the vehicle keeps flying its planned mission and waits for the link to return. If the link never returns, it finishes the mission and then returns home. This is PL flight-controller behaviour (FPGA thread), not board hardware.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
 
 ### 5.6 Pilot radio and video link (Terry, 2026-12-22)
