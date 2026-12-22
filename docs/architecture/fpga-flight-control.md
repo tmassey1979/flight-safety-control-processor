@@ -74,6 +74,12 @@ On 2026-12-22 the owner asked for 4, 6 or 8 motors, chosen by configuration. All
 
 The throttle limit holds each motor inside the maker's best-efficiency rpm range: 6,000 rpm on 17-inch props and 7,000 rpm on 15-inch props. The thrust limit is the bench full-throttle thrust scaled by (rpm limit / full rpm)^2 (`SUBSCALE_THROTTLE_LIMIT`). Hover holds on all three presets across a motor time constant of 0.03 to 0.10 s. The **8-motor layout is recommended to build first**, because it is the only one that loses a motor without a hard transient.
 
+### First build after the cost cuts (owner, 2026-12-22)
+
+The first build uses Tarot 5008 340KV motors on 15x5.5 props, with about 2.2 kg of max thrust per motor. It weighs 8.5 kg, has thrust/weight about 2.1, and uses MicoAir 55A AM32 4-in-1 ESCs. These are the sizing thread's estimates, held in `FIRST_BUILD_8`. Simulated loss of any one motor: about 1 deg of transient tilt, 0.07 m of drift, and a normal landing at 0.7 m/s. After the loss, each remaining motor needs about 55 % of its thrust to hover. Hover holds across a motor time constant of 0.03 to 0.10 s.
+
+**No radar pods on the first flights.** `obstacle_sensors_fitted = False` is a deliberate configuration. Arming logs "NO OBSTACLE SENSORS FITTED", and every status carries the flag, so the app can show it. The obstacle limiter is then off, with no 1 m/s blind cap. If the pods are fitted but go silent, that is still a fault: the 1 m/s cap applies. F-014 applies again once the pods are fitted. Motor speed may have to come back over bidirectional DShot on the `esc_cmd` wires, because the 4-in-1 boards list no telemetry pad. The carrier thread is handling the gate for that.
+
 ## 3b. When `esc_refresh` stops (output gate heartbeat, ADR 0007, ADR 0010)
 
 The carrier's hardware gate blocks every motor if `esc_refresh` has no edge for 5 ms. The nominal rate is one edge per completed 1 kHz control cycle. The gate cannot tell flight from bench, and AM32 ESCs may need a zero-throttle re-arm after a cut. So in flight the refresh must stop **only when the PL can no longer produce valid motor commands**:

@@ -202,3 +202,11 @@ SUBSCALE_PRESETS = {
 }
 # Throttle limit per layout as a fraction of full-throttle thrust, for the ESC output stage.
 SUBSCALE_THROTTLE_LIMIT = {4: (6000 / 6860) ** 2, 6: (6000 / 6860) ** 2, 8: (7000 / 7502) ** 2}
+
+# First build after the owner's cost cuts (2026-12-22): Tarot 5008 340KV, 15x5.5 props, two 6S
+# 10 Ah packs, MicoAir 55A AM32 4-in-1 ESCs. Sizing-thread ESTIMATES: 8.5 kg, about 2.2 kg max
+# thrust per motor (thrust/weight about 2.1). Inertia scaled from the 8-motor preset. k_m and
+# motor_tau are placeholders.
+FIRST_BUILD_8 = VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.5, arm=0.525,
+                              inertia=(0.30, 0.30, 0.56), t_max=2.2 * _G, k_m=0.018,
+                              motor_tau=0.06, drag=0.9)

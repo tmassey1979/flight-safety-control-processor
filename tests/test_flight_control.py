@@ -15,7 +15,7 @@ from fscp.flight.sim import new_flight, run
 import dataclasses
 
 from fscp.flight.terrain import TerrainMap
-from fscp.flight.vehicle import SUBSCALE_PRESETS, Cylinder, VehicleParams
+from fscp.flight.vehicle import FIRST_BUILD_8, SUBSCALE_PRESETS, Cylinder, VehicleParams
 
 DT = 0.002
 
@@ -697,3 +697,31 @@ class TerrainTests(unittest.TestCase):
         self.assertEqual(m.terrain_status, "absent")
         self.assertEqual(m.ceiling_at(0.0, 500.0, 5.0), 121.92)
         self.assertEqual(m.floor_at(0.0, 500.0), 0.0)
+
+
+class FirstBuildTests(unittest.TestCase):
+    """Owner's cost cuts, 2026-12-22: Tarot 5008 motors, no radar pods on the first flights."""
+    def test_first_build_survives_any_single_motor_loss(self):
+        for fm in range(8):
+            def script(t, m, v, s, fm=fm):
+                goto((0.0, 0.0, -5.0))(t, m, v, s)
+                if abs(t - 6.0) < DT / 2:
+                    v.failed = frozenset({fm})
+                    m.report_motor_failure(fm)
+            m, v, s, r = fly(22.0, script, params=FIRST_BUILD_8)
+            self.assertEqual(r.status.mode, Mode.DISARMED, fm)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0, fm)
+
+    def test_no_obstacle_sensors_is_a_visible_configuration_not_a_speed_cap(self):
+        from fscp.flight.control import ControlParams
+        cp = ControlParams(obstacle_sensors_fitted=False)
+        m, v, s, r = fly(12.0, goto((30.0, 0.0, -5.0)), params=FIRST_BUILD_8, control=cp)
+        self.assertTrue(any("NO OBSTACLE SENSORS FITTED" in e for e in m.events))
+        self.assertFalse(r.status.obstacle_sensors_fitted)
+        self.assertGreater(max(math.hypot(x.v[0], x.v[1]) for x in r.samples), 2.0)
+
+    def test_fitted_but_silent_obstacle_sensors_still_cap_speed(self):
+        m, v, s, r = fly(12.0, goto((30.0, 0.0, -5.0)), params=FIRST_BUILD_8,
+                         setup=lambda m, v, s: s.failed.add("radar"))
+        self.assertTrue(r.status.obstacle_sensors_fitted)
+        self.assertLess(max(math.hypot(x.v[0], x.v[1]) for x in r.samples), 1.3)

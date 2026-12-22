@@ -116,6 +116,7 @@ class ManagerStatus:
     control: ControlOutput | None
     estimate: EstimatedState
     mixer_saturated: bool = False
+    obstacle_sensors_fitted: bool = True
     events: list[str] = field(default_factory=list)
 
 
@@ -347,7 +348,8 @@ class FlightManager:
         self.link_was_ok = True
         self.hold_p, self.hold_yaw = x.p, vm.q_to_euler(x.q)[2]
         self.ctrl.reset()
-        self._event("armed")
+        self._event("armed" if self.ctrl.c.obstacle_sensors_fitted
+                    else "armed: NO OBSTACLE SENSORS FITTED (configuration; no obstacle avoidance)")
         return True
 
     def request(self, r: SetpointRequest) -> None:
@@ -614,4 +616,5 @@ class FlightManager:
 
     def _status(self, out: ControlOutput | None, sat: bool = False) -> ManagerStatus:
         return ManagerStatus(self.mode, self.reason, self.last_decision, self.last_decision_reason,
-                             out, self.est.x, sat, self.events)
+                             out, self.est.x, sat, events=self.events,
+                             obstacle_sensors_fitted=self.ctrl.c.obstacle_sensors_fitted)

@@ -37,6 +37,10 @@ class ControlParams:
     min_obstacle_dist: float = 2.0 # keep-out distance [m]
     push_gain: float = 1.0         # 1/s, back-away speed per metre of intrusion
     blind_speed: float = 1.0       # horizontal speed cap when the obstacle picture is invalid
+    # Owner, 2026-12-22: first flights have no radar pods. False is a deliberate, visible
+    # configuration ("no obstacle sensors fitted"), reported at arming and in every status; it
+    # is not a fault and not a silent bypass. F-014 applies again when the pods are fitted.
+    obstacle_sensors_fitted: bool = True
 
 
 @dataclass
@@ -100,7 +104,8 @@ class Controller:
         obstacle_limited = False
         if v_sp is None:
             v_sp = (0.0, 0.0, 0.0)
-        v_sp, obstacle_limited = limit_velocity_for_obstacles(v_sp, yaw, est.obstacles, est.obstacles_valid, c)
+        if c.obstacle_sensors_fitted:
+            v_sp, obstacle_limited = limit_velocity_for_obstacles(v_sp, yaw, est.obstacles, est.obstacles_valid, c)
         h = vm.clip_norm((v_sp[0], v_sp[1], 0.0), c.max_horiz_speed)
         v_sp = (h[0], h[1], vm.clip(v_sp[2], -c.max_climb, c.max_descent))
 
