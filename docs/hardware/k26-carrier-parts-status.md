@@ -34,8 +34,8 @@ No better-stocked part that fits was found for the first four rows.
 | DP83867CRRGZR | Low risk. Spirit 2,591, Mouser 36, DigiKey 1 | Buy early |
 | TPS7A2033PDBVR | DigiKey and Mouser 0, 1,730 due January 2027. LCSC 51,530 | Buy early |
 | CGA6M3X7S2A475K200AB | DigiKey 0, 1,000 due January 2027 | Many makers offer 4.7 uF 100 V |
-| TPS26630RGER | Active, DigiKey 0 until March 2027, LCSC 2,184 | On hold: the input is being redesigned for the bigger battery |
-| INA228AIDGSR | LCSC 1,745. Rated to 85 V | On hold: not usable directly on a pack above 85 V |
+| TPS26630RGER | Active, DigiKey 0 until March 2027, LCSC 2,184 | Used on the 6S small vehicle. Buy early. The larger vehicle needs a different input |
+| INA228AIDGSR | LCSC 1,745. Rated to 85 V | Fine for the 6S small vehicle. Not usable directly on a pack above 85 V |
 
 ## In stock
 

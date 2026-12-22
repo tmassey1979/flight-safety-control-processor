@@ -48,7 +48,7 @@ def custom(name, left, right):
             f' (symbol "{name}_1_1" {" ".join(p)}))')
 
 I, O, P, PO, OC, PI = 'input', 'output', 'passive', 'power_out', 'open_collector', 'power_in'
-SYM = {k: stock(*k.split(':')) for k in ['Device:R','Device:C','Device:C_Polarized','Device:L','Device:LED','Device:Fuse',
+SYM = {k: stock(*k.split(':')) for k in ['Device:R','Device:R_Shunt','Device:C','Device:C_Polarized','Device:L','Device:LED','Device:Fuse',
        'Device:D_TVS','Connector:TestPoint','Connector_Generic:Conn_01x02','power:GND','power:PWR_FLAG',
        'Power_Management:TPS26630RGE','Transistor_FET:CSD19537Q3','Transistor_FET:CSD18563Q5A','Transistor_FET:BSS138']}
 SYM['carrier:LM5148RGYR'] = custom('LM5148RGYR',
@@ -60,13 +60,14 @@ SYM['carrier:TPS628503QDRLRQ1'] = custom('TPS628503QDRLRQ1',
 SYM['carrier:INA226AIDGSR'] = custom('INA226AIDGSR',
   [('10','IN+',I),('9','IN-',I),('8','VBUS',I),('2','A0',I),('1','A1',I)],
   [('6','VS',PI),('5','SCL',I),('4','SDA','bidirectional'),('3','ALERT',OC),('7','GND',PI)])
+SYM['carrier:INA228AIDGSR'] = SYM['carrier:INA226AIDGSR'].replace('INA226AIDGSR', 'INA228AIDGSR')   # same pinout
 SYM['carrier:TPS7A2033PDBVR'] = custom('TPS7A2033PDBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('5','OUT',PO),None,('4','NC','no_connect')])
 SYM['carrier:TPS2553DBVR'] = custom('TPS2553DBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('6','OUT',PO),('4','~{FAULT}',OC),('5','ILIM',P)])
 
 GLOBAL = {'VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
-          'VCCOEN_PL_M2C','V3V3_IO_PG','V5_BUCK','V1V8_A','V1V8_B','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N'}
+          'VCCOEN_PL_M2C','V3V3_IO_PG','V5_BUCK','V1V8_A','V1V8_B','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N','VBAT_MOTOR'}
 NC = 'NC'
-SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], [])}
+SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], []), 'battery': ([], [])}
 PARTS, TEXT = SHEETS['power']
 def add(sym, ref, val, at, nets, fp='', mpn='', unit=1):
     for q in PARTS: assert q[3] != at, f'{ref} is drawn on top of {q[1]}'   # stacked pins would short their nets
@@ -396,6 +397,19 @@ for b, (ch, bank, order) in enumerate((('a',64,'front, left, down'),('b',65,'rea
     add('Connector_Generic:Conn_01x06',f'J{20+b}',f'POD CHAIN {A}',(480,y+35),{'1':v,'2':f'OBST_{A}_H','3':f'OBST_{A}_L','4':'GND','5':'GND','6':f'OBST_{A}_EN'},'Connector_JST:JST_XA_S06B-XASK-1_1x06_P2.50mm_Horizontal','S06B-XASK-1')
     add('Device:D_TVS_Dual_AAC',f'D{20+b}','ESD2CAN24-Q1',(480,y+80),{'1':f'OBST_{A}_H','2':f'OBST_{A}_L','3':'GND'},'Package_TO_SOT_SMD:SOT-23','ESD2CAN24DBZRQ1')
 
+# ==== Motor battery input and monitor ====
+PARTS, TEXT = SHEETS['battery']
+TEXT.append((20, 20, '1. MOTOR BATTERY INPUT   ahead of the arming switch, so the pack is always visible'))
+TEXT.append((25, 32, 'Terminals not chosen: 8 motors at 40 A add up to 320 A, more than one XT90 carries'))
+add('Connector:TestPoint','J30','MOTOR_BATT +',(40,60),{'1':'VBAT_PACK'}); add('Connector:TestPoint','J31','MOTOR_BATT -',(60,60),{'1':'GND'})
+add('Device:R_Shunt','R230','50uR 5% 36W',(100,60),{'1':'VBAT_PACK','4':'VBAT_MOTOR','2':'BATT_KP','3':'BATT_KN'},'','WSBS8518L0500JK40')
+FL(40,(135,60),'VBAT_PACK'); FL(41,(150,60),'VBAT_MOTOR'); TP('TP70',(165,60),'VBAT_PACK'); TP('TP71',(180,60),'VBAT_MOTOR')
+TEXT.append((220, 20, '2. BATTERY MONITOR   INA228 at 0x40 on the FPGA batt_* bus, bank 65, 1.8 V pull-ups'))
+add('carrier:INA228AIDGSR','U50','INA228AIDGSR',(270,60),{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS','2':'GND','1':'GND','6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA228AIDGSR')
+R('R231','10R 1%',(230,110),'BATT_KP','BATT_INP'); R('R232','10R 1%',(245,110),'BATT_KN','BATT_INN'); C('C240','100nF 50V',(260,110),'BATT_INP','BATT_INN')
+R('R233','10R 1%',(275,110),'VBAT_PACK','BATT_VBUS'); C('C241','100nF 100V',(290,110),'BATT_VBUS',s='0805'); C('C242','100nF 25V',(305,110),'V3V3_IO')
+R('R234','2.2k',(320,110),'V1V8_B','batt_scl'); R('R235','2.2k',(335,110),'V1V8_B','batt_sda'); R('R236','10k',(350,110),'V1V8_B','batt_alert_n')
+
 def pins(sym, unit=1):
     s = SYM[sym]; out = []
     if f'_{unit}_1"' in s and unit in MULTI.get(sym, ()): s = block(s, re.search(rf'\(symbol "[^"]*_{unit}_1"', s).start())
@@ -403,7 +417,7 @@ def pins(sym, unit=1):
         b = block(s, m.start()); out.append((re.search(r'\(number "([^"]*)"', b)[1], float(m[2]), float(m[3]), int(m[4]), m[1]))
     return out
 
-TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors', 'io': 'K26 carrier: Ethernet and microSD', 'sensors': 'K26 carrier: sensors', 'pods': 'K26 carrier: obstacle pod ports'}
+TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors', 'io': 'K26 carrier: Ethernet and microSD', 'sensors': 'K26 carrier: sensors', 'pods': 'K26 carrier: obstacle pod ports', 'battery': 'K26 carrier: motor battery input and monitor'}
 GNDCOUNT = [0]
 def build(name):
     PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name)
@@ -425,6 +439,8 @@ def build(name):
         else: r, v = -5, 5
         if sym.startswith('carrier:SOM240'): r, v = -80, 81
         if ref == 'J5': r, v = -7, 10
+        if ref in ('J30','J31'): r, v = -7, 13
+        if ref == 'R230': lx = 16
         if 'TVS_Dual' in sym: r, v = -7, -4.5
         if ref in ('U29','U30','U42','U46'): lx = 14; r = -max(ys) - 3   # pins on the top edge
         if sym == 'Power_Management:TPS26630RGE': lx = 18; r, v = -24, 24
@@ -471,6 +487,7 @@ root = f'''(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (pap
 {box("io", 200, 4)}
 {box("sensors", 40, 5, 110)}
 {box("pods", 120, 6, 110)}
+{box("battery", 200, 7, 110)}
 (sheet_instances (path "/" (page "1"))))
 '''
 if __name__ == '__main__':

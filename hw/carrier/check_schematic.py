@@ -45,6 +45,9 @@ exp|={'U20':{'1':'imu_a_miso','4':'imu_a_drdy','5':'V3V3_A','6':'GND','8':'V3V3_
 for u,m,c in(('U31','U32','A'),('U36','U37','B')):   # bank supplies and their monitors
     exp[u]={'1':'V5_BUCK','2':'V3V3_IO_PG','3':'V5_BUCK','4':'GND','5':f'PL18{c}_FB','7':f'PL18{c}_SW','8':'GND'}
     exp[m]={'10':f'PL18{c}_OUT','9':f'V1V8_{c}','8':f'V1V8_{c}','7':'GND','6':'V3V3_IO','5':'HK_I2C_SCL','4':'HK_I2C_SDA','3':'PWR_ALERT_N'}
+exp|={'U50':{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
+ 'R230':{'1':'VBAT_PACK','2':'BATT_KP','3':'BATT_KN','4':'VBAT_MOTOR'},'R231':{'1':'BATT_KP','2':'BATT_INP'},'R232':{'1':'BATT_KN','2':'BATT_INN'},'R233':{'1':'VBAT_PACK','2':'BATT_VBUS'},
+ 'R234':{'1':'V1V8_B','2':'batt_scl'},'R235':{'1':'V1V8_B','2':'batt_sda'},'R236':{'1':'V1V8_B','2':'batt_alert_n'}}
 # Obstacle chains, connector order from k26-carrier-obstacle-sensing.md
 for b,c in enumerate('ab'):
     C=c.upper(); u=40+4*b
@@ -82,9 +85,9 @@ ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SO
 for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
-sens=re.compile(r'(imu|air|gnss|mag)_')
+sens=re.compile(r'(imu|air|gnss|mag|batt)_')
 offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
-hpnet=re.compile(r'(imu_c|flow|obst)_')
+hpnet=re.compile(r'(imu_c|flow|obst|batt)_')
 offsheet-={n for n in offsheet if hpnet.match(n)}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
@@ -100,9 +103,11 @@ leak=70e-9*88.7e3; reg=.0015*v   # 70 nA FB leakage, 0.05 %/A load regulation
 lo,hi=v*(1-.01-r)-.015-leak-reg,v*(1+.01+r)+leak; print('3V3 %.3f..%.3f (limits 3.234..3.399)'%(lo,hi)); ok(lo>3.234 and hi<3.399,'3V3 window')
 v8=.6*(1+40.2/20); r8=.002*40.2/60.2; lk8=70e-9*40.2e3; lo8=v8*(1-.01-r8)-.3*.02-lk8; hi8=v8*(1+.01+r8)+lk8; print('obstacle feed limit %.2f A (connector 3 A)'%(2000/806+.04)); print('1V8 bank supplies %.3f..%.3f at 0.3 A (limits 1.764..1.854)'%(lo8,hi8)); ok(lo8>1.764 and hi8<1.854,'1V8 window')
 # FPGA ports on banks 64/65: must reach both the sensor side and the K26
-hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==21,f'HP ports {len(hp)}')
+hp=[n for n in nets if hpnet.match(n)]; ok(len(hp)==24,f'HP ports {len(hp)}')
 vf=1.9; df=.015;   # TLV75719 fixed output, +/-1.5 %
 print('1V9 flow %.3f..%.3f (limits 1.8..2.1)'%(vf*(1-df),vf*(1+df))); ok(vf*(1-df)>1.8 and vf*(1+df)<2.1,'1V9')
+for a in(320,480): print('motor shunt at %d A: %.1f mV, %.1f W'%(a,a*.05,a*a*50e-6))
+ok(480*.05<40.96,'shunt range')
 wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait)); ok(not wait,f'no pin for {wait}')
 for n in hp: ok(len(nets[n])>=2 and any(r=='J3' for r,_ in nets[n]),f'{n} not at the K26')
 print(len(nets),'nets',len(pin),'pins','FAILS',bad)

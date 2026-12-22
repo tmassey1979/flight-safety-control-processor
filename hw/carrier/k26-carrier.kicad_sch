@@ -22,4 +22,8 @@
  (property "Sheetname" "pods" (at 120 109 0) (effects (font (size 1.27 1.27)) (justify left bottom)))
  (property "Sheetfile" "pods.kicad_sch" (at 120 141 0) (effects (font (size 1.27 1.27)) (justify left top)))
  (instances (project "k26-carrier" (path "/b136e347-dd07-5121-90e0-627c5cedbc92" (page "6")))))
+(sheet (at 200 110) (size 60 30) (stroke (width 0.15) (type solid)) (fill (color 0 0 0 0)) (uuid 0bc56cd4-259f-5539-85a4-0fc1d7b08dad)
+ (property "Sheetname" "battery" (at 200 109 0) (effects (font (size 1.27 1.27)) (justify left bottom)))
+ (property "Sheetfile" "battery.kicad_sch" (at 200 141 0) (effects (font (size 1.27 1.27)) (justify left top)))
+ (instances (project "k26-carrier" (path "/b136e347-dd07-5121-90e0-627c5cedbc92" (page "7")))))
 (sheet_instances (path "/" (page "1"))))

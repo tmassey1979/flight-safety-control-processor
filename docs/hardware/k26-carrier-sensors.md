@@ -76,8 +76,8 @@ then burns about 0.3 W in a SOT-23-5, so its copper area matters.
 
 ## Schematic (as drawn)
 
-Draft, 2026-12-21, `hw/carrier/sensors.kicad_sch`. Not reviewed, simulated or built. The INA228 goes on the motor-bus sheet, next to its
-shunt.
+Draft, 2026-12-21, `hw/carrier/sensors.kicad_sch`. Not reviewed, simulated or built. The INA228 and its
+shunt are on `battery.kicad_sch`.
 
 **Why ZED-F9P and not NEO-F9P.** GPS heading needs one receiver to act as a moving base. An ArduPilot forum thread on the NEO-F9P based
 Here4 says u-blox's public NEO firmware does not support that, and u-blox's NEO release note does not mention it. ZED-F9P has an official
@@ -95,7 +95,8 @@ moving-base application note. It needs **L1/L2** antennas, not L1/L5.
 | 1.8 V bank supplies | One TPS628503 buck per bank (`V1V8_A` for bank 64, `V1V8_B` for bank 65), same circuit as the 3.3 V supply, enabled when `V3V3_IO` is good: calculated 1.777 to 1.829 V at 0.3 A, inside the K26 window of 1.764 to 1.854 V. Small LDOs were rejected: worst case 1.749 V (TLV75718) and 1.760 V (TPS7A2018 in SOT-23) |
 | ASM330LHHX | Core 3.3 V, I/O 1.8 V directly from bank 65, no level shifter |
 | PMW3901 | Core and I/O both at 1.9 V from a fixed TLV75719 (calculated 1.871 to 1.928 V). Its I/O supply may not be below its core supply, and the core needs at least 1.8 V, so a 1.8 V rail with tolerance is too low. Starts after the bank supply. `flow_rst_n` is pulled low until the FPGA drives it. SPI 2 MHz maximum |
-| INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. Keep pull-ups weak enough to hold 0.4 V. Not drawn yet: waiting for the battery size |
+| INA228 | Checked for 1.8 V I2C: input high is 1.2 V minimum, low 0.4 V maximum. 2.2 k pull-ups to `V1V8_B`. Address 0x40, on the FPGA bus only. Measured ahead of the arming switch, so the pack stays visible while disarmed |
+| Battery shunt | Vishay WSBS8518L0500JK40, 50 uohm, 36 W, four-wire. If all 8 motors draw 40 A it sees 320 A: 16 mV and 5.1 W. At 60 A each, 480 A: 24 mV and 11.5 W. Use the INA228 40.96 mV range. The shunt is +/-5%, so current needs a one-time calibration stored by the FPGA. Value depends on the motor limits the owner confirms |
 | Housekeeping I2C | INA226 0x41, 0x42, 0x44, 0x45, 0x46 (1V8_A), 0x47 (1V8_B), TMP117 0x48 (IMUs), 0x49 (power stage) |
 
 The two IMUs and two barometers were also drawn separately in Flux by its agent, which checked the pins against the makers' data sheets.
@@ -118,6 +119,8 @@ Stock was read from distributor pages, some of them cached. Check again before o
 ### Open
 
 - Stock risks are in [part status](k26-carrier-parts-status.md).
+- Motor battery terminals and shunt footprint and mounting are not chosen. 320 A is more than one XT90 connector carries.
+- Shunt stock and the exact ordering code were not checked with a distributor.
 - Losing `V1V8_A` takes out optical flow and obstacle chain A. Losing `V1V8_B` takes out the third IMU, the battery monitor and chain B.
   Both supplies come from the same 5 V rail. Cover these cases in the hazard analysis.
 - KiCad ERC has not been run.
