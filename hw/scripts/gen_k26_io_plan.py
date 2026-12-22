@@ -77,11 +77,11 @@ SIGNALS = [
     ("can_b_rx",     "in",  44, False, "B", "CAN-FD bus B", ""),
     ("can_b_stby",   "out", 44, False, "B", "CAN-FD bus B", "transceiver standby"),
     # ---- Monitored discrete inputs (status/health lines) ----
-    ("disc_in[0]",   "in",  43, False, "A", "Discrete inputs", "monitored status line"),
-    ("disc_in[1]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[2]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[3]",   "in",  43, False, "A", "Discrete inputs", ""),
-    ("disc_in[4]",   "in",  44, False, "B", "Discrete inputs", ""),
+    ("disc_in[0]",   "in",  43, False, "A", "Discrete inputs", "armed (hardware arming loop closed); active high, 0 with no power board"),
+    ("disc_in[1]",   "in",  43, False, "A", "Discrete inputs", "arming plug and stop switch closed"),
+    ("disc_in[2]",   "in",  43, False, "A", "Discrete inputs", "radio kill latched"),
+    ("disc_in[3]",   "in",  43, False, "A", "Discrete inputs", "kill receiver 1 healthy and not kill"),
+    ("disc_in[4]",   "in",  44, False, "B", "Discrete inputs", "kill receiver 2 healthy and not kill"),
     ("disc_in[5]",   "in",  44, False, "B", "Discrete inputs", ""),
     ("disc_in[6]",   "in",  44, False, "B", "Discrete inputs", ""),
     ("disc_in[7]",   "in",  44, False, "B", "Discrete inputs", ""),
@@ -175,7 +175,9 @@ LANE_SIGNALS = [
 # reads arm/e-stop state back on disc_in[0]/disc_in[1]. Phase 4, so no earlier pin moves.
 # The crewed stage replaces these with the vote_tx links (ADR 0012).
 OUTPUT_AUTHORITY_SIGNALS = [
-    *[(f"esc_cmd[{i}]", "out", 45, False, "", "Output authority", f"motor {i} command (DShot) to the hardware output gate" if i == 0 else f"motor {i}") for i in range(8)],
+    # inout since 2026-12-22: the gate is a two-way bus switch, so bidirectional DShot replies
+    # (eRPM) come back on the same wire. The PL drives them only while the gate is open.
+    *[(f"esc_cmd[{i}]", "inout", 45, False, "", "Output authority", f"motor {i} bidirectional DShot through the hardware output gate" if i == 0 else f"motor {i}") for i in range(8)],
     ("esc_refresh", "out", 45, False, "", "Output authority", "heartbeat toggle; the hardware gate opens only while it toggles (FPGA hung or unconfigured = outputs blocked)"),
 ]
 OUTPUT_AUTHORITY_PORTS = {s[0] for s in OUTPUT_AUTHORITY_SIGNALS}
@@ -301,7 +303,7 @@ def check(plan, som, pkg):
         # ESC outputs are added later as a separate reviewed output-authority group (ADR 0007).
         # actuator outputs exist only as the reviewed output-authority group (ADR 0007), all on one bank
         if p["port"] in OUTPUT_AUTHORITY_PORTS:
-            assert p["dir"] == "out" and p["bank"] == 45, "output-authority group must be bank 45 outputs"
+            assert p["dir"] in ("out", "inout") and p["bank"] == 45, "output-authority group must be bank 45 outputs"
         elif p["port"] in SENSE_ONLY_PORTS:
             assert p["dir"] == "in", "sense-only actuator telemetry must be an input"
         else:
