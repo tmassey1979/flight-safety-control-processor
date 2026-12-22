@@ -14,6 +14,7 @@ Terry's asks: ESCs on the board for up to 8 motors in various configurations (qu
 > - The stacked board becomes a small **power distribution and arming board (PDB)**: 2x XT90-S in, a high-side MOSFET switch with precharge per block (S-009 arming plug, e-stop and radio-kill loop unchanged), bus current sense, and outputs to the two 4-in-1 ESCs.
 > - The safe-state gate stays on the lane board and stays default-blocked, but uses an **OE-controlled bidirectional bus switch** (74CBTLV/SN74CBTLV3245 class) instead of a one-way buffer, so bidirectional DShot eRPM replies can reach the PL for the pre-arm check (neither shop page mentions a telemetry pad; `esc_telem` stays wired in case the real board has one).
 > - Each ESC's analog current output goes to a small ADC on the PS housekeeping I2C (non-critical); total battery current stays on the INA228.
+> - **As drawn by the schematic thread (2026-12-22, details in `k26-carrier-motor-power.md`):** gate switch SN74CB3Q3245PWR (the CBTLV part was out of stock); power board about 100 x 80 mm, 4 layers of 2 oz copper (the switch driver's 0.5 mm pitch rules out 4 oz); battery inputs are XT90-S pigtails on M5 pads (board-mount XT90 is rated only 45 A); bus shunt 0.1 milliohm; the radio kill **latches** until the arming plug or stop switch is cycled; arming plug and stop switch have two contacts each; **no bench-mode jumper** (a current-limited supply replaces the pack for bench tests, per S-010). Lane board estimate: 8 layers, about 130 x 115 mm with the crewed-only pads, about 100 x 90 mm without.
 
 ## 1. ESC drive: what the requirements now say
 
@@ -99,7 +100,7 @@ PL flight controller (estimation, stabilization, mixer, avoidance; ADR-0010) -->
 ### 5.2 Power path (meets S-009)
 
 - ESC battery bus goes through a high-side MOSFET switch (back-to-back FETs with a smart high-side/eFuse driver) and a **precharge** resistor path for the ESC bulk caps.
-- The switch enable is a hardwired series loop: remove-before-flight arming plug or key switch, **plus** an emergency-stop input (external kill switch / RC kill receiver output), **plus** a bench-mode current-limit jumper. No FPGA, MCU or software signal can close it; the K26 can only **read** arm and E-stop state on `disc_in` pins.
+- The switch enable is a hardwired series loop: remove-before-flight arming plug or key switch, **plus** an emergency-stop input (external kill switch / RC kill receiver output), (bench tests use a current-limited supply in place of the pack; no bench-mode jumper). No FPGA, MCU or software signal can close it; the K26 can only **read** arm and E-stop state on `disc_in` pins.
 - The logic rails (K26, sensors) stay powered when ESC power is cut, so the FSCP keeps logging.
 
 ### 5.3 Motor power stages (onboard, heavy-duty MOSFETs)
