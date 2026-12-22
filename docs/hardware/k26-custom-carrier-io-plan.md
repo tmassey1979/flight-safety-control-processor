@@ -168,3 +168,8 @@ Phase 5, requested by the carrier thread. No earlier pin moved.
 - `rc_tx` is bank 43, SOM240_2_B49, pin AB11. It carries optional telemetry back to the receiver.
 
 The PL treats the RC sticks as pilot setpoint requests, which go through the governor (FSCP-F-013). The hardware RC kill is a separate receiver channel wired straight into the emergency-cut loop, with no PL pin. Bank 45 is now full, and bank 43 has 2 pins left. The subscale design point is 6S with 40 A per ESC channel (carrier PR 10).
+
+## Update 2026-12-22: ESC telemetry and the output gate
+
+- `esc_telem` is an input on bank 43 (phase 6, no earlier pin moved). It carries the shared AM32 telemetry line: the PL addresses one ESC at a time with the DShot telemetry bit, and that ESC answers at 115200 baud. Before arming, the PL checks that telemetry comes back from exactly the configured channels, and from no others (F-011, S-008).
+- The FPGA DONE signal is not on the K26 connectors. The carrier's gate is therefore: `esc_refresh` toggling AND `PWRGD_PL` AND the hardware arming loop. This is sufficient, because only a configured, running FPGA can make `esc_refresh` toggle.
