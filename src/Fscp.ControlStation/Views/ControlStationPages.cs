@@ -67,17 +67,30 @@ public sealed class FlightDeckPage(SimulationTelemetryService t) : ControlStatio
 {
     protected override void Render(TelemetrySnapshot s)
     {
-        Reset("FSCP / CONTROL STATION", "Flight operations", "Deterministic local simulation • no aircraft connection");
+        Reset("FSCP / CONTROL STATION", "Flight operations", s.UsingPhoneSensors
+            ? "Live phone sensors (attitude, heading, altitude, speed, battery) • no aircraft connection"
+            : "Deterministic local simulation • no aircraft connection");
         var status = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         status.Add(new Label { Text = "SIMULATION LINK", FontSize = 10, TextColor = Color.FromArgb("#91A5BA") }, 0, 0);
         status.Add(new Label { Text = s.IsRunning ? "● RUNNING" : "Ⅱ PAUSED", FontSize = 11, TextColor = Color.FromArgb(s.IsRunning ? "#4CC9A6" : "#F3B64B") }, 1, 0);
+        Stack.Children.Add(Card("Data source",
+            Status(s.UsingPhoneSensors ? "Phone sensors" : "Deterministic simulation", true,
+                s.UsingPhoneSensors ? "Roll/pitch/heading from orientation sensor • altitude & speed from GPS (barometer fallback) • battery from phone" : "All values synthetic"),
+            Muted(s.PhoneSensorStatus),
+            Muted(s.PhoneHeldUpright
+                ? "Hold: upright, screen facing you. Twist like a steering wheel to roll; tilt the top toward you to pitch up."
+                : "Hold: flat, screen up, top edge forward. Dip an edge to roll; lift the top edge to pitch up."),
+            Action(s.PhoneHeldUpright ? "HOLD MODE: UPRIGHT (TAP FOR FLAT)" : "HOLD MODE: FLAT (TAP FOR UPRIGHT)", t.ToggleHoldMode),
+            Action(s.UsingPhoneSensors ? "SWITCH TO SIMULATION" : "USE PHONE SENSORS", t.TogglePhoneSensors, "#254A3E")));
         Stack.Children.Add(Card("Session status", status, Muted($"TICK {s.Tick:N0} • {s.Timestamp:HH:mm:ss.fff} UTC • {s.SafetyDecision}")));
         Stack.Children.Add(Card("Attitude indicator", new GraphicsView { HeightRequest = 190, Drawable = new AttitudeIndicatorDrawable(s.RollDegrees, s.PitchDegrees) }, Metrics(("ROLL", $"{s.RollDegrees:+0.0;-0.0;0.0}°"), ("PITCH", $"{s.PitchDegrees:+0.0;-0.0;0.0}°"), ("HEADING", $"{s.HeadingDegrees:000}°"), ("ALTITUDE", $"{s.AltitudeMeters:0.0} m"))));
-        Stack.Children.Add(Card("Navigation state", Metrics(("GROUND SPEED", $"{s.GroundSpeedMetersPerSecond:0.0} m/s"), ("BATTERY MODEL", $"{s.BatteryPercent:0.0}%"))));
+        Stack.Children.Add(Card("Navigation state", Metrics(("GROUND SPEED", $"{s.GroundSpeedMetersPerSecond:0.0} m/s"), (s.UsingPhoneSensors ? "PHONE BATTERY" : "BATTERY MODEL", $"{s.BatteryPercent:0.0}%"))));
         Stack.Children.Add(Card("System integrity", Status("IMU acquisition", s.ImuHealthy, $"Sample age {s.ImuAgeMilliseconds:0.0} ms"), Status("GNSS source", s.GpsHealthy, $"Message age {s.GpsAgeMilliseconds:0} ms"), Status("Range sensor", s.LidarHealthy, $"Synthetic range {s.LidarRangeMeters:0.00} m")));
         Stack.Children.Add(Card("Safety governor — abstract decision only", Status($"Decision: {s.DecisionKind.ToUpperInvariant()}", s.DecisionKind == "accept", s.DecisionReason), Status("Sensor fabric", s.FabricValidity == "valid", s.FabricValidity), Status("Independent supervisor model", s.SupervisorHealthy, s.SupervisorHealthy ? "HEALTHY" : "FAULT"), Status("Deadline model", s.DeadlineMet, s.DeadlineMet ? "MET" : "MISSED"), Muted($"FRAME HASH {s.DeterministicFrameHash}")));
         Stack.Children.Add(Card("Simulation controls", Action(s.IsRunning ? "PAUSE SIMULATION" : "RESUME SIMULATION", () => { if (s.IsRunning) t.Pause(); else t.Resume(); }), Action("TOGGLE IMU FAULT", t.ToggleImuFault, "#57343A"), Action("TOGGLE GNSS FAULT", t.ToggleGpsFault, "#57343A"), Action("TOGGLE RANGE FAULT", t.ToggleRangeFault, "#57343A"), Action("INJECT QUEUE OVERFLOW", t.ToggleOverflowInjection, "#57343A"), Action("TOGGLE SUPERVISOR FAULT", t.ToggleSupervisorFault, "#57343A"), Action("INJECT DEADLINE MISS", t.ToggleDeadlineFault, "#57343A"), Action("RESET DETERMINISTIC SCENARIO", t.ResetScenario, "#254A3E")));
-        Stack.Children.Add(Muted("All values are generated locally. No radio, aircraft, ESC, motor, or physical output is connected."));
+        Stack.Children.Add(Muted(s.UsingPhoneSensors
+            ? "Attitude, navigation and battery values come from this phone's own sensors; range, propulsion and compute values are still synthetic. No radio, aircraft, ESC, motor, or physical output is connected."
+            : "All values are generated locally. No radio, aircraft, ESC, motor, or physical output is connected."));
     }
 }
 public sealed class SensorsPage(SimulationTelemetryService t) : ControlStationPageBase(t, "SENSOR MONITOR")
@@ -85,8 +98,8 @@ public sealed class SensorsPage(SimulationTelemetryService t) : ControlStationPa
     protected override void Render(TelemetrySnapshot s)
     {
         Reset("DATA ACQUISITION", "Sensor monitor", "Synthetic source values, freshness and validity");
-        Stack.Children.Add(Card("Inertial measurement unit", Status("Gyroscope / accelerometer", s.ImuHealthy, s.ImuHealthy ? "Fresh synthetic sample" : "Injected stale-data fault"), Metrics(("SAMPLE AGE", $"{s.ImuAgeMilliseconds:0.0} ms"), ("VALIDITY", s.ImuHealthy ? "VALID" : "STALE"))));
-        Stack.Children.Add(Card("Navigation and environment", Status("GNSS receiver", s.GpsHealthy, s.GpsHealthy ? "Position source available" : "Injected unavailable source"), Status("LiDAR range", s.LidarHealthy, "Synthetic range stream"), Metrics(("GNSS AGE", $"{s.GpsAgeMilliseconds:0} ms"), ("RANGE", $"{s.LidarRangeMeters:0.00} m"))));
+        Stack.Children.Add(Card("Inertial measurement unit", Status(s.UsingPhoneSensors ? "Phone orientation sensor" : "Gyroscope / accelerometer", s.ImuHealthy, s.ImuHealthy ? (s.UsingPhoneSensors ? "Fresh phone sample" : "Fresh synthetic sample") : (s.UsingPhoneSensors ? "No fresh phone sample (or injected fault)" : "Injected stale-data fault")), Metrics(("SAMPLE AGE", $"{s.ImuAgeMilliseconds:0.0} ms"), ("VALIDITY", s.ImuHealthy ? "VALID" : "STALE"))));
+        Stack.Children.Add(Card("Navigation and environment", Status(s.UsingPhoneSensors ? "Phone GPS" : "GNSS receiver", s.GpsHealthy, s.GpsHealthy ? "Position source available" : (s.UsingPhoneSensors ? "No GPS fix yet (go outside, allow location) or injected fault" : "Injected unavailable source")), Status("LiDAR range", s.LidarHealthy, "Synthetic range stream"), Metrics(("GNSS AGE", $"{s.GpsAgeMilliseconds:0} ms"), ("RANGE", $"{s.LidarRangeMeters:0.00} m"))));
         Stack.Children.Add(Card("Per-source bounded ingress queues", s.Sensors.Select(sensor => (View)Status(sensor.SourceId, sensor.Validity == "valid" && !sensor.OverflowLatched, $"validity={sensor.Validity} • {sensor.Reason}")).ToArray()));
         foreach (var sensor in s.Sensors)
             Stack.Children.Add(Card(sensor.SourceId.ToUpperInvariant(), Metrics(("QUEUE", $"{sensor.QueueDepth}/{sensor.QueueCapacity}"), ("HIGH WATER", sensor.HighWatermark.ToString()), ("ACCEPTED", sensor.AcceptedCount.ToString()), ("OVERFLOW", sensor.OverflowCount.ToString()), ("SEQUENCE", sensor.Sequence?.ToString() ?? "—"), ("AGE", sensor.AgeMilliseconds is null ? "—" : $"{sensor.AgeMilliseconds:0.0} ms"))));
