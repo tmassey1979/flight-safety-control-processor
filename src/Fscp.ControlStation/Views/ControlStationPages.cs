@@ -1,5 +1,6 @@
 using Fscp.ControlStation.Models;
 using Fscp.ControlStation.Services;
+using Fscp.FlightLimits;
 namespace Fscp.ControlStation.Views;
 
 public abstract class ControlStationPageBase : ContentPage
@@ -63,13 +64,17 @@ public sealed class AttitudeIndicatorDrawable(double roll, double pitch) : IDraw
     }
 }
 
-public sealed class FlightDeckPage(SimulationTelemetryService t) : ControlStationPageBase(t, "FLIGHT DECK")
+public sealed class FlightDeckPage(SimulationTelemetryService t, AltitudeLimitStore limits) : ControlStationPageBase(t, "FLIGHT DECK")
 {
     protected override void Render(TelemetrySnapshot s)
     {
         Reset("FSCP / CONTROL STATION", "Flight operations", s.UsingPhoneSensors
             ? "Live phone sensors (attitude, heading, altitude, speed, battery) • no aircraft connection"
             : "Deterministic local simulation • no aircraft connection");
+        var limit = new List<View> { Value(AltitudeLimit.Describe(limits.MaxFeet), 18), Muted(limits.StatusText) };
+        if (limits.Waiver is not null)
+            limit.Add(Action("SHOW WAIVER", async () => await Navigation.PushModalAsync(new WaiverCardPage(limits)), "#1F6B57"));
+        Stack.Children.Add(Card("Maximum altitude", [.. limit]));
         var status = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) } };
         status.Add(new Label { Text = "SIMULATION LINK", FontSize = 10, TextColor = Color.FromArgb("#91A5BA") }, 0, 0);
         status.Add(new Label { Text = s.IsRunning ? "● RUNNING" : "Ⅱ PAUSED", FontSize = 11, TextColor = Color.FromArgb(s.IsRunning ? "#4CC9A6" : "#F3B64B") }, 1, 0);
@@ -125,13 +130,19 @@ public sealed class ComputePage(SimulationTelemetryService t) : ControlStationPa
         Stack.Children.Add(Card("Measurement note", Muted("Utilization values are placeholders, not synthesized resource counts, timing closure results, processor load measurements or K26 hardware telemetry.")));
     }
 }
-public sealed class MissionPage(SimulationTelemetryService t) : ControlStationPageBase(t, "MISSION PREVIEW")
+public sealed class MissionPage(SimulationTelemetryService t, AltitudeLimitStore limits) : ControlStationPageBase(t, "MISSION PREVIEW")
 {
+    private static readonly (string Name, string Description, double AltitudeMeters)[] Route =
+    [
+        ("LAUNCH AREA", "Reference point only", 0), ("CLIMB SEGMENT", "Preview waypoint", 25),
+        ("TRANSIT SEGMENT", "Preview waypoint", 30), ("RETURN AREA", "Preview waypoint", 0),
+    ];
     protected override void Render(TelemetrySnapshot s)
     {
         Reset("MISSION WORKSPACE", "Mission preview", "Read-only example route • no dispatch or vehicle guidance");
-        Stack.Children.Add(Card("Example mission", Waypoint("01", "LAUNCH AREA", "Reference point only", "0 m"), Waypoint("02", "CLIMB SEGMENT", "Preview waypoint", "25 m"), Waypoint("03", "TRANSIT SEGMENT", "Preview waypoint", "30 m"), Waypoint("04", "RETURN AREA", "Preview waypoint", "0 m")));
-        Stack.Children.Add(Card("Plan validation", Status("Mission schema", true, "Illustrative route structure"), Status("Geofence data", false, "No real geofence loaded"), Status("Vehicle connection", false, "Simulation-only station"), Value("PREVIEW ONLY", 17)));
+        Stack.Children.Add(Card("Example mission", [.. Route.Select((w, i) => Waypoint($"{i + 1:00}", w.Name, w.Description, $"{w.AltitudeMeters:0} m"))]));
+        var withinLimit = Route.All(w => w.AltitudeMeters <= AltitudeLimit.ToMeters(limits.MaxFeet));
+        Stack.Children.Add(Card("Plan validation", Status("Mission schema", true, "Illustrative route structure"), Status("Maximum altitude", withinLimit, $"Limit {AltitudeLimit.Describe(limits.MaxFeet)}"), Status("Geofence data", false, "No real geofence loaded"), Status("Vehicle connection", false, "Simulation-only station"), Value("PREVIEW ONLY", 17)));
         Stack.Children.Add(Muted("This page does not upload a mission, calculate a flight trajectory, issue operator commands or control an aircraft."));
     }
     private static View Waypoint(string n, string name, string desc, string altitude)

@@ -1,19 +1,21 @@
 using Fscp.ControlStation.Services;
 using Fscp.ControlStation.Views;
+using Fscp.FlightLimits;
 namespace Fscp.ControlStation;
 public sealed class AppShell : Shell
 {
-    public AppShell(SimulationTelemetryService telemetry, ChipEmulatorService chip)
+    public AppShell(SimulationTelemetryService telemetry, ChipEmulatorService chip, AltitudeLimitStore limits)
     {
         FlyoutBehavior = FlyoutBehavior.Disabled;
         var tabs = new TabBar();
-        AddTab(tabs, "FLIGHT", new FlightDeckPage(telemetry));
+        AddTab(tabs, "FLIGHT", new FlightDeckPage(telemetry, limits));
+        AddTab(tabs, "WAIVER", new WaiverPage(limits));
         AddTab(tabs, "3D VIEW", new Aircraft3DPage(telemetry));
         AddTab(tabs, "SENSORS", new SensorsPage(telemetry));
         AddTab(tabs, "PROPULSION", new PropulsionPage(telemetry));
         AddTab(tabs, "COMPUTE", new ComputePage(telemetry));
         AddTab(tabs, "CHIP", new ChipPage(chip));
-        AddTab(tabs, "MISSION", new MissionPage(telemetry));
+        AddTab(tabs, "MISSION", new MissionPage(telemetry, limits));
         AddTab(tabs, "RECORDER", new RecorderPage(telemetry));
         Items.Add(tabs);
         BackgroundColor = Color.FromArgb("#101B2A");
