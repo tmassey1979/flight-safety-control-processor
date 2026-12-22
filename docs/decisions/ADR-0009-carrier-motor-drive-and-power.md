@@ -1,6 +1,6 @@
 # ADR 0009: Carrier Motor Drive, Power Stage and Flight-Processor Placement
 
-- **Status:** Accepted (owner decisions, 2026-12-21); power-stage design point Proposed until confirmed
+- **Status:** Accepted (owner decisions, 2026-12-21); power-stage design point confirmed for the subscale vehicle 2026-12-22
 - **Relates to:** ADR 0006 (custom carrier), ADR 0007 (onboard ESCs), ADR 0010 (FPGA flies the vehicle; supersedes ADR 0008), FSCP-S-005, S-008, S-009, S-010, S-011, F-011, F-014
 - **Revised:** 2026-12-21, decisions 2 to 4 aligned with ADR 0010; sensor and obstacle-pod picks added as decision 9
 - **Scope:** the custom K26 carrier's motor drive, power management and the command source for motor outputs
@@ -36,7 +36,7 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
    PS-side I2C, 5 V main for the SOM, 3.3 V VCCO for HD banks 43 to 45 sequenced after SOM power-good,
    separate low-noise 3.3 V rails for sensor channels A and B, and ESC-side logic powered from the
    switched ESC bus.
-7. **Power-stage design point (Proposed):** up to 6S LiPo, 40 A continuous / 60 A burst per motor,
+7. **Power-stage design point (confirmed by sizing, 2026-12-22, for the subscale vehicle):** 6S LiPo, 40 A continuous / 60 A burst per motor,
    60 V MOSFETs (<= 2 mOhm, 5x6 mm PQFN class), two in parallel per switch (96 total). Part numbers in the
    architecture doc are candidates until stock and thermal checks are done.
 8. **Ethernet and microSD** (owner decision, 2026-12-21): one gigabit port and one microSD slot on PS MIO, for
