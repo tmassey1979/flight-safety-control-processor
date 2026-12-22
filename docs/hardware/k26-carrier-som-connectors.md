@@ -29,7 +29,6 @@ K26 board; its 205 PL pins match AMD's board file. The other pins were compared 
 
 ## Open
 
-- KiCad ERC has not been run.
 - Compare the footprint and pin numbering with Samtec's drawing and AMD's mating rules before layout.
 - HP banks 64 and 65 have separate supply pins (UG1091): `VCCO_HPC` (C44, D42) runs from `V1V8_A` and `VCCO_HPB` (A44, B42) from `V1V8_B`, for the third IMU, optical flow, battery monitor and obstacle buses. `VCCO_HPA` (bank 66) stays grounded. All drawn signals on these banks are connected.
 - MIO 38 to 40 serve the video transmitter. MIO 41 to 43 are free.

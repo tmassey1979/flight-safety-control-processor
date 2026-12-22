@@ -65,7 +65,7 @@ SYM['carrier:TPS7A2033PDBVR'] = custom('TPS7A2033PDBVR', [('1','IN',PI),('3','EN
 SYM['carrier:TPS2553DBVR'] = custom('TPS2553DBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('6','OUT',PO),('4','~{FAULT}',OC),('5','ILIM',P)])
 
 GLOBAL = {'PWRGD_PL','VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
-          'VCCOEN_PL_M2C','V3V3_IO_PG','V5_BUCK','V1V8_A','V1V8_B','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N','LOOP_OK','KILL1','KILL2','RADIO1_OK','RADIO2_OK'}
+          'VCCOEN_PL_M2C','V3V3_IO_PG','V5_BUCK','V1V8_A','V1V8_B','PWR_ALERT_N','EFUSE_FLT_N','V5_AUX_FLT_N','LOOP_OK','KILL1','KILL2','RADIO1_OK','RADIO2_OK','V9_VIDEO'}
 NC = 'NC'
 SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], []), 'motors': ([], []), 'radio': ([], []), 'interfaces': ([], []), 'links': ([], []), 'lanepower': ([], []), 'pdb': ([], [])}
 PDB = {'pdb'}   # sheets of the separate power distribution board; every other sheet belongs to the carrier
@@ -91,7 +91,8 @@ add('Device:D_TVS','D1','SMCJ33CA',(82,50),{'1':'VBAT_FUSED','2':'GND'},'Diode_S
 C('C1','1uF 100V',(105,50),'VBAT_FUSED',s='1210')
 fet('Q1','CSD19537Q3',(125,50),'EF_BGATE','EF_IN','VBAT_FUSED','Package_SON:VSON-8_3.3x3.3mm_P0.65mm_NexFET','CSD19537Q3')
 add('Transistor_FET:BSS138','Q2','BSS138',(155,50),{'1':'EF_DRV','2':'VBAT_FUSED','3':'EF_BGATE'},'Package_TO_SOT_SMD:SOT-23','BSS138')
-add('Power_Management:TPS26630RGE','U1','TPS26630RGER',(75,105),{'1':'EF_IN','2':'EF_IN','3':'EF_BGATE','4':'EF_DRV','5':'VBAT_FUSED','6':'EF_UVLO','7':'EF_OVP','8':'GND','9':'EF_DVDT','10':'EF_ILIM','11':'GND','12':'EFUSE_SHDN_N','13':NC,'14':'EFUSE_FLT_N','15':'EF_PGTH','16':'EFUSE_PG','17':'VBAT_LOGIC','18':'VBAT_LOGIC','19':NC,'20':NC,'21':NC,'22':NC,'23':NC,'24':NC,'25':'GND'},
+# pin 12 (SHDN) open = enabled, the chip holds it at about 2.7 V
+add('Power_Management:TPS26630RGE','U1','TPS26630RGER',(75,105),{'1':'EF_IN','2':'EF_IN','3':'EF_BGATE','4':'EF_DRV','5':'VBAT_FUSED','6':'EF_UVLO','7':'EF_OVP','8':'GND','9':'EF_DVDT','10':'EF_ILIM','11':'GND','12':NC,'13':NC,'14':'EFUSE_FLT_N','15':'EF_PGTH','16':'EFUSE_PG','17':'VBAT_LOGIC','18':'VBAT_LOGIC','19':NC,'20':NC,'21':NC,'22':NC,'23':NC,'24':NC,'25':'GND'},
     'Package_DFN_QFN:Texas_RGE0024H_VQFN-24-1EP_4x4mm_P0.5mm_EP2.7x2.7mm_ThermalVias','TPS26630RGER')
 R('R1','887k 1%',(125,95),'VBAT_FUSED','EF_UVLO'); R('R2','75k 1%',(140,95),'EF_UVLO','EF_OVP'); R('R3','40.2k 1%',(155,95),'EF_OVP','GND')
 R('R4','499k 1%',(170,95),'VBAT_LOGIC','EF_PGTH'); R('R5','71.5k 1%',(185,95),'EF_PGTH','GND')
@@ -114,7 +115,7 @@ C('C12','2.2uF 16V',(225,130),'BK_VCC',s='0603'); C('C13','100nF 25V',(240,130),
 R('R11','24.9k 1%',(255,130),'BK_VDDA','BK_FB'); R('R12','49.9k 1%',(270,130),'BK_RT','GND'); R('R13','41.2k 1%',(285,130),'BK_CNFG','GND')
 R('R14','4.22k 1%',(300,130),'BK_COMP','BK_COMP_RC'); C('C14','15nF',(315,130),'BK_COMP_RC'); C('C15','150pF C0G',(330,130),'BK_COMP')
 R('R16','5mR 1% 3W',(360,130),'V5_BUCK','VCC_SOM_5V','2512','WSLP25125L000FEA'); C('C16','22uF 10V',(375,130),'VCC_SOM_5V',s='1210'); C('C17','100nF 25V',(390,130),'VCC_SOM_5V')
-FL(5,(400,95),'VBAT_LOGIC'); FL(6,(405,130),'VCC_SOM_5V'); FL(7,(415,95),'V5_BUCK')
+FL(6,(405,130),'VCC_SOM_5V'); FL(10,(420,130),'V3V3_A'); FL(11,(435,130),'V3V3_B'); FL(7,(415,95),'V5_BUCK')
 
 # ---- 3. 3.3 V I/O
 TEXT.append((20, 175, '3. 3.3 V I/O   for K26 VCCO banks 43/44/45. Starts only when the SOM raises VCCOEN_PL_M2C'))
@@ -278,7 +279,6 @@ C('C85','1uF 16V',(235,245),'V1V0_ETH',s='0603'); C('C86','100nF 25V',(250,245),
 TEXT.append((20, 275, 'PHY 1.8 V I/O DECOUPLING'))
 C('C87','10uF 10V',(30,300),'V1V8_PS',s='0805'); C('C88','10nF 25V',(45,300),'V1V8_PS')
 for k in range(3): C(f'C{89+2*k}','1uF 16V',(60+30*k,300),'V1V8_PS',s='0603'); C(f'C{90+2*k}','100nF 25V',(75+30*k,300),'V1V8_PS')
-FL(20,(265,190),'V2V5_ETH'); FL(21,(265,245),'V1V0_ETH')
 
 TEXT.append((300, 165, '4. MICROSD   PS SD1, 3.3 V high speed only (no-1-8-v in the device tree)'))
 for k, (h, t) in enumerate((('SD_D0_H','SD_D0_A'),('SD_D1_H','SD_D1_A'),('SD_D2_H','SD_D2_A'),('SD_D3_H','SD_D3_A'),('SD_CMD_H','SD_CMD_A'),('SD_CLK_H','SD_CLK_A'))): R(f'R{66+k}','33R',(310+15*k,195),h,t)
@@ -289,7 +289,7 @@ TEXT.append((300, 275, '5. CARD POWER   about 0.6 A limit, on by default, GPIO c
 add('carrier:TPS2553DBVR','U17','TPS2553DBVR',(335,300),{'1':'V3V3_IO','3':'SD_PWR_EN','2':'GND','6':'V3V3_SD','4':'SD_FLT_L','5':'SD_ILIM'},'Package_TO_SOT_SMD:SOT-23-6','TPS2553DBVR')
 R('R73','10k',(380,300),'V1V8_PS','SD_PWR_EN'); R('R74','43.2k 1%',(395,300),'SD_ILIM','GND'); R('R75','10k',(410,300),'V3V3_IO','SD_FLT_L')
 C('C97','1uF 16V',(425,300),'V3V3_IO',s='0603'); C('C98','10uF 10V',(440,300),'V3V3_SD',s='0805'); R('R76','1k',(455,300),'V3V3_SD','GND')
-TP('TP30',(480,300),'SD_FLT_L'); TP('TP31',(494,300),'V2V5_ETH'); TP('TP32',(508,300),'V1V0_ETH'); TP('TP33',(522,300),'V3V3_SD'); FL(22,(536,300),'V3V3_SD')
+TP('TP30',(480,300),'SD_FLT_L'); TP('TP31',(494,300),'V2V5_ETH'); TP('TP32',(508,300),'V1V0_ETH'); TP('TP33',(522,300),'V3V3_SD')
 
 # ==== Sensor sheet ====
 PARTS, TEXT = SHEETS['sensors']
@@ -299,7 +299,7 @@ SYM['carrier:ICM-45686'] = custom('ICM-45686',
   [('12','CS',I),('13','SCLK',I),('14','SDI',I),('1','SDO',O),('4','INT1',O),('9','INT2',P)],
   [('8','VDD',PI),('5','VDDIO',PI),('6','GND',PI),('2','RESV',P),('3','RESV',P),('7','RESV',P),('10','RESV',P),('11','RESV',P)])
 SYM['carrier:BMI088'] = custom('BMI088',
-  [('14','CSB1',I),('5','CSB2',I),('8','SCK',I),('9','SDI',I),('15','SDO1',O),('10','SDO2',O),('7','PS',I),('16','INT1',O),('12','INT3',O),('1','INT2',P),('13','INT4',P)],
+  [('14','CSB1',I),('5','CSB2',I),('8','SCK',I),('9','SDI',I),('15','SDO1','tri_state'),('10','SDO2','tri_state'),('7','PS',I),('16','INT1',O),('12','INT3',O),('1','INT2',P),('13','INT4',P)],
   [('3','VDD',PI),('11','VDDIO',PI),('4','GNDA',PI),('6','GNDIO',PI),('2','NC',P)])
 SYM['carrier:BMP384'] = custom('BMP384', [('6','CSB',I),('2','SCK',I),('4','SDI',I),('5','SDO',O),('7','INT',O)], [('10','VDD',PI),('1','VDDIO',PI),('3','VSS',PI),('8','VSS',PI),('9','VSS',PI)])
 SYM['carrier:TCA9617ADGKR'] = custom('TCA9617ADGKR', [('1','VCCA',PI),('2','SCLA',B),('3','SDAA',B),('4','GND',PI)], [('8','VCCB',PI),('7','SCLB',B),('6','SDAB',B),('5','EN',I)])
@@ -420,7 +420,7 @@ def rs485_link(n, u, c, r, j, x, y, tx, rx, de, vio):
     C(f'C{c+4}','100nF 25V',(x+10,y+40),vio); C(f'C{c+5}','100nF 25V',(x+23,y+40),v,g); C(f'C{c+6}','10uF 16V X7R',(x+36,y+40),v,g,s='1206')
     R(f'R{r}','120R 1%',(x+49,y+40),f'{n}_A',f'{n}_B','1206'); R(f'R{r+1}','10k',(x+62,y+40),vio,tx); R(f'R{r+2}','1M',(x+75,y+40),g,'GND','1206')   # 1M stops the isolated side floating away
     add('Connector_Generic:Conn_01x06',f'J{j}',n,(x+185,y),{'1':f'{n}_Y','2':f'{n}_Z','3':g,'4':f'{n}_A','5':f'{n}_B','6':g},'Connector_Molex:Molex_Micro-Fit_3.0_43045-0600_2x03_P3.00mm_Horizontal','43045-0600')
-    FL(u,(x+88,y+40),v); FL(u+1,(x+160,y+40),g)
+    FL(u+1,(x+160,y+40),g)
 PARTS, TEXT = SHEETS['links']; LATER = True
 TEXT.append((20, 24, 'LANE LINKS FOR THE LARGER VEHICLE   bank 66. NOT FITTED on the small vehicle: footprints only, except the lane number straps'))
 for k, (n, t, tx, rx) in enumerate((('CCDL0','to the next lane','ccdl0_tx','ccdl0_rx'),('CCDL1','to the other lane','ccdl1_tx','ccdl1_rx'),*((f'VOTE{i}',f'to motor group voter {i}',f'vote_tx[{i}]',f'vote_rx[{i}]') for i in range(4)))):
@@ -447,7 +447,7 @@ for k, (ch, use) in enumerate((('a','bus A'),('b','bus B; remove R356 to make th
     R(f'R{r}','0R',(x+49,y+40),f'can_{ch}_tx',f'{n}_TXD'); R(f'R{r+1}','10k',(x+62,y+40),'V3V3_IO',f'{n}_TXD'); R(f'R{r+2}','60.4R 1%',(x+75,y+40),f'{n}_H',f'{n}_MID','1206'); R(f'R{r+3}','60.4R 1%',(x+88,y+40),f'{n}_MID',f'{n}_L','1206'); R(f'R{r+4}','1M',(x+160,y+40),g,'GND','1206')
     add('Device:D_TVS_Dual_AAC',f'D{50+k}','ESD2CAN24-Q1',(x+185,y+40),{'1':f'{n}_H','2':f'{n}_L','3':g},'Package_TO_SOT_SMD:SOT-23','ESD2CAN24DBZRQ1')
     add('Connector_Generic:Conn_01x04',f'J{57+k}',n,(x+185,y),{'1':f'{n}_H','2':f'{n}_L','3':g,'4':g},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
-    FL(u,(x+205,y+40),v); FL(u+1,(x+218,y+40),g)
+    FL(u+1,(x+218,y+40),g)
 TEXT.append((20, 255, '3. BATTERY MANAGEMENT SYSTEM   isolated RS-485, bank 45. For a two-wire BMS join Y to A and Z to B in the cable'))
 rs485_link('BMS', 86, 380, 362, 59, 20, 275, 'bms_tx', 'bms_rx', 'bms_de', 'V3V3_IO'); R('R365','10k',(195,315),'bms_de','GND')
 TEXT.append((310, 200, '4. SAFETY PILOT RECEIVER   CRSF serial, 3.3 V, banks 45 and 43'))
@@ -589,7 +589,7 @@ TP('TP110',(245,395),'V9_VIDEO')
 # ==== Power distribution board: its own PCB and KiCad project ====
 PARTS, TEXT = SHEETS['pdb']
 SYM['Device:R_Shunt'] = stock('Device','R_Shunt')
-SYM['carrier:TPS48111LQDGXRQ1'] = custom('TPS48111LQDGXRQ1', [('20','VS',PI),('1','EN/UVLO',I),('3','INP',I),('2','INP_G',I),('4','~{FLT_T}',OC),('5','~{FLT_I}',OC),('7','IMON',O),('8','IWRN',P),('9','TMR',P),('10','DIODE',P),('6','GND',PI)], [('18','CS+',I),('19','ISCP',P),('17','CS-',I),('12','BST',P),('15','PU',O),('14','PD',O),('13','SRC',P),('11','G',O)])
+SYM['carrier:TPS48111LQDGXRQ1'] = custom('TPS48111LQDGXRQ1', [('20','VS',PI),('1','EN/UVLO',I),('3','INP',I),('2','INP_G',I),('4','~{FLT_T}',OC),('5','~{FLT_I}',OC),('7','IMON',P),('8','IWRN',P),('9','TMR',P),('10','DIODE',P),('6','GND',PI)], [('18','CS+',I),('19','ISCP',P),('17','CS-',I),('12','BST',P),('15','PU',P),('14','PD',P),('13','SRC',P),('11','G',O)])
 SYM['carrier:IPT010N08NM5'] = custom('IPT010N08NM5', [('1','G',I)], [('9','D',P),*((str(k),'S',P) for k in range(2,9))])
 SYM['Transistor_FET:CSD19537Q3'] = stock('Transistor_FET','CSD19537Q3')
 LUG = 'MountingHole:MountingHole_5.3mm_M5_Pad'

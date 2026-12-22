@@ -3,7 +3,8 @@ import re,sys,collections
 def load(f):
     t=open(f).read(); nets={}
     for m in re.finditer(r'\(net \(code "?\d+"?\) \(name "([^"]*)"\)(.*?)(?=\n    \(net |\Z)',t,re.S):
-        nets[m[1].split('/')[-1]]=set(re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)',m[2]))
+        n=m[1].split('/')[-1]; assert n not in nets,f'{n} is a separate net on two sheets'
+        nets[n]=set(re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"\)',m[2]))
     return nets,{p:n for n,s in nets.items() for p in s}
 nets,pin=load(sys.argv[1]); pnets,ppin=load(sys.argv[2])   # carrier, power distribution board
 bad=0
@@ -125,7 +126,7 @@ for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
 sens=re.compile(r'(imu|air|gnss|mag|batt)_')
-offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
+offsheet={n for n in tab.values() if not sens.match(n)}
 hpnet=re.compile(r'(imu_c|flow|obst|batt)_')
 offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_|rc_|rc2_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx',*(f'disc_in[{k}]' for k in range(5)))}
 for n,s in nets.items():

@@ -1,7 +1,7 @@
 # K26 carrier: motor gate, arming, radio kill and power distribution board
 
 Status: draft schematic, 2026-12-22. Sheets `motors` and `radio` in `hw/carrier/`, plus a separate board in `hw/carrier/power-board/`.
-Not reviewed or built. The arming logic was stepped in a logic model only (`sim_arming.py`). No analog simulation and no KiCad ERC.
+Not reviewed or built. The arming logic was stepped in a logic model only (`sim_arming.py`). KiCad ERC reports no errors, see `hw/carrier/README.md`. No analog simulation.
 Supports ADR 0007, ADR 0009 decision 11, FSCP-S-008, S-009 and S-010. Motors are driven by two ready-made MicoAir 55A 4-in-1 AM32 controllers.
 
 ## Two independent ways to stop the motors

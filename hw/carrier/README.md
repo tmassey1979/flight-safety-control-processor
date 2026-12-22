@@ -33,7 +33,16 @@ PL pins are read from `docs/hardware/k26-custom-carrier-io-table.md`, so the sch
 
 `check_schematic.py` compares key IC pins with the datasheet pinouts and the K26 connector with the pin table, looks for
 single-pin nets and I2C address clashes, and recalculates the protection thresholds and the 3.3 V window. It does not
-replace KiCad's ERC, which has not been run.
+replace KiCad's ERC.
+
+ERC result, 2026-12-22, with KiCad 9.0.8 on both projects: **no errors**. Remaining warnings: 825 say the KiCad 7 symbols differ from the version 9
+libraries, 9 are K26 pins with a planned signal and nothing connected yet, and one footprint was renamed in KiCad 9 (U27). KiCad 7 has no command-line
+ERC. With version 8 or newer:
+
+```
+kicad-cli sch erc --severity-all k26-carrier.kicad_sch
+kicad-cli sch erc --severity-all power-board/k26-power-board.kicad_sch
+```
 
 `sim_arming.py` steps the gate, arming and radio kill logic from the netlists at three timing tolerances. It is a logic model, not a circuit simulation.
 

@@ -122,7 +122,6 @@ Stock was read from distributor pages, some of them cached. Check again before o
 - Shunt stock and the exact ordering code were not checked with a distributor.
 - Losing `V1V8_A` takes out optical flow and obstacle chain A. Losing `V1V8_B` takes out the third IMU, the battery monitor and chain B.
   Both supplies come from the same 5 V rail. Cover these cases in the hazard analysis.
-- KiCad ERC has not been run.
 - To confirm from data sheets: BMI088 supply capacitors, PMW3901 VREG capacitor (4.7 uF + 100 nF drawn), antenna bias values, ZED-F9P
   `V_USB` to ground when unused.
 - Footprints still to be added: BMP384, BMI088, PMW3901.

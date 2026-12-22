@@ -34,7 +34,7 @@ load must be measured against that. At a 10.4 V battery the 4.9 A eFuse passes a
 
 ## Open
 
-- KiCad ERC, loop stability, thermal and TVS clamp checks have not been done. Datasheet values were read by tool: re-check at review.
+- Loop stability, thermal and TVS clamp checks have not been done. Datasheet values were read by tool: re-check at review.
 - Fuse part and interrupt rating, C6 and most small passives have no part number yet.
 - Footprints missing for U2, U3, L1, L2, L12, L13, R10 and F1.
 - 3.3 V buck heat: the small SOT-583 package has to carry the 3 A design load. Estimate it from the real load and check copper area at layout.

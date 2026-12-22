@@ -37,4 +37,3 @@ ISOW1432 and ISOW1044, which have built-in isolated power, were not used: no sto
 - Converter input range (18 to 75 V), pin positions and surge limit to be read from the Traco data sheet. Inrush into its input capacitors is not limited.
 - Surge protection on the RS-485 and CAN cables is only checked for CAN.
 - Footprints missing for the converter and LM74800.
-- KiCad ERC has not been run.

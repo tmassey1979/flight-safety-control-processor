@@ -42,7 +42,7 @@ between Antmicro's board and the Flux/LCSC part. The jack pinout comes from KiCa
 
 ## Open
 
-- KiCad ERC has not been run. The jack pinout and the level shifter footprint need checking against the makers' drawings.
+- The jack pinout and the level shifter footprint need checking against the makers' drawings.
 - The jack and PHY are 0 to 70 C parts. An industrial-temperature build needs DP83867IRRGZ and a different jack.
 - TI's guide gives no power-up order for two-supply mode. Here 1.8 V rises before 2.5 V and 1.0 V: confirm at review.
 - RGMII pairs and lengths, and 100 ohm Ethernet pairs, are layout rules still to be written.
