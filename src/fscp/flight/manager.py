@@ -132,7 +132,8 @@ class FlightManager:
         self.mode, self.reason = Mode.DISARMED, "power_on"
         self.events: list[str] = []
         try:
-            self.mixer: Mixer | None = Mixer(layout, vehicle.arm, vehicle.k_m, vehicle.t_max, count)
+            self.mixer: Mixer | None = Mixer(layout, vehicle.arm, vehicle.k_m, vehicle.t_max, count,
+                                             eff=vehicle.eff_config)
         except LayoutError as exc:
             self.mixer = None
             self.reason = f"layout_invalid: {exc}"
@@ -374,7 +375,7 @@ class FlightManager:
         self.disabled = self.disabled | {index}
         try:
             self.mixer = Mixer(self.mixer.layout, self.vp.arm, self.vp.k_m, self.vp.t_max,
-                               self.motor_count, self.disabled)
+                               self.motor_count, self.disabled, eff=self.vp.eff_config)
             self._event(f"motor {index} failed: mixer reconfigured")
         except LayoutError:
             self._event(f"motor {index} failed: layout cannot reconfigure (S-011 limit)")

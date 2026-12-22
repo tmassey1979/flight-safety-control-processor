@@ -29,6 +29,8 @@ class VehicleParams:
     # Real thrust per commanded newton, per motor (e.g. a lower coaxial rotor in the upper
     # rotor's wake). The controller does NOT know this; it must cope. None = all 1.0.
     thrust_eff: tuple | None = None
+    # What the flight controller is configured to believe for thrust_eff (mixer table input).
+    eff_config: tuple | None = None
 
 
 @dataclass
@@ -220,10 +222,12 @@ FIRST_BUILD_8 = VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.9, arm
 
 # Owner, 2026-12-22: first build as 8 motors stacked top and bottom on 4 arms (coaxial X8,
 # mixer layout COAX_X8: motors 0-3 top at 45/135/225/315 deg, 4-7 bottom under them, each
-# pair counter-rotating). Same motors, props and packs as FIRST_BUILD_8. Lower rotors assumed
-# to give 80 % of commanded thrust in the upper wake (unknown to the controller). Mass and
-# arm radius are placeholders until the frame and sizing threads redo them.
-FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.9, arm=0.529,
-                                 inertia=(0.26, 0.26, 0.48), t_max=2.2 * _G, k_m=0.018,
+# pair counter-rotating). Sizing-thread ESTIMATES: 8.4 kg, 17x5.5 props, motors 0.40 m from the
+# centre, 3.0 kg full thrust per isolated motor (untested). Lower rotors give 70 % of commanded
+# thrust in the upper wake (from published coaxial tests, eprints.soton.ac.uk/401416; sweep
+# 65-80 %), unknown to the controller. Inertia scaled from the printed-frame estimate.
+FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.4, arm=0.40,
+                                 inertia=(0.18, 0.18, 0.32), t_max=3.0 * _G, k_m=0.018,
                                  motor_tau=0.06, drag=0.9,
-                                 thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.8, 0.8, 0.8, 0.8))
+                                 thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),
+                                 eff_config=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7))

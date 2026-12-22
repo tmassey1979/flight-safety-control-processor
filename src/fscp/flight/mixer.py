@@ -72,7 +72,9 @@ class Mixer:
     """
 
     def __init__(self, layout: Layout, arm: float, k_m: float, t_max: float,
-                 configured_count: int, disabled: frozenset[int] = frozenset()):
+                 configured_count: int, disabled: frozenset[int] = frozenset(), eff=None):
+        """eff: configured thrust per commanded newton for each motor (e.g. 0.7 for a lower
+        coaxial rotor). Allocation is done in real thrust and divided back out. None = 1.0."""
         if not isinstance(layout, Layout):
             raise LayoutError("unknown layout")
         motors = layout_motors(layout, arm)
@@ -82,6 +84,9 @@ class Mixer:
             raise LayoutError("disabled motor index out of range")
         self.layout, self.motors, self.t_max, self.disabled = layout, motors, t_max, disabled
         self.active = [i for i in range(len(motors)) if i not in disabled]
+        self.eff = tuple(eff) if eff is not None else (1.0,) * len(motors)
+        if len(self.eff) != len(motors) or not all(0.2 <= e <= 1.0 for e in self.eff):
+            raise LayoutError("bad motor efficiency table")
         # Effectiveness matrix B (4 x n_active): rows thrust, L, M, N.
         b = [[1.0 for _ in self.active],
              [-motors[i].y for i in self.active],
@@ -110,12 +115,13 @@ class Mixer:
         for yaw_scale, att_scale in ((1.0, 1.0), (0.0, 1.0), (0.0, 0.5), (0.0, 0.25), (0.0, 0.0)):
             att = self._alloc((0.0, roll * att_scale, pitch * att_scale, yaw * yaw_scale))
             lo, hi = -math.inf, math.inf
-            for a, u in zip(att, unit):  # need 0 <= a + c*u <= t_max for every active motor
+            for j, (a, u) in enumerate(zip(att, unit)):  # 0 <= a + c*u <= t_max*eff (real thrust)
+                tm = self.t_max * self.eff[self.active[j]]
                 if abs(u) < 1e-9:        # motor carries no collective share (e.g. hex with one out)
-                    if not 0.0 <= a <= self.t_max:
+                    if not 0.0 <= a <= tm:
                         lo, hi = math.inf, -math.inf
                     continue
-                l_i, h_i = -a / u, (self.t_max - a) / u
+                l_i, h_i = -a / u, (tm - a) / u
                 if u < 0.0:
                     l_i, h_i = h_i, l_i
                 lo, hi = max(lo, l_i), min(hi, h_i)
@@ -124,10 +130,10 @@ class Mixer:
                 saturated = saturated or c != thrust or yaw_scale < 1.0 or att_scale < 1.0
                 out = [0.0] * len(self.motors)
                 for j, i in enumerate(self.active):
-                    out[i] = min(max(att[j] + c * unit[j], 0.0), self.t_max)
-                return MixResult(out, saturated, sum(out))
+                    out[i] = min(max(att[j] + c * unit[j], 0.0), self.t_max * self.eff[i]) / self.eff[i]
+                return MixResult(out, saturated, sum(o * e for o, e in zip(out, self.eff)))
             saturated = True
         out = [0.0] * len(self.motors)
         for j, i in enumerate(self.active):
-            out[i] = min(max(thrust * unit[j], 0.0), self.t_max)
-        return MixResult(out, True, sum(out))
+            out[i] = min(max(thrust * unit[j], 0.0), self.t_max * self.eff[i]) / self.eff[i]
+        return MixResult(out, True, sum(o * e for o, e in zip(out, self.eff)))

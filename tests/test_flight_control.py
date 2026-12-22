@@ -751,10 +751,23 @@ class CoaxFirstBuildTests(unittest.TestCase):
             self.assertEqual(r.status.mode, Mode.DISARMED, fm)
             self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0, fm)
 
-    def test_losing_a_whole_arm_still_lands_with_a_hard_transient(self):
-        # Three arms of counter-rotating pairs keep roll, pitch, yaw and thrust authority.
-        # Measured: about 25 deg transient tilt and 3.5 m drift.
+    def test_losing_a_whole_arm_lands_only_if_lower_rotor_ratio_is_configured(self):
+        # Three arms of counter-rotating pairs keep authority on all axes, but saturated. With the
+        # lower-rotor ratio configured right (0.70 real and configured) it lands with about 29 deg
+        # tilt and 12 m drift. If the real lower rotors are stronger than configured (0.80 real)
+        # it flips: the ratio must be measured on a thrust stand before relying on arm loss.
         for arm in range(4):
             m, v, s, r = self._fail({arm, arm + 4})
             self.assertEqual(r.status.mode, Mode.DISARMED, arm)
             self.assertLess(max(tilt_deg(x.q) for x in r.samples), 35.0, arm)
+
+    def test_mixer_efficiency_table_gives_requested_real_wrench(self):
+        eff = (1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7)
+        mx = Mixer(Layout.COAX_X8, 0.4, 0.018, 29.4, 8, eff=eff)
+        r = mx.mix(80.0, 0.5, -0.3, 0.1)
+        real = [t * e for t, e in zip(r.thrusts, eff)]
+        self.assertAlmostEqual(sum(real), 80.0, places=6)
+        self.assertAlmostEqual(sum(-m.y * t for m, t in zip(mx.motors, real)), 0.5, places=6)
+        self.assertAlmostEqual(sum(m.spin * 0.018 * t for m, t in zip(mx.motors, real)), 0.1, places=6)
+        with self.assertRaises(LayoutError):
+            Mixer(Layout.COAX_X8, 0.4, 0.018, 29.4, 8, eff=(1.0,) * 7)
