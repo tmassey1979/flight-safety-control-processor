@@ -1,9 +1,9 @@
-name: MAUI Android debug APK
+name: Android debug APK
 
 on:
   pull_request:
     paths:
-      - "src/Fscp.ControlStation/**"
+      - "src/Fscp.ControlStation*/**"
       - "src/Fscp.ChipEmulator/**"
       - "src/Fscp.FlightLimits*/**"
       - ".github/workflows/android-apk.yml"
@@ -12,7 +12,7 @@ on:
       - main
       - experiment/resource-topology-model
     paths:
-      - "src/Fscp.ControlStation/**"
+      - "src/Fscp.ControlStation*/**"
       - "src/Fscp.ChipEmulator/**"
       - "src/Fscp.FlightLimits*/**"
       - ".github/workflows/android-apk.yml"
@@ -22,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: maui-android-${{ github.ref }}
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -40,6 +40,9 @@ jobs:
 
       - name: Test altitude limit and waiver rules
         run: dotnet test src/Fscp.FlightLimits.Tests
+
+      - name: Test the app's screens
+        run: dotnet test src/Fscp.ControlStation.Tests
 
       - name: Configure Android SDK paths
         shell: bash
@@ -64,19 +67,19 @@ jobs:
           sed -n '1,40p' /tmp/android-sdk-packages.txt
           sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Install MAUI Android workload
-        run: dotnet workload install maui-android
-
-      - name: Restore Android target
-        run: dotnet restore src/Fscp.ControlStation/Fscp.ControlStation.csproj -p:FscpAppTargetFrameworks=net10.0-android
+      - name: Install Android workload
+        run: dotnet workload install android
 
       - name: Build Android debug APK
-        run: dotnet publish src/Fscp.ControlStation/Fscp.ControlStation.csproj -f net10.0-android -c Debug -p:FscpAppTargetFrameworks=net10.0-android -p:AndroidPackageFormat=apk -p:EmbedAssembliesIntoApk=true --no-restore
+        run: dotnet publish src/Fscp.ControlStation.Android/Fscp.ControlStation.Android.csproj -c Debug
+
+      - name: Build Windows, Linux and Raspberry Pi app
+        run: dotnet build src/Fscp.ControlStation.Desktop
 
       - name: Upload installable debug APK
         uses: actions/upload-artifact@v4
         with:
           name: fscp-control-station-android-debug
-          path: src/Fscp.ControlStation/bin/Debug/net10.0-android/*.apk
+          path: src/Fscp.ControlStation.Android/bin/Debug/net10.0-android/*.apk
           if-no-files-found: error
           retention-days: 14
