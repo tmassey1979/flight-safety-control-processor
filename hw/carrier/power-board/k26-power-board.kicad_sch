@@ -1,0 +1,8 @@
+(kicad_sch (version 20230121) (generator eeschema) (uuid 2982c362-e9b6-5756-b4f4-f57f6c5c7336) (paper "A4")
+(title_block (title "K26 power distribution board") (rev "0.11 DRAFT"))
+(lib_symbols )
+(sheet (at 40 40) (size 60 30) (stroke (width 0.15) (type solid)) (fill (color 0 0 0 0)) (uuid 1c6e7ea4-94d2-51d5-9837-9797f8820fe7)
+ (property "Sheetname" "pdb" (at 40 39 0) (effects (font (size 1.27 1.27)) (justify left bottom)))
+ (property "Sheetfile" "pdb.kicad_sch" (at 40 71 0) (effects (font (size 1.27 1.27)) (justify left top)))
+ (instances (project "k26-power-board" (path "/2982c362-e9b6-5756-b4f4-f57f6c5c7336" (page "2")))))
+(sheet_instances (path "/" (page "1"))))
