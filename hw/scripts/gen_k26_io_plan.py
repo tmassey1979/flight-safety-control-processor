@@ -268,6 +268,15 @@ def allocate(som, pkg):
             if pick is None and gc and phase == 2:
                 pick, got_gc = next((t for t in pool), None), False
                 note = (note + "; " if note else "") + "no GC pin left in bank: sampled in fabric"
+            if pick is None and phase >= 7:
+                # reuse a pin freed earlier (a "spare" reservation from a removed signal); it is unused
+                old = next((q for q in plan if q["bank"] == bank and q["dir"] == "spare"
+                            and not q["port"].endswith("_nspare")), None)
+                if old is not None:
+                    plan.remove(old)
+                    pick = (False, old["pin"], old["som"], old["pin_name"])
+                    pool.append(pick)
+                    note = (note + "; " if note else "") + f"reuses the pin freed by {old['port']}"
             if pick is None:
                 raise SystemExit(f"bank {bank}: no {'GC ' if gc else ''}pin left for {port}")
             pool.remove(pick)
@@ -317,8 +326,8 @@ def write(plan, free, som, pkg):
            "# hw/scripts/gen_k26_io_plan.py; edit the script, not this file.",
            "#",
            "# Part: xck26-sfvc784-2LV-c (commercial K26). Bank VCCO: 43/44/45 = 3.3 V,",
-           "# 64/65/66 = 1.8 V on the carrier. All signals are sensor-bus or status",
-           "# lines; ESC outputs are a separate group, not in this file yet (FSCP-S-005).",
+           "# 64/65/66 = 1.8 V on the carrier. Actuator outputs (esc_cmd, esc_refresh) are",
+           "# only the bank 45 output-authority group, behind the hardware gate (FSCP-S-005, ADR 0007).",
            "# NOT yet checked in Vivado: run the I/O planning DRC before layout.",
            ""]
     for p in plan:
