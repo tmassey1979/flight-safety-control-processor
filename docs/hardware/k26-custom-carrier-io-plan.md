@@ -177,3 +177,20 @@ The PL treats the RC sticks as pilot setpoint requests, which go through the gov
 ## Update 2026-12-22: backup pilot receiver (915 MHz)
 
 `rc2_rx` is a CRSF input from the 915 MHz backup receiver, on bank 43 (phase 7). No earlier pin moved, and bank 43 is now full. The backup receiver's kill output goes straight to the hardware kill stage and has no PL pin. Switchover is done in the PL: the primary link (`rc_rx`) has priority while it is healthy. The backup takes control when the primary is lost, or when the backup pilot sets the take-over switch. The mission link-loss behaviour (F-015) starts only when both links are lost.
+
+## Update 2026-12-22: gate and arming details from the schematic thread
+
+- `esc_cmd[0:7]` are now **inout**. The output gate is a two-way bus switch, so bidirectional DShot replies (eRPM) come back on the same wire. `esc_telem` stays assigned but is not connected unless the final ESC has a telemetry pin. No pin moved.
+- Discrete inputs are active high and read 0 with no power board:
+
+  | Input | Meaning |
+  |---|---|
+  | `disc_in[0]` | armed |
+  | `disc_in[1]` | arming plug and stop switch closed |
+  | `disc_in[2]` | radio kill latched |
+  | `disc_in[3]` | kill receiver 1 healthy and not in kill |
+  | `disc_in[4]` | kill receiver 2 healthy and not in kill |
+
+- ESC power arrives about 0.35 s after `disc_in[0]` rises. The PL holds `esc_cmd` low for 0.5 s after that edge. It then sends zero-throttle DShot until the ESCs have armed, before any throttle.
+- The refresh detector restarts only on rising edges of `esc_refresh`, nominally 5 ms (estimated 4.4 to 5.6 ms). At 500 Hz the rising edges are 2 ms apart. Two missed toggles give a gap of at most 4 ms, so the gate stays open. After 3 consecutive overruns the PL stops toggling, and the gate closes 4.4 to 5.6 ms after the last rising edge. This matches section 3b of the flight-control doc.
+- Battery shunt is 0.1 milliohm (was 0.05), so the INA228 current LSB doubles. The range is still 40.96 mV, which is about 410 A full scale.
