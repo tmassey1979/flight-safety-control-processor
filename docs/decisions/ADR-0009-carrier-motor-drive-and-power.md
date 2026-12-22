@@ -24,7 +24,7 @@ allows onboard ESCs behind the output-authority boundary; ADR 0010 (owner choice
    added, it is only a minimal backup for FPGA loss (residual hazard under FSCP-S-011) and still goes
    through the arming and emergency-cut path.
 4. **Hardware safe-state gate (S-008).** The PL ESC command pins pass through an output-enable buffer with
-   pull-downs. Its enable is a hardware AND of FPGA configured (`DONE`), a refresh monitor fed by the PL
+   pull-downs. Its enable is a hardware AND of `PWRGD_PL` (DONE is not on the SOM connectors), a refresh monitor fed by the PL
    flight controller every control cycle, and the arming loop. Disabled means no DShot frames, so motors
    stay off. In flight, A53/Linux faults, stale command sources and latched FSCP faults are handled by the
    PL controller and do **not** cut the motors; the gate drops outputs only when disarmed, on the bench,

@@ -82,7 +82,7 @@ PL flight controller (estimation, stabilization, mixer, avoidance; ADR-0010) -->
 
 - **esc_cmd[0:7]**: 8 PL outputs. Fits in bank 45's 11 spare HD pins (plus `esc_refresh` and `esc_oe_req`), or split 4/4 across A/B banks if channel independence is wanted. The pin generator only accepts these once this interface is reviewed (ADR-0007), as a separate group.
 - **Safe-state gate (S-008), all hardware, no software in the loop**: an 8-bit buffer with output enable (74LVC541-class) between the PL pins and the ESCs, with pull-downs on the ESC side. Its OE is the AND of:
-  1. FPGA configured (`DONE` from the SOM),
+  1. `PWRGD_PL` from the SOM (FPGA `DONE` is not on the K26 connectors; configuration is proven by item 2, since only a configured FPGA can toggle `esc_refresh`),
   2. a retriggerable refresh monitor fed by `esc_refresh`, which the **PL flight controller itself** toggles every control cycle (no software, no A53 involvement),
   3. the arming loop from 5.2 in the "armed" state.
   Disabled buffer = lines held low = ESCs see no DShot frames = motors stay off.
@@ -122,7 +122,7 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Octo / coaxial X8 (8) | 1-8 | none |
 
 - An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
-- The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
+- The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks, over one shared AM32 serial telemetry line (`esc_telem`, pin requested on bank 43; one-way gate buffers block bidirectional DShot replies), that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
 - Unpopulated block B means the quad build also leaves out block B's battery connector and copper load, so it can use a lighter pack and harness.
 
 **Board consequences**: 8 x 40 A = 320 A continuous total at full load. That needs busbars or 4 oz copper on the battery bus, more than one battery connector (e.g. 2 x AS150/XT90), and real airflow. This is the strongest reason to split into a logic board (SOM + sensors) stacked over a power board (8 inverters + arming switch).
@@ -136,7 +136,8 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 
 A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
-- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009).
+- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Open, on a decision card to Terry:** what a lost kill-receiver signal does in flight. Drawn default: only an actively received kill command opens the loop in flight; arming requires a healthy receiver.
+- Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
 
 ## 6. Board-level
 
