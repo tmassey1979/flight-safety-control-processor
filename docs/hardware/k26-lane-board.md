@@ -16,14 +16,14 @@ The lane board's board-to-board connector carries `esc_cmd[0:7]`, `esc_refresh` 
 
 ## 2. Sensors per lane
 
-Each lane must fly alone (FSCP-SYS-010), so each lane keeps a full, self-checking sensor set. Every lane board carries the same parts:
+Each lane must fly alone (FSCP-SYS-010), so each lane keeps a full, self-checking sensor set. Every lane board carries the same parts. Part numbers follow the current stock-checked list in [k26-carrier-sensors.md](k26-carrier-sensors.md) and [k26-carrier-parts-status.md](k26-carrier-parts-status.md):
 
 | Function | Per lane | Total (3 lanes) | Why per lane |
 |---|---|---|---|
 | IMU | ICM-45686 + BMI088 + ASM330LHHX | 9 | 2-of-3 voting inside the lane lets a lane flying alone still detect a bad IMU |
-| Baro | BMP390 + DPS310 | 6 | in-lane comparison |
+| Baro | BMP384 + MS5611 | 6 | in-lane comparison |
 | GNSS | 2x ZED-F9P-04B, own antennas | 6 receivers, 6 antennas | GPS yaw needs two receivers; a lane flying alone must keep heading |
-| Magnetometer | IIS2MDC onboard + RM3100 on the lane's own mast cable | 3 + 3 | heading backup when GNSS is lost |
+| Magnetometer | MMC5983MA onboard + RM3100 on the lane's own mast cable | 3 + 3 | heading backup when GNSS is lost |
 | Optical flow | PMW3901 | optional on crewed | only useful within a few metres of the ground (landing); populate per test results |
 | Lane power monitor | INA228 on the lane's own input | 3 | lane health |
 | Obstacle pods | **shared**: 6 pods on the 2 OBST CAN-FD buses, every lane listens | 6 pods | see section 5 |
@@ -72,7 +72,10 @@ Total 18 on bank 66. Existing pins keep their roles, except: `obst_can_*_tx/stby
 
 ## 7. Open
 
-- Stock and production status of every part (pricing thread), and production-grade replacements where a part is consumer-grade.
+- **Pack voltage and voter interface not fixed** (sizing thread, 2026-12-21): lead motor candidate changed to Geiger HPD20 + MC300 controllers (max 60 V, inputs RS-485/RS-232/analogue/digital, no CAN or PWM found), which would mean 14S buses (<= 60 V). Then the lane DC-DC needs an input range covering about 40 to 60 V (an 18-75 V or 14-160 V class module instead of 43-160 V), and the voter output to the controllers would be RS-485 rather than CAN/PWM. Waiting on Geiger's confirmation.
+
+- Production-ready parts (Terry's ask): ICM-45686 and BMI088 have no authorized stock and PMW3901 is not a production part (see parts-status doc). For crewed lanes they need production-grade replacements with the same pins where possible (e.g. automotive/industrial IMUs such as ASM330LHHX, TDK IAM-20685 or Murata SCHA6xx class). Not swapped yet.
+- INA228's 85 V limit is fine for the lane's own 12 V input but cannot sit directly on the 117.6 V pack; pack strings are monitored over `can_b` by their BMS.
 - Dissimilar lane design (PSSA).
 - Voter board design and its CPLD choice.
 - Harness and connector standard for a crewed vehicle (locking, vibration-rated).
