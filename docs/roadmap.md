@@ -41,7 +41,8 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Add a simulation-only pilot-controls page with requested-versus-governed input display.
 - [ ] Add policy-decision trace and active-constraint visualization.
 - [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.
-- [ ] Add a vehicle dynamics simulator and a Python reference flight controller (estimator, cascaded control, mixer, obstacle avoidance) to generate golden vectors for the PL (ADR 0010).
+- [x] Add a vehicle dynamics simulator and a Python reference flight controller (estimator, cascaded control, mixer, obstacle avoidance) (ADR 0010): `src/fscp/flight`, plan in `docs/architecture/fpga-flight-control.md`.
+- [ ] Fixed-point twin of the flight-control reference and golden vectors for the PL RTL.
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
 - [ ] Build and run the control station app on Android, Windows and Raspberry Pi; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
