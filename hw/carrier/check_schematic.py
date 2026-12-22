@@ -89,13 +89,15 @@ for k,c in enumerate('AB'):
     q=lambda x:f'{c}_{x}'
     pexp[f'U{201+k}']={'1':q('UV'),'2':'PRE_ON','3':'SW_ON','4':'PWR_ALERT_N','5':'PWR_ALERT_N',**gnd(6,7,8,10),'9':q('TMR'),'11':q('PG'),'12':q('BST'),'13':q('OUT'),'14':q('GATE'),'15':q('GATE'),'17':q('CSN'),'18':q('CSP'),'19':q('ISCP'),'20':q('VS')}
     pexp[f'R{510+20*k}']={'1':'VBAT_BUS','2':q('KP'),'3':q('CSN'),'4':q('SW')}; pexp[f'J{208+2*k}']={'1':q('OUT')}
-    for i in(0,1): pexp[f'Q{200+5*k+i}']={'1':q(f'G{i}'),'9':q('SW'),**{str(j):q('OUT') for j in range(2,9)}}
+    for i,z in enumerate((0,1,3,4)): pexp[f'Q{200+5*k+z}']={'1':q(f'G{i}'),'9':q('SW'),**{str(j):q('OUT') for j in range(2,9)}}
     pexp[f'Q{202+5*k}']={'4':q('PG'),'5':q('PRE'),**{str(j):q('OUT') for j in(1,2,3)}}
     ok({r for r,_ in pnets[q('OUT')]}&{r for r,_ in pnets['VBAT_BUS']}==set(),f'block {c} output joined to the bus')
 for r,ps in pexp.items():
     for p,n in ps.items(): ok(ppin.get((r,p))==n,f'power board {r}.{p} is {ppin.get((r,p))}, want {n}')
 for n,q in pnets.items(): ok(len(q)>1 or n.startswith('unconnected'),f'power board single-pin net {n}')
 print('motor power trip %.0f A (%.0f to %.0f), undervoltage on %.2f V off %.2f V'%(*((i*1e-6*(2740+464))/2e-4 for i in(15.6,13.7,17.6)),1.18*6.76,1.11*6.76))
+for a in (70,100):
+    fet=(a/4)**2*1.05e-3*1.5; print('power board at %d A a side: %.2f W per MOSFET (x4), side shunt %.1f W, each bus shunt %.1f W of 10 W'%(a,fet,a*a*2e-4,a*a*2e-4))   # 1.05 mohm maximum, x1.5 when hot
 print('bus shunt at 200 A: %.1f mV, full scale 40.96 mV = %.0f A'%(200*.1,409.6)); print('video %.2f V, %.0f kHz'%(1.2*(1+453/69.8),1.2*(1+453/69.8)*2500/75))
 import pathlib
 for r,ps in exp.items():

@@ -62,8 +62,8 @@ MIO40. Serial data is UART0, MIO38 receive and MIO39 transmit, shifted from 1.8 
 | Block | As drawn |
 |---|---|
 | Battery inputs | Two XT90-S pigtails bolted to M5 pads. The board-mounted XT90 is rated only 45 A by [Amass](https://www.china-amass.net/uploads/XT90PW-M-SPEC.pdf). Both packs share one bus, so connect only packs at the same voltage |
-| Monitor | INA228 at 0x40 across two 0.2 mohm shunts in parallel. **0.1 mohm total, was 0.05**, so the FPGA scale changes. 200 A reads 20 mV, full scale 410 A |
-| Switches | TPS48111LQDGXRQ1 with two IPT010N08NM5 per block. About 1.8 W per MOSFET at 70 A and 3.7 W at 100 A, estimated hot |
+| Monitor | INA228 at 0x40 across two 0.2 mohm shunts in parallel. **0.1 mohm total, was 0.05**, so the FPGA scale changes. 200 A reads 20 mV, full scale 410 A. Each shunt then carries 2 W of its 10 W rating |
+| Switches | TPS48111LQDGXRQ1 with four IPT010N08NM5 per block, for 100 A per side (coaxial X8, estimate from the sizing work). About 1 W per MOSFET at 100 A, estimated hot. Two would have run at about 4 W each |
 | Protection | Trips only on a short: about 250 A (219 to 282 A). Retries after about 1.5 s. A lower limit could cut motors in flight |
 | Undervoltage | Off below 7.5 V, far under any usable pack voltage |
 | Precharge | 25 ohm for 0.35 s, enough for about 3,000 uF per controller |
@@ -73,8 +73,18 @@ MIO40. Serial data is UART0, MIO38 receive and MIO39 transmit, shifted from 1.8 
 ## Size estimate for pricing
 
 From part outlines, not from a layout: carrier about 130 x 115 mm, 8 layers, parts on both sides. About half of its part area is pads
-for the larger vehicle that stay empty. Without them it would be about 100 x 90 mm. Power board about 100 x 80 mm, 4 layers of 2 oz copper. 4 oz outer
+for the larger vehicle that stay empty. Without them it would be about 100 x 90 mm. Power board about 110 x 80 mm, 4 layers of 2 oz copper. 4 oz outer
 copper is not suitable because the switch driver has 0.5 mm pin spacing.
+
+## Limits at 100 A per side
+
+- Layout rule: battery and output paths at least 30 mm wide, with at least two of the four 2 oz layers each for supply and return. That loses roughly 1.6 W per 40 mm of
+  path at 100 A. Use solder-filled or bar-reinforced copper where it gets narrower.
+- Lugs and 8 AWG wire on every M5 pad. No thinner wire.
+- With both sides at full throttle each pack supplies about 100 A, so check the XT90-S connector rating and temperature on the bench. If one pack
+  drops out, the other would have to supply about 200 A, beyond the pack's 120 A rating. Reduce thrust and land.
+- The trip point stays at about 250 A (219 at the lowest), at least twice the full-throttle current.
+- Not simulated: no thermal model or bench measurement yet.
 
 ## Open
 

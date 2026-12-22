@@ -625,10 +625,10 @@ for k, ch in enumerate('AB'):
     add('Device:R_Shunt',f'R{r}','0.2mR 1% 10W',(125,y),{'1':'VBAT_BUS','4':n('SW'),'2':n('KP'),'3':n('CSN')},'','WSLP5931L2000FEA')
     R(f'R{r+1}','100R 1%',(160,y),n('KP'),n('CSP')); R(f'R{r+2}','2.74k 1%',(175,y),n('ISCP'),n('CSN'))
     R(f'R{r+3}','100R',(190,y),'VBAT_BUS',n('VS')); C(f'C{c}','1uF 100V',(205,y),n('VS'),s='1210'); R(f'R{r+4}','576k 1%',(220,y),n('VS'),n('UV')); R(f'R{r+5}','100k 1%',(235,y),n('UV'),'GND')
-    C(f'C{c+1}','68nF 25V',(250,y),n('TMR')); C(f'C{c+2}','1uF 25V X7R',(265,y),n('BST'),n('OUT'),s='0603'); FL(204+2*k,(280,y),n('VS'))
-    for i in range(2):
-        add('carrier:IPT010N08NM5',f'Q{qn+i}','IPT010N08NM5ATMA1',(340+75*i,y+5),{'1':n(f'G{i}'),'9':n('SW'),**{str(p):n('OUT') for p in range(2,9)}},'Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1','IPT010N08NM5ATMA1')
-        R(f'R{r+6+i}','2.2R',(125+15*i,y+40),n('GATE'),n(f'G{i}'))
+    C(f'C{c+1}','68nF 25V',(250,y),n('TMR')); C(f'C{c+2}','2.2uF 25V X7R',(265,y),n('BST'),n('OUT'),s='0603'); FL(204+2*k,(280,y),n('VS'))
+    for i in range(4):   # four in parallel: about 0.9 W each at 100 A
+        add('carrier:IPT010N08NM5',f'Q{qn+(0,1,3,4)[i]}','IPT010N08NM5ATMA1',(340+75*(i%2),y+5+45*(i//2)),{'1':n(f'G{i}'),'9':n('SW'),**{str(p):n('OUT') for p in range(2,9)}},'Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1','IPT010N08NM5ATMA1')
+        R(f'R{r+(6,7,14,15)[i]}','2.2R',(115+15*i,y+40),n('GATE'),n(f'G{i}'))
     fet(f'Q{qn+2}','CSD19537Q3',(470,y),n('PG'),n('PRE'),n('OUT'),'Package_SON:VSON-8_3.3x3.3mm_P0.65mm_NexFET','CSD19537Q3')
     for i, q in enumerate((8,9,12,13)): R(f'R{r+q}','100R pulse',(490+13*i,y),n('SW'),n('PRE'),'2512')
     add('Device:D_Schottky',f'D{d}','B560C',(190,y+40),{'1':n('OUT'),'2':'GND'},'Diode_SMD:D_SMC','B560C-13-F'); add('Device:D_TVS',f'D{d+1}','SMCJ33CA',(215,y+40),{'1':n('OUT'),'2':'GND'},'Diode_SMD:D_SMC','SMCJ33CA-13-F')
