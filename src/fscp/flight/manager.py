@@ -184,6 +184,7 @@ class FlightManager:
         self.pack_volts: dict[int, float] = {}       # INA228 bus voltage per pack [V]
         self.pack_amps: dict[int, float] = {}        # INA228 current per pack [A], + = discharging
         self.last_saturated = False
+        self.home: tuple[float, float, float] | None = None   # lat, lon [deg], altitude MSL [m]
         self.battery_state = BatteryState.OK         # latched worst state this flight (telemetry)
 
     # ------------------------------------------------------------------ commands
@@ -221,6 +222,13 @@ class FlightManager:
         self.battery = fraction
         self.battery_hist.append((self.t, fraction))
         self.battery_hist = [h for h in self.battery_hist if self.t - h[0] <= 20.0]
+
+    def set_home(self, lat_deg: float, lon_deg: float, alt_msl_m: float) -> None:
+        """Home position from the GNSS fix at arming (telemetry home frame; local NED is
+        relative to it). Ignored while flying, so home cannot move mid-flight."""
+        if self.mode is Mode.DISARMED and all(math.isfinite(v) for v in (lat_deg, lon_deg, alt_msl_m)) \
+                and abs(lat_deg) <= 90.0 and abs(lon_deg) <= 180.0:
+            self.home = (lat_deg, lon_deg, alt_msl_m)
 
     def pack_update(self, pack: int, volts: float, amps: float, charge: float | None = None) -> None:
         """One INA228 reading for a pack (1 = 0x40, 2 = 0x44). Telemetry only, except that the

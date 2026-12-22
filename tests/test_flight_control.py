@@ -962,3 +962,30 @@ class StateFrameTests(unittest.TestCase):
         d = decode_state(encode_state(m))
         self.assertEqual(d["battery_state"], BatteryState.PACK_LOST)
         self.assertEqual(d["packs_ok"], 1)
+
+    def test_home_frame_and_long_range_rates(self):
+        from fscp.flight.telemetry import (HOME_LEN, LONG_RANGE, TelemetryTx, decode_home, decode_state)
+        tx, sent = TelemetryTx(LONG_RANGE), []
+
+        def setup(m, v, s):
+            m.set_home(38.6270001, -90.1994042, 142.5)
+
+        def script(t, m, v, s):
+            goto((0.0, 0.0, -5.0))(t, m, v, s)
+            sent.extend((t, f) for f in tx.poll(t, m))
+
+        m, v, s, r = fly(65.0, script, params=FIRST_BUILD_HEX, setup=setup)
+        homes = [(t, decode_home(f)) for t, f in sent if len(f) == HOME_LEN]
+        states = [(t, decode_state(f)) for t, f in sent if len(f) != HOME_LEN]
+        self.assertTrue(all(h["home_set"] for _, h in homes))
+        self.assertAlmostEqual(homes[0][1]["lat_deg"], 38.6270001, places=6)
+        self.assertAlmostEqual(homes[0][1]["lon_deg"], -90.1994042, places=6)
+        self.assertAlmostEqual(homes[0][1]["alt_msl_m"], 142.5)
+        self.assertTrue(any(abs(t - 0.2) < 0.01 for t, _ in homes))      # sent at arming
+        self.assertEqual(len([1 for t, _ in homes if t > 1.0]), 2)        # then every 30 s
+        self.assertTrue(all(d is not None for _, d in states))
+        self.assertAlmostEqual(len(states) / 65.0, 1.0, delta=0.05)      # 1 Hz on long range
+        bytes_per_s = sum(len(f) for _, f in sent) / 65.0
+        self.assertLess(bytes_per_s, 52.0)       # fits the slowest long-range downlink
+        m.set_home(0.0, 0.0, 0.0)                                         # ignored in flight
+        self.assertEqual(m.home[0], 38.6270001)

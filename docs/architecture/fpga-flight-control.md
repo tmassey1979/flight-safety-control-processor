@@ -222,6 +222,10 @@ The owner asked for battery levels on the ground. The state frame carries them, 
 
 A missing reading is sent as 0xFFFF (voltage), -32768 (current) or 255 (charge). The ground drops any frame with the wrong length, version or CRC. The transmitter reads only a status snapshot, so it cannot change flight state. The time-to-return uses the same 20-second drain rate as the return decision, so it is only as good as the charge estimate.
 
+**Home frame (16 B).** Position in the state frame is relative to home, so a handheld that joins late or restarts also needs home. It is sent at arming and every 30 s: byte 0 is 0x81 (home frame, version 1); byte 1 is flags (b0 home set); then i32 latitude and i32 longitude in 1e-7 degrees, i32 altitude above mean sea level in cm, and a CRC-16 over bytes 0 to 13. Home is latched from the GNSS fix while disarmed and cannot move in flight.
+
+**Rates.** Rates are settable. The long-range radio setting carries only about 50 to 115 bytes per second down (ExpressLRS telemetry bandwidth table), so the long-range preset sends the state frame at 1 Hz, the home frame every 30 s and no obstacle summary: about 43 bytes per second. The short-range preset is 5 Hz state and 10 Hz obstacle summary. Each frame is built when its slot comes up, so the newest data is always sent and nothing queues.
+
 ## 4. Obstacle frame format (OBST-A/B CAN-FD)
 
 Proposed format, for agreement with the carrier thread. Each pod is a radar module with its own microcontroller that also reads the ToF sensor. It sends one obstacle frame per measurement cycle, split into 64-byte CAN-FD frames:
