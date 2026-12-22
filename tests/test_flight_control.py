@@ -598,6 +598,7 @@ class TerrainTests(unittest.TestCase):
 
     def _mgr(self, blob=None):
         m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        m.env = dataclasses.replace(m.env, geofence_radius=90.0)   # 90 + 50 + 10 m fits the 400 m test map
         ok, why = m.load_terrain(blob or sloped_map(), *self.HOME)
         self.assertTrue(ok, why)
         return m
@@ -617,6 +618,13 @@ class TerrainTests(unittest.TestCase):
     def test_table_not_covering_geofence_is_refused(self):
         m, v, s = new_flight(SUBSCALE_PRESETS[8])
         self.assertEqual(m.load_terrain(sloped_map(rows=16, cols=16), *self.HOME)[1], "does_not_cover_geofence")
+        # default geofence 100 m needs 160 m of cover; a 300 m square (150 m) is refused
+        self.assertEqual(m.load_terrain(sloped_map(rows=30, cols=30), *self.HOME)[1], "does_not_cover_geofence")
+
+    def test_lookup_off_the_table_fails_safe(self):
+        t = TerrainMap.parse(sloped_map()).bind_home(*self.HOME)
+        self.assertEqual(t.lowest_within(0.0, 195.0, 50.0), -math.inf)
+        self.assertEqual(t.highest_within(0.0, 195.0, 10.0), math.inf)
 
     def test_ceiling_follows_ground(self):
         m = self._mgr()
@@ -640,7 +648,7 @@ class TerrainTests(unittest.TestCase):
     def test_leg_between_waypoints_is_checked_not_just_waypoints(self):
         bump = lambda r, c: r == 20 and c == 25          # a 40 m spike between the two waypoints
         m = self._mgr(sloped_map(slope_e=0.0, bump=bump))
-        why = m.load_mission([Waypoint((5.0, 0.0, -40.0)), Waypoint((5.0, 90.0, -40.0))])[1]
+        why = m.load_mission([Waypoint((5.0, 0.0, -40.0)), Waypoint((5.0, 85.0, -40.0))])[1]
         self.assertEqual(why, "wp1_below_terrain_floor")
 
     def test_goto_below_floor_is_raised(self):

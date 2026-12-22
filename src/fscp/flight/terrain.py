@@ -106,17 +106,21 @@ class TerrainMap:
                    [k * math.pi / 32 for k in range(64)]) and self.covers(0.0, 0.0)
 
     def _cells_within(self, n: float, e: float, radius: float):
+        """Cell indices in the square window, or None if any of it is off the table (no data:
+        callers then fail safe instead of silently skipping unseen ground)."""
         r0, c0 = self._rc(n, e)
         k = max(1, math.ceil(radius / self.cell_m))
-        for r in range(max(0, r0 - k), min(self.rows, r0 + k + 1)):
-            for c in range(max(0, c0 - k), min(self.cols, c0 + k + 1)):
-                yield r * self.cols + c
+        if r0 - k < 0 or c0 - k < 0 or r0 + k >= self.rows or c0 + k >= self.cols:
+            return None
+        return [r * self.cols + c for r in range(r0 - k, r0 + k + 1) for c in range(c0 - k, c0 + k + 1)]
 
     def lowest_within(self, n, e, radius) -> float:
-        return min((self.lo[i] for i in self._cells_within(n, e, radius)), default=-math.inf)
+        cells = self._cells_within(n, e, radius)
+        return -math.inf if cells is None else min(self.lo[i] for i in cells)
 
     def highest_within(self, n, e, radius) -> float:
-        return max((self.hi[i] for i in self._cells_within(n, e, radius)), default=math.inf)
+        cells = self._cells_within(n, e, radius)
+        return math.inf if cells is None else max(self.hi[i] for i in cells)
 
     def home_cell(self):
         r, c = self._rc(0.0, 0.0)

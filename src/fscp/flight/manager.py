@@ -270,7 +270,9 @@ class FlightManager:
         except TerrainError as exc:
             self.terrain, self.terrain_status = None, f"refused:{exc}"
             return False, str(exc)
-        if not t.covers_circle(self.env.geofence_radius):
+        # geofence + look-ahead + 1 cell, so no lookup inside the geofence runs off the table
+        need = self.env.geofence_radius + self.env.cruise_speed * self.env.terrain_lookahead + t.cell_m
+        if not t.covers_circle(need):
             self.terrain, self.terrain_status = None, "refused:does_not_cover_geofence"
             return False, "does_not_cover_geofence"
         self.terrain, self.terrain_status = t, "loaded"
