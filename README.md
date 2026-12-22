@@ -61,6 +61,7 @@ The eventual chip may use a substantially different processor mix, custom execut
 - `simulation/` — offline models and verification harnesses; never connected to real actuators.
 - `verification/` — test strategy, fault scenarios, and evidence.
 - `src/Fscp.ControlStation/` — .NET MAUI visualization-only engineering control station.
+- `src/Fscp.FlightLimits/` — maximum altitude rule used by the app: 400 ft above ground, higher only with a valid FAA waiver.
 - `docs/control-station.md` — UI architecture, runtime boundary, and fidelity roadmap.
 - `src/Fscp.ControlStation/Services/FscpSimulationEngine.cs` — deterministic cross-platform C# execution of the offline sensor-ingress and abstract governor contracts.
 

@@ -5,6 +5,7 @@ on:
     paths:
       - "src/Fscp.ControlStation/**"
       - "src/Fscp.ChipEmulator/**"
+      - "src/Fscp.FlightLimits*/**"
       - ".github/workflows/android-apk.yml"
   push:
     branches:
@@ -13,6 +14,7 @@ on:
     paths:
       - "src/Fscp.ControlStation/**"
       - "src/Fscp.ChipEmulator/**"
+      - "src/Fscp.FlightLimits*/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -35,6 +37,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: Test altitude limit and waiver rules
+        run: dotnet test src/Fscp.FlightLimits.Tests
 
       - name: Configure Android SDK paths
         shell: bash
