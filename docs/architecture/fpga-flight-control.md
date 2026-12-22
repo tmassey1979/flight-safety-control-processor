@@ -117,7 +117,16 @@ The refresh generator is a separate small block that watches the mixer's command
 
 **Lost-link time limit:** none (owner, 2026-12-22: "finish the mission").
 
-**Maximum altitude** is a setting (`max_altitude`, checked on every mission waypoint and every request). There is no built-in ceiling, because the owner dropped the 300 ft figure on 2026-12-22. The default is 50 m until it is set. Setting a legal limit for the flight is the operator's job.
+**Maximum altitude (owner, 2026-12-22): 400 ft (121.92 m) above home, higher only with a waiver.** The app enters the FAA waiver, which the A53 passes to the PL while disarmed, before the mission. Waiver fields:
+
+| Field | Type | Used by the PL |
+|---|---|---|
+| `number` | text (waiver or COA number) | must be non-empty; shown in the app |
+| `ceiling_m` | metres above home | the raised ceiling |
+| `valid_from`, `valid_to` | UTC seconds | the waiver applies only while GNSS UTC is inside this window |
+| `holder`, `area` | text | not used for control; stored and shown in the app if anyone asks |
+
+The PL refuses the waiver if it is malformed, outside its dates, or loaded without GNSS time. The ceiling is fixed at arming for the whole flight. Arming is refused if any mission waypoint is above the active ceiling, for example when the waiver expired after the mission was loaded. Every mission waypoint and every request (including "fly here") is checked against the ceiling. Known limit: height is measured above the takeoff point, not above the ground under the vehicle. Over rising or falling terrain, the height above ground differs, and checking that is the operator's job. The waiver's area restrictions are not checked by the PL; the geofence is the PL's area limit.
 
 **Coverage limit.** While the link is down, these automatic limits are the only protection. The radio kill cannot be used, and the vehicle will not route around an obstacle. Mission parameters (geofence, return altitude, reserve) must be checked before every flight.
 

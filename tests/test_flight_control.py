@@ -9,7 +9,7 @@ import math
 import unittest
 
 from fscp.flight import vecmath as vm
-from fscp.flight.manager import Decision, Envelope, FlightManager, Mode, SetpointRequest, Waypoint
+from fscp.flight.manager import Decision, Envelope, FlightManager, Mode, SetpointRequest, Waiver, Waypoint
 from fscp.flight.mixer import Layout, LayoutError, Mixer
 from fscp.flight.sim import new_flight, run
 import dataclasses
@@ -273,7 +273,7 @@ class RequestGovernanceTests(unittest.TestCase):
     def test_accept_constrain_reject(self):
         d = self._decisions([
             (0.3, lambda t: SetpointRequest("position", (1.0, 0.0, -5.0), 0.0, t)),
-            (0.4, lambda t: SetpointRequest("position", (500.0, 0.0, -80.0), 0.0, t)),
+            (0.4, lambda t: SetpointRequest("position", (500.0, 0.0, -200.0), 0.0, t)),
             (0.5, lambda t: SetpointRequest("velocity", (20.0, 0.0, -9.0), 0.0, t)),
             (0.6, lambda t: SetpointRequest("velocity", (float("nan"), 0.0, 0.0), 0.0, t)),
             (0.7, lambda t: SetpointRequest("position", (0.0, 0.0, -5.0), 0.0, t - 2.0)),
@@ -428,7 +428,7 @@ class MissionAndLinkLossTests(unittest.TestCase):
     def test_bad_missions_are_rejected_whole_and_locked_in_flight(self):
         m, v, s = new_flight(SUBSCALE_PRESETS[8])
         self.assertEqual(m.load_mission([Waypoint((500.0, 0.0, -10.0))])[1], "wp0_outside_geofence")
-        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -80.0))])[1], "wp0_altitude")
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -150.0))])[1], "wp0_altitude")
         self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, float("nan")))])[1], "wp0_malformed")
         self.assertEqual(m.load_mission([])[1], "bad_length")
         self.assertEqual(m.load_mission([Waypoint((1.0, 0.0, -5.0))] * 65)[1], "bad_length")
@@ -509,3 +509,58 @@ class FlyHereTests(unittest.TestCase):
                 m.request(SetpointRequest("velocity", (0.0, 0.0, 0.0), 0.0, t))
         m, v, s, r = fly(10.0, script, params=SUBSCALE_PRESETS[8])
         self.assertLess(v.s.p[0], 15.0)
+
+
+class AltitudeCeilingAndWaiverTests(unittest.TestCase):
+    """Owner, 2026-12-22: max 400 ft, higher only with a waiver entered in the app."""
+    NOW = 1_798_000_000
+    W = Waiver("107W-2026-01234", 150.0, NOW - 86400, NOW + 86400, "Terry", "test field")
+
+    def _mgr(self):
+        m, v, s = new_flight(SUBSCALE_PRESETS[8])
+        m.set_utc(self.NOW)
+        return m
+
+    def test_default_ceiling_is_400_ft(self):
+        m = self._mgr()
+        self.assertAlmostEqual(m.ceiling(), 121.92)
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -130.0))])[1], "wp0_altitude")
+
+    def test_valid_waiver_raises_ceiling_for_mission(self):
+        m = self._mgr()
+        self.assertEqual(m.load_waiver(self.W), (True, "ok"))
+        self.assertEqual(m.ceiling(), 150.0)
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -140.0))]), (True, "ok"))
+        self.assertEqual(m.load_mission([Waypoint((5.0, 0.0, -160.0))])[1], "wp0_altitude")
+
+    def test_expired_or_future_or_malformed_waiver_is_refused(self):
+        m = self._mgr()
+        self.assertEqual(m.load_waiver(dataclasses.replace(self.W, valid_to=self.NOW - 10))[1], "not_valid_now")
+        self.assertEqual(m.load_waiver(dataclasses.replace(self.W, valid_from=self.NOW + 10))[1], "not_valid_now")
+        self.assertEqual(m.load_waiver(dataclasses.replace(self.W, number=" "))[1], "malformed")
+        self.assertEqual(m.load_waiver(dataclasses.replace(self.W, ceiling_m=float("nan")))[1], "malformed")
+        m2, _, _ = new_flight(SUBSCALE_PRESETS[8])
+        self.assertEqual(m2.load_waiver(self.W)[1], "no_utc_time")
+
+    def test_waiver_locked_while_armed(self):
+        m = self._mgr()
+        m.mode = Mode.FLY
+        self.assertEqual(m.load_waiver(self.W)[1], "locked_while_armed")
+
+    def test_requests_capped_at_400_ft_without_waiver(self):
+        def script(t, m, v, s):
+            if abs(t - 0.3) < DT / 2:
+                m.request(SetpointRequest("position", (0.0, 0.0, -140.0), 0.0, t))
+        m, v, s, r = fly(0.5, script, params=SUBSCALE_PRESETS[8])
+        self.assertEqual(m.decisions[0][1:], (Decision.CONSTRAIN, "altitude_ceiling"))
+        self.assertAlmostEqual(m.active.target[2], -121.92)
+
+    def test_mission_above_ceiling_cannot_arm_after_waiver_expires(self):
+        m = self._mgr()
+        m.load_waiver(self.W)
+        m.load_mission([Waypoint((5.0, 0.0, -140.0))])
+        m.set_utc(self.NOW + 2 * 86400)          # waiver has expired by takeoff time
+        m.last_rc_t[1] = m.t
+        m.est.x.attitude_valid = True
+        self.assertFalse(m.arm())
+        self.assertTrue(any("waiver missing or expired" in e for e in m.events))

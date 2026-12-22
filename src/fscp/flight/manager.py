@@ -66,8 +66,8 @@ class SetpointRequest:
 
 @dataclass(frozen=True)
 class Envelope:
-    max_altitude: float = 50.0          # m above home. A setting, with no built-in ceiling (owner dropped
-                                        # the 300 ft figure, 2026-12-22). Legal limits are the operator's to set.
+    max_altitude: float = 121.92        # m above home = 400 ft (owner, 2026-12-22). Raised only by a
+                                        # loaded, unexpired waiver (load_waiver).
     geofence_radius: float = 100.0      # m from home, horizontal
     max_horiz_speed: float = 6.0
     max_climb: float = 2.5
@@ -90,6 +90,18 @@ class Waypoint:
     p: vm.Vec
     yaw: float = 0.0
     hold: float = 0.0
+
+
+@dataclass(frozen=True)
+class Waiver:
+    """FAA waiver entered in the app (owner, 2026-12-22). Only the ceiling and validity window
+    affect flight; the rest is kept so the app can show it if anyone asks."""
+    number: str
+    ceiling_m: float          # authorised maximum height above home
+    valid_from: int           # UTC, seconds since 1970
+    valid_to: int
+    holder: str = ""
+    area: str = ""            # operating area as written in the waiver
 
 
 @dataclass
@@ -144,6 +156,9 @@ class FlightManager:
         self.battery = 1.0
         self.battery_hist: list[tuple[float, float]] = []
         self.return_phase = ""
+        self.waiver: Waiver | None = None
+        self.utc_now: int | None = None
+        self._flight_ceiling = envelope.max_altitude   # fixed at arming for the whole flight
 
     # ------------------------------------------------------------------ commands
     def link_up(self, link: int) -> bool:
@@ -190,10 +205,39 @@ class FlightManager:
                 return False, f"wp{i}_malformed"
             if math.hypot(w.p[0], w.p[1]) > e.geofence_radius:
                 return False, f"wp{i}_outside_geofence"
-            if -w.p[2] > e.max_altitude or w.p[2] > -1.0:
+            if -w.p[2] > self.ceiling() or w.p[2] > -1.0:
                 return False, f"wp{i}_altitude"
         self.mission, self.wp_index, self.mission_done = wps, 0, False
         self._event(f"mission loaded ({len(wps)} waypoints)")
+        return True, "ok"
+
+    def ceiling(self) -> float:
+        """Active altitude ceiling: 400 ft, or the loaded waiver's ceiling while it is valid."""
+        w = self.waiver
+        if w is not None and self.utc_now is not None and w.valid_from <= self.utc_now <= w.valid_to:
+            return max(self.env.max_altitude, w.ceiling_m)
+        return self.env.max_altitude
+
+    def set_utc(self, utc: int) -> None:
+        """UTC time from GNSS (seconds since 1970)."""
+        self.utc_now = utc
+
+    def load_waiver(self, w: Waiver | None) -> tuple[bool, str]:
+        """Load (or clear, with None) a waiver. Only while disarmed; needs GNSS UTC to check dates.
+        Load the waiver before the mission, so the mission is checked against the raised ceiling."""
+        if self.mode is not Mode.DISARMED:
+            return False, "locked_while_armed"
+        if w is None:
+            self.waiver = None
+            return True, "cleared"
+        if not w.number.strip() or not math.isfinite(w.ceiling_m) or w.ceiling_m <= 0 or w.valid_to < w.valid_from:
+            return False, "malformed"
+        if self.utc_now is None:
+            return False, "no_utc_time"
+        if not w.valid_from <= self.utc_now <= w.valid_to:
+            return False, "not_valid_now"
+        self.waiver = w
+        self._event(f"waiver {w.number} loaded: ceiling {w.ceiling_m:.0f} m")
         return True, "ok"
 
     def start_mission(self) -> bool:
@@ -209,10 +253,14 @@ class FlightManager:
         if self.mixer is None or self.mode is not Mode.DISARMED or not x.attitude_valid:
             self._event(f"arm refused ({'layout invalid' if self.mixer is None else self.mode.value})")
             return False
+        if self.mission and any(-w.p[2] > self.ceiling() for w in self.mission):
+            self._event("arm refused (mission above the ceiling: waiver missing or expired)")
+            return False
         if not self.link_ok():
             self._event("arm refused (no RC link)")   # link lost before takeoff: stay on the ground
             return False
         self.mode, self.reason = Mode.FLY, "armed"
+        self._flight_ceiling = self.ceiling()
         self.link_was_ok = True
         self.hold_p, self.hold_yaw = x.p, vm.q_to_euler(x.q)[2]
         self.ctrl.reset()
@@ -267,8 +315,8 @@ class FlightManager:
             if h > e.geofence_radius:
                 x, y = x * e.geofence_radius / h, y * e.geofence_radius / h
                 reasons.append("geofence")
-            if -z > e.max_altitude:
-                z = -e.max_altitude
+            if -z > self._flight_ceiling:
+                z = -self._flight_ceiling
                 reasons.append("altitude_ceiling")
             if z > 0.0:
                 z = 0.0
