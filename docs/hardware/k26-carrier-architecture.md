@@ -146,12 +146,13 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
 | Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
 |---|---|---|
 | Pilot radio | ExpressLRS 2.4 GHz: RadioMaster Boxer transmitter, RadioMaster RP3 V2 receiver (CRSF) | `rc_rx`/`rc_tx` to the PL (5.5), 5 V |
-| Hardware kill receiver | separate small ExpressLRS receiver with PWM output, bound to the same transmitter | PWM into the kill stage (5.5); own receiver, shared transmitter |
-| Video | Walksnail Avatar HD 5.8 GHz digital air unit + camera, ground receiver/goggles with HDMI out | switched, filtered supply + one OSD serial line |
+| Hardware kill receiver | RadioMaster ER4 (ExpressLRS, PWM out, 4.5 to 8.4 V), bound to the same transmitter; its signal-loss output behaviour must be bench-tested | PWM into the kill stage (5.5); own receiver, shared transmitter |
+| Video | Walksnail Avatar HD Pro Kit (dual antennas, 6 to 25.2 V in, about 4.5 W at 1200 mW) + Avatar VRX ground receiver with HDMI out; check the FCC label (2A78Z-AVATAR) before buying | switched, filtered supply + one OSD serial line |
 
 - **Video is self-contained and non-critical.** It is not brought into the K26 video path, so flight never depends on it. A camera into the K26 (MIPI on bank 66/GTH and the K26 EV video codec) stays a later option for recording or vision.
 - **Flight-data overlay from the A53, not the PL:** the A53 (non-critical, already holds telemetry) drives the air unit's MSP DisplayPort OSD over a PS MIO UART (MIO 38-43 are free). No PL pins used.
-- **Power:** a load-switched, LC-filtered battery-voltage output, fused at about 2 A, on a locking connector, with the enable on an A53 GPIO. If the chosen air unit does not accept 6S, fit the optional 12 V buck footprint. Budget about 10 W.
+- **Power:** a dedicated, LC-filtered **12 V buck** from the battery (a full 6S pack is already at the unit's 25.2 V limit, and motor spikes would exceed it), load-switched with the enable on an A53 GPIO, fused at about 1.5 A, on a locking connector. Budget about 10 W. The unit runs very hot (40 C ambient limit), so mount it in moving air.
+- **OSD serial logic level:** not stated by the maker. PS MIO is 1.8 V, so fit a level translator (and confirm the unit's UART level on the bench before connecting).
 - **RF separation:** 5.8 GHz video, 2.4 GHz control, GNSS at 1.2/1.5 GHz, radar at 60 GHz. Mount the video antenna low or at the rear, at least 20 cm from the GNSS antennas (which go on top), and keep the video unit's cable away from the GNSS front ends.
 - Regulatory: FCC added new foreign-made drone parts, including data/communication links, to its Covered List in Dec 2025. Models authorized before then can still be sold, so buy current, already-authorized models.
 
