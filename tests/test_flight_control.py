@@ -751,15 +751,24 @@ class CoaxFirstBuildTests(unittest.TestCase):
             self.assertEqual(r.status.mode, Mode.DISARMED, fm)
             self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0, fm)
 
-    def test_losing_a_whole_arm_lands_only_if_lower_rotor_ratio_is_configured(self):
-        # Three arms of counter-rotating pairs keep authority on all axes, but saturated. With the
-        # lower-rotor ratio configured right (0.70 real and configured) it lands with about 29 deg
-        # tilt and 12 m drift. If the real lower rotors are stronger than configured (0.80 real)
-        # it flips: the ratio must be measured on a thrust stand before relying on arm loss.
+    def test_losing_a_whole_arm_is_marginal(self):
+        # S-011 coverage limit. Three arms of counter-rotating pairs keep authority on all axes but
+        # run saturated. At 8.5 kg with 70 % lower rotors (configured right) the simulation does
+        # not flip, but transient tilt reaches about 50 deg and touchdown about 5.6 m/s: a hard
+        # landing, not a safe one. If the real lower rotors are stronger than configured, it flips.
         for arm in range(4):
             m, v, s, r = self._fail({arm, arm + 4})
             self.assertEqual(r.status.mode, Mode.DISARMED, arm)
-            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 35.0, arm)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 75.0, arm)
+
+    def test_losing_all_top_or_all_bottom_motors_lands_normally(self):
+        # Sizing thread's wiring: top four on one 4-in-1 ESC and battery, bottom four on the other.
+        # Losing either group leaves a counter-rotating quad on all four arms (lower rotors leave
+        # the wake when the top ones stop). Peak command about 72 %.
+        for group in ({0, 1, 2, 3}, {4, 5, 6, 7}):
+            m, v, s, r = self._fail(group)
+            self.assertEqual(r.status.mode, Mode.DISARMED, group)
+            self.assertLess(max(tilt_deg(x.q) for x in r.samples), 5.0, group)
 
     def test_mixer_efficiency_table_gives_requested_real_wrench(self):
         eff = (1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7)

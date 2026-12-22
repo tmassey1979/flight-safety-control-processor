@@ -69,7 +69,11 @@ class Vehicle:
         for i, cmd in enumerate(commands):
             target = 0.0 if i in self.failed else vm.clip(cmd, 0.0, p.t_max)
             s.thrusts[i] += a_m * (target - s.thrusts[i])
-        eff = p.thrust_eff or (1.0,) * len(s.thrusts)
+        eff = list(p.thrust_eff or (1.0,) * len(s.thrusts))
+        if p.layout is Layout.COAX_X8:          # a lower rotor leaves the wake when the top one stops
+            for top in range(4):
+                if top in self.failed:
+                    eff[top + 4] = 1.0
         real = [t * e for t, e in zip(s.thrusts, eff)]
         total = sum(real)
         roll = sum(-m.y * t for m, t in zip(self.motors, real))
@@ -222,11 +226,11 @@ FIRST_BUILD_8 = VehicleParams(layout=Layout.OCTO_X, motor_count=8, mass=8.9, arm
 
 # Owner, 2026-12-22: first build as 8 motors stacked top and bottom on 4 arms (coaxial X8,
 # mixer layout COAX_X8: motors 0-3 top at 45/135/225/315 deg, 4-7 bottom under them, each
-# pair counter-rotating). Sizing-thread ESTIMATES: 8.4 kg, 17x5.5 props, motors 0.40 m from the
+# pair counter-rotating). Sizing-thread ESTIMATES: 8.5 kg, 17x5.5 props, motors 0.40 m from the
 # centre (frame thread: 0.410 m; props 110 mm apart = 0.25 D), 3.0 kg full thrust per isolated motor (untested). Lower rotors give 70 % of commanded
 # thrust in the upper wake (from published coaxial tests, eprints.soton.ac.uk/401416; sweep
 # 65-80 %), unknown to the controller. Inertia scaled from the printed-frame estimate.
-FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.4, arm=0.41,
+FIRST_BUILD_COAX = VehicleParams(layout=Layout.COAX_X8, motor_count=8, mass=8.5, arm=0.41,
                                  inertia=(0.18, 0.18, 0.32), t_max=3.0 * _G, k_m=0.018,
                                  motor_tau=0.06, drag=0.9,
                                  thrust_eff=(1.0, 1.0, 1.0, 1.0, 0.7, 0.7, 0.7, 0.7),

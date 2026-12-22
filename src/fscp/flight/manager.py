@@ -36,7 +36,7 @@ from . import vecmath as vm
 from .control import ControlOutput, ControlParams, Controller
 from .estimator import EstimatedState, Estimator, EstimatorParams
 from .terrain import TerrainError, TerrainMap
-from .mixer import LayoutError, Mixer
+from .mixer import Layout, LayoutError, Mixer
 from .vehicle import G, SensorFrame, VehicleParams
 
 
@@ -369,13 +369,25 @@ class FlightManager:
                     self._set_mode(Mode.FLY, "pilot_takeover")
         self.pending.clear()
 
+    def _eff_now(self):
+        """Configured efficiencies, with a coaxial lower rotor back to 1.0 once the rotor above
+        it has stopped (it is no longer in that wake)."""
+        eff = self.vp.eff_config
+        if eff is None or self.mixer is None or self.mixer.layout is not Layout.COAX_X8:
+            return eff
+        eff = list(eff)
+        for top in range(4):
+            if top in self.disabled:
+                eff[top + 4] = 1.0
+        return tuple(eff)
+
     def report_motor_failure(self, index: int) -> None:
         if self.mixer is None:
             return
         self.disabled = self.disabled | {index}
         try:
             self.mixer = Mixer(self.mixer.layout, self.vp.arm, self.vp.k_m, self.vp.t_max,
-                               self.motor_count, self.disabled, eff=self.vp.eff_config)
+                               self.motor_count, self.disabled, eff=self._eff_now())
             self._event(f"motor {index} failed: mixer reconfigured")
         except LayoutError:
             self._event(f"motor {index} failed: layout cannot reconfigure (S-011 limit)")

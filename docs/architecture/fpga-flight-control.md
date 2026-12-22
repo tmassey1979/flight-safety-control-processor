@@ -90,7 +90,16 @@ The first build uses Tarot 5008 340KV motors on 15x5.5 props, with about 2.2 kg 
 | 0.70 | 51 % | lands, 1 deg, peak 76 % | lands, 29 deg, 12 to 13 m drift, saturated |
 | 0.80 | 48 % | lands, 1 deg, peak 68 % | **flips** (lower rotors stronger than configured) |
 
-So losing any one motor is safe across the whole range. Surviving a whole-arm loss depends on measuring the real lower-rotor ratio on a thrust stand and configuring it. The RTL mixer tables would fold `eff` in when they are regenerated, which is not done yet.
+Final sizing values (8.5 kg, 0.410 m) and a check of the proposed wiring: the top four motors go on one 4-in-1 ESC and battery side, the bottom four on the other.
+
+| Failure | Result |
+|---|---|
+| any one motor | lands, about 2 deg, peak 77 % |
+| all four top motors (one ESC or battery side) | lands, about 1 deg, peak 72 %. The lower rotors leave the wake when the top ones stop, and the mixer switches their efficiency back to 1.0 |
+| all four bottom motors | lands, about 1 deg, peak 72 % |
+| a whole arm (both motors) | **marginal**: does not flip, but about 50 deg of tilt and a 5.6 m/s touchdown. This is a hard landing, an S-011 coverage limit. It flips if the real lower rotors are stronger than configured |
+
+The top/bottom wiring split is the right one: no single ESC or battery failure removes a whole arm. Surviving a whole-arm loss (a broken arm) is not claimed. The lower-rotor ratio must be measured on a thrust stand. The RTL mixer tables will fold `eff` in, and the efficiency switch on top-motor loss, when they are regenerated (not done yet).
 
 The flat 8-arm preset (`FIRST_BUILD_8`) was updated for the printed frame: 8.9 kg, 0.529 m, inertia estimated from the frame files. Losing any one motor gives about 1 deg of tilt.
 
