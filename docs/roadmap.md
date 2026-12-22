@@ -8,7 +8,8 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [x] Establish FPGA-first direction and safety boundaries.
 - [x] Select AMD Kria K26 as the development/prototype platform.
 - [x] Establish CI workflow and automated unit-test baseline.
-- [ ] Select exact K26 SOM grade/revision and carrier board.
+- [x] Select carrier approach: custom carrier (2026-12-21); proposed PL I/O plan in `docs/hardware/k26-custom-carrier-io-plan.md`.
+- [ ] Select exact K26 SOM grade/revision (commercial or industrial).
 - [ ] Select and pin AMD Vivado/Vitis/embedded software toolchain versions.
 
 ## Phase 1 — End-state requirements and architecture
@@ -40,7 +41,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Add a simulation-only pilot-controls page with requested-versus-governed input display.
 - [ ] Add policy-decision trace and active-constraint visualization.
 - [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.
-- [ ] Add explicit simulated stability/control partition interface and timing/resource workload (no aircraft control laws).
+- [ ] Add a vehicle dynamics simulator and a Python reference flight controller (estimator, cascaded control, mixer, obstacle avoidance) to generate golden vectors for the PL (ADR 0010).
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
 - [ ] Build and run the control station app on Android, Windows and Raspberry Pi; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
@@ -57,6 +58,11 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Map only selected experiments to FPGA, R5F, A53, BRAM/UltraRAM, and DDR.
 - [ ] Characterize prototype timing, memory contention, and resource use.
 - [ ] Evaluate clock, reset, isolation, and fault behavior on the bench.
+- [ ] Implement PL flight control: IMU/baro/GNSS/radar front ends, fixed-point estimator, rate/attitude/altitude/velocity loops, 8-motor mixer, obstacle avoidance (ADR 0010, FSCP-F-012, F-014, S-011).
+- [ ] Add PL setpoint register block and ESC protocol encoders for up to 8 motors, gated by the output boundary, layout check and arming interlock (FSCP-F-011, F-013, S-008, S-009).
+- [ ] Write the actuator bench-test procedure (props off, current-limited supply, physical kill switch) (FSCP-S-010).
+- [ ] Hazard analysis of in-flight fault responses and the FPGA-loss residual hazard before any flight (FSCP-S-003, F-013, S-011).
+- [ ] Staged testing: simulation, then bench with props off, then tethered, then free flight.
 - [ ] Document which end-state requirements each K26 experiment can and cannot validate.
 
 ## Phase 4 — End-state architecture trade studies

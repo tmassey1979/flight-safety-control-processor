@@ -2,6 +2,10 @@
 
 Preliminary requirements for architecture research and offline simulation only. These are not aircraft-level safety requirements and do not prove a design safe for flight. IDs are stable for traceability. K26 is a prototype platform; requirements describe the intended FSCP architecture unless explicitly marked prototype-specific.
 
+## Change log
+
+- 2026-12-21 (owner decisions): FSCP-S-005 revised for onboard ESCs; S-008, S-009, S-010 added (ADR 0007). F-011 added (up to 8 motors). F-012 and F-013 added for ArduPilot (ADR 0008), then revised the same day: the FPGA flies the vehicle (ADR 0010). S-011 and F-014 added (stable flight and obstacle avoidance in the FPGA); S-008 clarified. See `docs/decisions/README.md`.
+
 ## System-level goals
 
 | ID | Requirement | Verification |
@@ -30,6 +34,10 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-F-008 | The control station shall distinguish raw operator input, governed intent, downstream computation, output authorization, and reported feedback. | UI contract and replay tests |
 | FSCP-F-009 | No operator mode or override shall bypass the safety governor or disable required stability protections. | Architecture review and negative-path tests |
 | FSCP-F-010 | External weather data shall be advisory, timestamped, source-attributed, and nonessential to local critical functions. | Adapter contract and disconnect/staleness tests |
+| FSCP-F-011 | *(Added 2026-12-21, owner decision.)* The custom carrier and output-authority boundary shall support up to 8 motor (ESC) outputs. The motor count and layout (e.g. quad, hex, octo, coaxial X8) shall be a validated configuration parameter. An unknown, inconsistent or unvalidated layout shall leave all outputs in the safe motors-off state (FSCP-S-008). Mixing is performed in the PL (FSCP-F-012, ADR 0010). | Configuration validation tests, negative-path tests, hardware interface review |
+| FSCP-F-012 | *(Revised 2026-12-21, owner decision, ADR 0010; supersedes the ADR 0008 text.)* Flight control (state estimation, rate/attitude/altitude/velocity/position control and motor mixing for up to 8 motors) shall run in the FPGA PL, independent of Linux and the application processors. Gains, limits and rates shall be vehicle parameters, not fixed in the design. *(Previous text: control laws from an integrated ArduPilot.)* | Python reference model, golden vectors, simulation against a vehicle dynamics model, formal properties |
+| FSCP-F-013 | *(Revised 2026-12-21, ADR 0010.)* PL motor commands shall reach the ESCs only through the output-authority boundary, while armed by the hardware interlock and with a valid layout. Operator, ground-station and A53 mission inputs shall be setpoint requests evaluated by the governor before the PL controllers act. In flight, a sensor degradation or rejected request shall lead to a defined per-fault-class response (hold level, brake to hover, or land) rather than motors-off (FSCP-S-003). | Negative-path tests, fault injection, hazard analysis |
+| FSCP-F-014 | *(Added 2026-12-21, ADR 0010.)* The PL shall read the radar and range sensors directly (no Linux dependency) and shall limit commanded velocity toward detected obstacles, braking or avoiding when the configured minimum distance would be violated. | Simulation with obstacle scenarios, fault injection |
 
 ## Real-time, memory, and determinism
 
@@ -51,7 +59,11 @@ Preliminary requirements for architecture research and offline simulation only. 
 | FSCP-S-002 | A governor fault shall be detectable by a supervisory mechanism whose independence limitations are documented. | Fault injection and safety analysis |
 | FSCP-S-003 | Fault response shall be defined per fault class; no universal fallback is assumed. | Safety review |
 | FSCP-S-004 | Lockstep shall not be credited as independent computer redundancy. | Architecture review |
-| FSCP-S-005 | The K26 prototype shall have no physical actuator output path. | Repository/hardware interface review |
+| FSCP-S-005 | *(Revised 2026-12-21, owner decision, ADR 0007.)* Physical actuator outputs (onboard ESCs on the custom carrier) shall be driven **only** from the protected output-authority boundary, i.e. only by governor ACCEPT/CONSTRAIN decisions. No operator, software register, or debug path may drive them directly. *(Previous text: "The K26 prototype shall have no physical actuator output path.")* | Architecture review, negative-path tests, hardware interface review |
+| FSCP-S-008 | *(Clarified 2026-12-21, ADR 0010: in flight, faults other than loss of the FPGA are handled by F-013's per-fault-class response.)* Actuator outputs shall default to a defined safe (motors-off) state on reset, unconfigured FPGA, supervisor fault, stale authority, or loss of the output boundary's refresh, enforced in hardware independent of software. | Fault injection, power-up/reset bench test |
+| FSCP-S-009 | ESC power shall require a separate hardware arming interlock and an emergency power-cut path that do not depend on the FPGA, the processors, or software. | Hardware review, bench test |
+| FSCP-S-010 | Bench testing of actuator outputs shall follow a documented procedure (props removed, current-limited supply, physical kill switch) until a hazard analysis approves otherwise. | Test procedure review |
+| FSCP-S-011 | *(Added 2026-12-21, owner requirement, ADR 0010.)* The FPGA shall maintain stable flight and avoid obstacles detected by the radar and other sensors. The faults it cannot recover from (its own failure, power loss, loss of all IMUs, undetected obstacles, structural or propulsion failure) shall be documented with their mitigations. | Simulation, fault injection, formal properties, hazard analysis |
 | FSCP-S-006 | No simulation result shall be described as flightworthiness or certification evidence. | Documentation review |
 | FSCP-S-007 | Common-cause and shared-resource failure modes shall be explicitly considered when claiming partition independence. | Safety architecture review |
 
