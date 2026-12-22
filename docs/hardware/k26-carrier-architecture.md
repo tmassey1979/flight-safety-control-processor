@@ -100,7 +100,9 @@ PL flight controller (estimation, stabilization, mixer, avoidance; ADR-0010) -->
 
 Terry wants the board to drive the motors directly, so each of the 8 channels is a full 3-phase inverter on the carrier.
 
-**Design point (assumed until Terry confirms):** up to 6S LiPo (25.2 V full), 40 A continuous / 60 A burst per motor.
+**Design point (confirmed by the sizing thread, 2026-12-22):** 6S LiPo (25.2 V full), 40 A continuous / 60 A burst per channel. Motor T-Motor MN5008 KV400 on all frames (Tarot X4/X6/X8): up to 33 A per motor at full throttle with 4 or 6 motors, 23 A with 8; hover 4 to 7 A. Totals at full throttle about 131 A (4), 197 A (6), 188 A (8). Packs: 6S 12 Ah (70 A continuous, 200 A burst), one pack for 4 or 6 motors, two for 8.
+
+**Battery connectors:** one AS150U-class anti-spark connector per 4-channel block (block A and block B), about 130 A peak each. Octo: one pack per block. Quad: one pack on block A. Hex: one pack feeds both blocks through the harness (block B carries only channels 5-6).
 
 | Item | Choice (candidate, check stock) | Why |
 |---|---|---|
@@ -130,6 +132,12 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 - Bench-mode jumper that routes ESC power from a separate current-limited bench input instead of the battery.
 - Kill-switch header in the E-stop loop, test points on every gate-buffer enable term, LEDs for armed / ESC power on / safe state.
 
+### 5.5 Safety-pilot radio receiver
+
+A safety pilot needs a radio link (sizing thread finding). Two parts:
+- **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
+- **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009).
+
 ## 6. Board-level
 
 - K26 SOM is 77 x 60 mm on two SOM240 connectors. With 8 ESC power stages onboard the carrier will be large (roughly 130 x 130 mm or more) **TBD**. Alternative worth weighing: split into a logic board (SOM + sensors) stacked over an 8-ESC power board on a board-to-board connector, which also keeps motor noise away from the IMUs and mag.
@@ -138,7 +146,6 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 
 ## 7. Questions for Terry
 
-1. Confirm the power-stage design point: up to 6S, 40 A continuous / 60 A burst per motor (sets FETs, copper, connectors).
-2. Board size and mounting pattern.
+2. Board size and mounting pattern: must fit the Tarot X4/X6/X8 centre plates (328 to 338 mm), electronics and wiring budget 1.65 kg.
 3. Keep the K26 heatsink/fan from the starter kits, or custom?
 4. Add Flux MCP as a custom connector (`https://app.flux.ai/mcp`) so I can push blocks into a Flux project, or should I produce KiCad files in the repo instead?
