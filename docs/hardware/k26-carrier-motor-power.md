@@ -48,12 +48,13 @@ J67 is the ER4: 5 V, ground, pulse. J68 is the 915 MHz backup: 5 V, ground, CRSF
 
 J65 goes to controller A, J66 to controller B. JST SH 8-pin: 1 current, 2 telemetry, 3 to 6 motor signals 4 to 1, 7 battery voltage (left open), 8 ground.
 
-| Side | Pack, switch, controller | `esc_cmd` | Motors |
+| Aircraft | Controller A (J65, `esc_cmd` 0 to 3) | Controller B (J66, `esc_cmd` 4 to 7) | Bar J212 to J213 |
 |---|---|---|---|
-| A | Pack 1, switch A, J65 | 0 to 3 | M0 to M3, top, at 45, 135, 225 and 315 degrees |
-| B | Pack 2, switch B, J66 | 4 to 7 | M4 to M7, bottom, directly below M0 to M3 |
+| 6 motors, 6 arms (first build, Terry, 2026-12-22) | Three motors | Three motors | Fitted: either pack feeds all six |
+| 8 motors, stacked | M0 to M3, top | M4 to M7, bottom | Not fitted: one pack per side |
+| 4 motors | Four motors | Not used | Not needed with one pack on input 1 |
 
-Losing one side leaves a motor on every arm. The flight-control simulation reports a normal landing in that case.
+For 6 motors, which three go on each controller is still open. The bar covers a lost pack, not a lost motor controller, which stops three motors.
 
 The order comes from a [published manual](https://docs.robofusion.net/esc/am32-4in1-esc-user-manual) that marks pin 2 as unused, so the telemetry resistors
 R435 and R436 are not fitted. **Check the real board and cable end to end before plugging in**, because that cable carries battery voltage on one pin.
@@ -69,7 +70,8 @@ MIO40. Serial data is UART0, MIO38 receive and MIO39 transmit, shifted from 1.8 
 
 | Block | As drawn |
 |---|---|
-| Battery inputs | Two XT90-S pigtails bolted to M5 pads. The board-mounted XT90 is rated only 45 A by [Amass](https://www.china-amass.net/uploads/XT90PW-M-SPEC.pdf). **One pack per side, with no shared motor bus.** Grounds are common. A copper bar across J212 and J213 can join the sides, for example to run a smaller aircraft from one pack. Leave it off on the 8-motor build. With it fitted, connect only packs at the same voltage |
+| Battery inputs | Two XT90-S pigtails bolted to M5 pads. The board-mounted XT90 is rated only 45 A by [Amass](https://www.china-amass.net/uploads/XT90PW-M-SPEC.pdf). Grounds are common. A copper bar across J212 and J213 joins the two buses after the ideal diodes |
+| Pack ideal diodes | One LM74700QDBVRQ1 and three IPT010N08NM5 per pack. Current can only leave a pack, so a shorted or lower pack does not drain the good one. The controller reacts to about 11 mV of reverse voltage in 0.75 us at most ([data sheet](https://ti.com/lit/pdf/SNOSD17)). SMCJ26CA on the pack side limits the voltage spike |
 | Monitor | One INA228 per pack, 0x40 for pack 1 and 0x44 for pack 2, each across its own 0.2 mohm shunt. **The FPGA must read both and use 0.2 mohm, was 0.1.** 100 A reads 20 mV and 2 W of the 10 W rating, full scale 205 A |
 | Switches | TPS48111LQDGXRQ1 with four IPT010N08NM5 per block, for 100 A per side (coaxial X8, estimate from the sizing work). About 1 W per MOSFET at 100 A, estimated hot. Two would have run at about 4 W each |
 | Protection | Trips only on a short: about 250 A (219 to 282 A). Retries after about 1.5 s. A lower limit could cut motors in flight |
@@ -81,7 +83,7 @@ MIO40. Serial data is UART0, MIO38 receive and MIO39 transmit, shifted from 1.8 
 ## Size estimate for pricing
 
 From part outlines, not from a layout: carrier about 130 x 115 mm, 8 layers, parts on both sides. About half of its part area is pads
-for the larger vehicle that stay empty. Without them it would be about 100 x 90 mm. Power board about 110 x 80 mm, 4 layers of 2 oz copper. 4 oz outer
+for the larger vehicle that stay empty. Without them it would be about 100 x 90 mm. Power board about 120 x 90 mm, 4 layers of 2 oz copper. 4 oz outer
 copper is not suitable because the switch driver has 0.5 mm pin spacing.
 
 ## Limits at 100 A per side
@@ -89,14 +91,19 @@ copper is not suitable because the switch driver has 0.5 mm pin spacing.
 - Layout rule: battery and output paths at least 30 mm wide, with at least two of the four 2 oz layers each for supply and return. That loses roughly 1.6 W per 40 mm of
   path at 100 A. Use solder-filled or bar-reinforced copper where it gets narrower.
 - Lugs and 8 AWG wire on every M5 pad. No thinner wire.
-- At full throttle each pack supplies about 100 A, so check the XT90-S connector rating and temperature on the bench. If one pack drops out, its
-  four motors stop and the other pack stays at about 100 A, within its 120 A rating. This holds only without the J212 to J213 bar.
+- **6 motors, estimates:** about 150 A at full throttle, so 75 A per pack and per controller. With one pack left, the FPGA caps the total at 110 A, inside the
+  120 A pack rating. The ideal diode MOSFETs then run at about 2.1 W each, or 1 W at 75 A.
+- Packs at different voltages are safe to connect, but the higher one carries all the current until they match. The FPGA should compare the two INA228 voltages
+  and refuse to arm when they differ too much. The board has no hardware block for this.
+- 8 motors without the bar: about 100 A per pack. If one drops out, its four motors stop and the other pack stays at about 100 A.
+- Check the XT90-S connector rating and temperature on the bench.
 - The trip point stays at about 250 A (219 at the lowest), at least twice the full-throttle current.
 - Not simulated: no thermal model or bench measurement yet.
 
 ## Open
 
 - TPS48111, shunts, video inductor and fuses have no footprint yet.
-- Surge clamp behaviour when a switch opens at high current is not simulated.
+- Surge clamp behaviour when a switch opens at high current is not simulated. The same goes for an ideal diode opening into a shorted pack. Bench test that
+  with a current-limited supply before relying on it.
 - Receiver pulse voltage is not stated by RadioMaster. The input accepts 3.3 V and, through 10 kohm, tolerates 5 V.
 - The 9 V supply is limited to about 1 A. Confirm the Ascent Lite's real current.

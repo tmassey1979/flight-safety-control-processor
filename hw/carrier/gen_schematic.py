@@ -535,7 +535,7 @@ R('R234','2.2k',(140,210),'V1V8_B','batt_scl'); R('R235','2.2k',(155,210),'V1V8_
 TEXT.append((275, 175, '4. MOTOR CONTROLLER CONNECTORS   MicoAir 55A AM32. Pin 7 (battery voltage) stays open. Check the cable end to end'))
 for k, ch in enumerate('AB'):
     x = 310+130*k; m = 4*k
-    add('Connector_Generic:Conn_01x08',f'J{65+k}',f'{("TOP","BOTTOM")[k]} MOTORS M{m}-M{m+3}',(x,215),{'1':f'ESC{ch}_CUR','2':f'ESC{ch}_TLM','3':f'ESC_S{m+4}','4':f'ESC_S{m+3}','5':f'ESC_S{m+2}','6':f'ESC_S{m+1}','7':NC,'8':'GND'},'Connector_JST:JST_SH_SM08B-SRSS-TB_1x08-1MP_P1.00mm_Horizontal','SM08B-SRSS-TB')
+    add('Connector_Generic:Conn_01x08',f'J{65+k}',f'CONTROLLER {ch}, esc_cmd {m}-{m+3}',(x,215),{'1':f'ESC{ch}_CUR','2':f'ESC{ch}_TLM','3':f'ESC_S{m+4}','4':f'ESC_S{m+3}','5':f'ESC_S{m+2}','6':f'ESC_S{m+1}','7':NC,'8':'GND'},'Connector_JST:JST_SH_SM08B-SRSS-TB_1x08-1MP_P1.00mm_Horizontal','SM08B-SRSS-TB')
     LATER = True; R(f'R{435+k}','1k',(x+30,215),f'ESC{ch}_TLM','esc_telem'); LATER = False   # fit only if the real controller has a telemetry output on pin 2
     R(f'R{437+k}','1k',(x+45,215),f'ESC{ch}_CUR',f'ESC{ch}_I'); C(f'C{430+k}','100nF 25V',(x+60,215),f'ESC{ch}_I'); R(f'R{439+k}','100k',(x+75,215),f'ESC{ch}_I','GND')
 TP('TP80',(550,215),'esc_telem'); R('R386','10k',(565,215),'V3V3_IO','esc_telem')   # serial idles high
@@ -594,9 +594,9 @@ SYM['carrier:IPT010N08NM5'] = custom('IPT010N08NM5', [('1','G',I)], [('9','D',P)
 SYM['Transistor_FET:CSD19537Q3'] = stock('Transistor_FET','CSD19537Q3')
 LUG = 'MountingHole:MountingHole_5.3mm_M5_Pad'
 def lug(ref, name, at, net): add('Connector_Generic:Conn_01x01', ref, name, at, {'1':net}, LUG)
-TEXT.append((20, 20, '1. BATTERY INPUTS   one XT90-S pigtail per side, M5 bolts. A copper bar J212 to J213 joins the sides, no bar keeps them separate. Joined packs must be at the same voltage'))
+TEXT.append((20, 20, '1. BATTERY INPUTS   one XT90-S pigtail per pack, M5 bolts. Copper bar J212 to J213 fitted: both packs feed all motors (4 or 6 motors). No bar: one pack per side (8 motors)'))
 lug('J201','PACK 1 +',(40,45),'VBAT_PACK1'); lug('J202','PACK 1 -',(40,60),'GND'); lug('J203','PACK 2 +',(80,45),'VBAT_PACK2'); lug('J204','PACK 2 -',(80,60),'GND')
-for k in range(2): add('Device:R_Shunt',f'R{500+k}','0.2mR 1% 10W',(110+35*k,55),{'1':f'VBAT_PACK{k+1}','4':f'VBAT_BUS{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'},'','WSLP5931L2000FEA')
+for k in range(2): add('Device:R_Shunt',f'R{500+k}','0.2mR 1% 10W',(110+35*k,55),{'1':f'VBAT_PACK{k+1}','4':f'VBAT_S{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'},'','WSLP5931L2000FEA')
 lug('J212','SIDE LINK 1',(185,45),'VBAT_BUS1'); lug('J213','SIDE LINK 2',(185,60),'VBAT_BUS2')
 for k in range(2):
     v = f'VBAT_BUS{k+1}'
@@ -612,6 +612,15 @@ for k in range(2):
     R(f'R{q[0]}','10R 1%',(x,88),f'SH{k}_P',n+'_INP'); R(f'R{q[1]}','10R 1%',(x+14,88),f'SH{k}_N',n+'_INN'); C(f'C{c[0]}','100nF 50V',(x+28,88),n+'_INP',n+'_INN')
     R(f'R{q[2]}','10R 1%',(x+42,88),f'VBAT_PACK{k+1}',n+'_VBUS'); C(f'C{c[1]}','100nF 100V',(x+56,88),n+'_VBUS',s='0805'); C(f'C{c[2]}','100nF 25V',(x+70,88),'V3V3_IO')
 SYM['Power_Management:LM74700'] = stock('Power_Management','LM74700')
+TEXT.append((600, 20, '1b. PACK IDEAL DIODES   a shorted or lower pack cannot draw current from the bus'))
+for k in range(2):
+    x = 650+105*k; v = f'VBAT_S{k+1}'; b = f'VBAT_BUS{k+1}'; n = f'PD{k+1}'
+    for i in range(3):   # three in parallel: about 2.1 W each at 110 A, hot
+        add('carrier:IPT010N08NM5',f'Q{212+3*k+i}','IPT010N08NM5ATMA1',(x,50+45*i),{'1':n+f'_G{i}','9':b,**{str(p):v for p in range(2,9)}},'Package_TO_SOT_SMD:Infineon_PG-HSOF-8-1','IPT010N08NM5ATMA1')
+        R(f'R{550+3*k+i}','2.2R',(x-30+25*i,235),n+'_GATE',n+f'_G{i}')
+    add('Power_Management:LM74700',f'U{210+k}','LM74700QDBVRQ1',(x-10,190),{'1':n+'_CAP','2':'GND','3':v,'4':b,'5':n+'_GATE','6':v},S6,'LM74700QDBVRQ1')
+    C(f'C{530+k}','1uF 25V X7R',(x+25,190),n+'_CAP',v,s='0603'); C(f'C{532+k}','100nF 100V',(x-30,270),v,s='0805'); FL(220+k,(x+30,270),v)
+    add('Device:D_TVS',f'D{220+k}','SMCJ26CA',(x,270),{'1':v,'2':'GND'},'Diode_SMD:D_SMC','SMCJ26CA-13-F')
 TEXT.append((20, 152, '3b. CARRIER SUPPLY   one fuse and one ideal diode per pack, so the computer survives the loss of one pack'))
 for k in range(2):
     x = 65+140*k; v = f'OR{k}_IN'
@@ -634,7 +643,7 @@ for k in range(4): C(f'C{509+k}','100nF 25V',(470+13*k,170),'V3V3_IO')
 for k, ch in enumerate('AB'):
     y = 230+100*k; u, r, c, d, qn, j = 201+k, 510+20*k, 520+20*k, 210+5*k, 200+5*k, 208+2*k
     n = lambda s: f'{ch}_{s}'
-    TEXT.append((20, y-25, f'{5+k}. MOTOR POWER SWITCH {ch}   ' + ('pack 1, top motors M0 to M3' if ch == 'A' else 'pack 2, bottom motors M4 to M7') + '. Trips at about 250 A only, retries after about 1.5 s. Precharge through 25 ohm'))
+    TEXT.append((20, y-25, f'{5+k}. MOTOR POWER SWITCH {ch}   ' + ('controller A, esc_cmd 0 to 3' if ch == 'A' else 'controller B, esc_cmd 4 to 7') + '. Trips at about 250 A only, retries after about 1.5 s. Precharge through 25 ohm'))
     add('carrier:TPS48111LQDGXRQ1',f'U{u}','TPS48111LQDGXRQ1',(60,y+15),{'20':n('VS'),'1':n('UV'),'3':'SW_ON','2':'PRE_ON','4':'PWR_ALERT_N','5':'PWR_ALERT_N','7':'GND','8':'GND','9':n('TMR'),'10':'GND','6':'GND','18':n('CSP'),'19':n('ISCP'),'17':n('CSN'),'12':n('BST'),'15':n('GATE'),'14':n('GATE'),'13':n('OUT'),'11':n('PG')},'','TPS48111LQDGXRQ1')
     add('Device:R_Shunt',f'R{r}','0.2mR 1% 10W',(125,y),{'1':f'VBAT_BUS{k+1}','4':n('SW'),'2':n('KP'),'3':n('CSN')},'','WSLP5931L2000FEA')
     R(f'R{r+1}','100R 1%',(160,y),n('KP'),n('CSP')); R(f'R{r+2}','2.74k 1%',(175,y),n('ISCP'),n('CSN'))
@@ -662,7 +671,7 @@ PDB_PROJ, PDB_ROOT = 'k26-power-board', uid('pdb-root')
 def build(name):
     PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name); PROJ, ROOT = (PDB_PROJ, PDB_ROOT) if name in PDB else (globals()['PROJ'], globals()['ROOT'])
     used = [k for k in SYM if k in {p[0] for p in PARTS} | {'power:GND'}]
-    o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "A2")',
+    o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "{"A1" if name in PDB else "A2"}")',
          f'(title_block (title "{TITLE[name]}") (rev "0.11 DRAFT") (comment 1 "Not reviewed, simulated or built. Designed for 6S and two 4-in-1 motor controllers.") (comment 2 "Generated by gen_schematic.py"))',
          '(lib_symbols ' + ' '.join(SYM[k] for k in used) + ')']
     seen = set(); xs = (lambda v: 215+(v-215)*1.5 if v > 215 else v) if name == 'power' else (lambda v: v)

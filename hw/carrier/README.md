@@ -35,7 +35,7 @@ PL pins are read from `docs/hardware/k26-custom-carrier-io-table.md`, so the sch
 single-pin nets and I2C address clashes, and recalculates the protection thresholds and the 3.3 V window. It does not
 replace KiCad's ERC.
 
-ERC result, 2026-12-22, with KiCad 9.0.8 on both projects: **no errors**. Remaining warnings: 835 say the KiCad 7 symbols differ from the version 9
+ERC result, 2026-12-22, with KiCad 9.0.8 on both projects: **no errors**. Remaining warnings: 841 say the KiCad 7 symbols differ from the version 9
 libraries, 9 are K26 pins with a planned signal and nothing connected yet, and one footprint was renamed in KiCad 9 (U27). KiCad 7 has no command-line
 ERC. With version 8 or newer:
 

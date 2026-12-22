@@ -82,12 +82,18 @@ for k,c in enumerate('AB'): exp[f'J{65+k}']={'1':f'ESC{c}_CUR','2':f'ESC{c}_TLM'
 for k in range(8): ok(('R%d'%(412+k),'1') in nets[f'ESC_S{k+1}'] and pin[('R%d'%(412+k),'2')]=='GND',f'pull-down on ESC_S{k+1}'); ok((f'R{370+k}','1') in nets[f'esc_cmd[{k}]'],f'pull-down on esc_cmd[{k}]')
 ok(('R378','1') in nets['esc_refresh'],'esc_refresh pull-down')
 for n in ('esc_cmd[0]','ESC_S1'): ok(not any(r.startswith('U') and r!='U100' for r,_ in nets[n]),f'{n} bypasses the gate')
-def shunt(k): return {'1':f'VBAT_PACK{k+1}','4':f'VBAT_BUS{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'}
+def shunt(k): return {'1':f'VBAT_PACK{k+1}','4':f'VBAT_S{k+1}','2':f'SH{k}_P','3':f'SH{k}_N'}
 pexp={'J200':stk,'R500':shunt(0),'R501':shunt(1),'U203':{'10':'P2_INP','9':'P2_INN','8':'P2_VBUS','1':'V3V3_IO',**gnd(2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},'U200':{'10':'P1_INP','9':'P1_INN','8':'P1_VBUS',**gnd(1,2,7),'6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n'},
  'J206':{'1':'LOOP_SRC','2':'LOOP_MID','3':'ARMED_J','4':'ARM_MID'},'J207':{'1':'LOOP_MID','2':'LOOP_IN','3':'ARM_MID','4':'ARM_EN'},'J205':{'1':'LOGIC_OR','2':'GND'},'F200':{'1':'VBAT_PACK1','2':'OR0_IN'},'F201':{'1':'VBAT_PACK2','2':'OR1_IN'},'J201':{'1':'VBAT_PACK1'},'J203':{'1':'VBAT_PACK2'},'J212':{'1':'VBAT_BUS1'},'J213':{'1':'VBAT_BUS2'},
  **{f'U{204+k}':{'1':f'OR{k}_CAP','2':'GND','3':f'OR{k}_IN','4':'LOGIC_OR','5':f'OR{k}_G','6':f'OR{k}_IN'} for k in(0,1)},**{f'Q{210+k}':{'1':f'OR{k}_IN','4':f'OR{k}_G','5':'LOGIC_OR'} for k in(0,1)}}
+for k in(0,1):
+    v,b,d=f'VBAT_S{k+1}',f'VBAT_BUS{k+1}',f'PD{k+1}'
+    pexp[f'U{210+k}']={'1':d+'_CAP','2':'GND','3':v,'4':b,'5':d+'_GATE','6':v}
+    for i in range(3): pexp[f'Q{212+3*k+i}']={'1':f'{d}_G{i}','9':b,**{str(j):v for j in range(2,9)}}; pexp[f'R{550+3*k+i}']={'1':d+'_GATE','2':f'{d}_G{i}'}
+    # Only the ideal diode may connect the pack side to the bus
+    ok({r for r,_ in pnets[v]}&{r for r,_ in pnets[b]}=={f'U{210+k}',*(f'Q{212+3*k+i}' for i in range(3))},f'pack {k+1} reaches the bus around its ideal diode')
 part2=collections.defaultdict(set)
-for (r,p),n in ppin.items(): part2[r]|={x for x in(1,2) if n in(f'VBAT_PACK{x}',f'VBAT_BUS{x}')}
+for (r,p),n in ppin.items(): part2[r]|={x for x in(1,2) if n in(f'VBAT_PACK{x}',f'VBAT_S{x}',f'VBAT_BUS{x}')}
 ok(all(len(v)<2 for v in part2.values()),'a part joins the two battery sides')
 for k,c in enumerate('AB'):
     q=lambda x:f'{c}_{x}'
@@ -102,6 +108,7 @@ for n,q in pnets.items(): ok(len(q)>1 or n.startswith('unconnected'),f'power boa
 print('motor power trip %.0f A (%.0f to %.0f), undervoltage on %.2f V off %.2f V'%(*((i*1e-6*(2740+464))/2e-4 for i in(15.6,13.7,17.6)),1.18*6.76,1.11*6.76))
 for a in (70,100):
     fet=(a/4)**2*1.05e-3*1.5; print('power board at %d A a side: %.2f W per MOSFET (x4), pack shunt and switch shunt %.1f W each of 10 W'%(a,fet,a*a*2e-4))   # 1.05 mohm maximum, x1.5 when hot
+for a in (75,100,110): print('pack ideal diode at %d A: %.2f W per MOSFET (x3)'%(a,(a/3)**2*1.05e-3*1.5))
 print('pack shunt at 100 A: 20.0 mV, full scale 40.96 mV = 205 A'); print('video %.2f V, %.0f kHz'%(1.2*(1+453/69.8),1.2*(1+453/69.8)*2500/75))
 import pathlib
 for r,ps in exp.items():

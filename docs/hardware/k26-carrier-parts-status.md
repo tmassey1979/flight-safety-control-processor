@@ -81,6 +81,7 @@ No better-stocked part that fits was found for the first four rows.
 | SN74LVC1G123DCUR | DigiKey 7,155 in the DCT package. The DCU package used here was not read |
 | TPS48111LQDGXRQ1 | Active. Mouser 4,433, Arrow 0, 26 week lead time |
 | IPT010N08NM5ATMA1 | Active. DigiKey 1,276. Chosen because IAUT300N08S5N012 had 25 at Mouser |
+| SMCJ26CA-13-F | Active. Listed at DigiKey, Mouser, LCSC and TME, stock count not read |
 | WSLP5931L2000FEA | Active. DigiKey 2,646 |
 | LM5164DDAT | DigiKey 3,296 (October copy). LMR36520 and the LM5164DDAR reel version were out of stock |
 | LTC6993 timers | Rejected: active, but no stock at DigiKey |
