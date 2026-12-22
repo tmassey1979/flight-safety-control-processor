@@ -86,7 +86,7 @@ use={'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_p
 for (c,p),n in tab.items():
     if n in('obst_pod_en[2]','obst_pod_en[5]'): ok(pin.get((f'J{int(c)+1}',p),'unconnected').startswith('unconnected'),f'{n} should be open')
 tab={k:use.get(n,n) for k,n in tab.items() if n not in('obst_pod_en[2]','obst_pod_en[5]')}
-ok(len(tab)==102,f'pin table {len(tab)}')
+ok(len(tab)==104,f'pin table {len(tab)}')
 # 1.8 V banks: a port listed in bank 64 must be on an HPC pin, bank 65 on HPB, everything else on HD pins
 import csv
 sig={(r['connector'][-1],r['pin']):r['signal'] for r in csv.DictReader(open(pathlib.Path(__file__).resolve().parent/'som240_pins.csv'))}
@@ -100,9 +100,9 @@ for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
 sens=re.compile(r'(imu|air|gnss|mag|batt)_')
-offsheet={'EFUSE_SHDN_N','rc_tx'}|{n for n in tab.values() if not sens.match(n)}
+offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
 hpnet=re.compile(r'(imu_c|flow|obst|batt)_')
-offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx','disc_in[0]','disc_in[1]')}
+offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_|rc_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx','disc_in[0]','disc_in[1]')}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}

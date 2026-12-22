@@ -172,7 +172,7 @@ def pin_table():
     t = (HERE/'../../docs/hardware/k26-custom-carrier-io-table.md').read_text(); d = {}
     for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| (SOM240_\d)_([A-D])(\d+) \|', t, re.M): d[(m[2], f'{m[3]}{int(m[4]):02d}')] = m[1]
     return d
-PL = pin_table(); assert len(PL) == 104
+PL = pin_table(); assert len(PL) == 106
 # The pods are two daisy chains, so four of the table's six pod enables are used: feed power and chain enable per bus.
 POD_EN = {'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_pod_en[2]':None,
           'obst_pod_en[3]':'obst_b_pwr_en','obst_pod_en[4]':'obst_b_chain_en','obst_pod_en[5]':None}
@@ -467,7 +467,7 @@ add('Connector_Generic:Conn_02x20_Odd_Even','J60','POWER BOARD',(350,80),{str(i)
 for k in range(9): R(f'R{370+k}','10k',(320+13*k,140),'esc_refresh' if k == 8 else f'esc_cmd[{k}]','GND')
 R('R379','1k',(445,140),'ARM_STAT','disc_in[0]'); R('R380','10k',(458,140),'ARM_STAT','GND'); R('R381','1k',(471,140),'ESTOP_STAT','disc_in[1]'); R('R382','10k',(484,140),'ESTOP_STAT','GND')
 TP('TP80',(500,140),'ESC_TLM')
-TEXT.append((310, 200, '5. SAFETY PILOT RECEIVER   CRSF serial. FPGA pins rc_rx and rc_tx are requested, not assigned yet'))
+TEXT.append((310, 200, '5. SAFETY PILOT RECEIVER   CRSF serial, 3.3 V, banks 45 and 43'))
 add('Connector_Generic:Conn_01x04','J64','RC RECEIVER',(350,225),{'1':'V5_AUX','2':'GND','3':'RC_RX_J','4':'RC_TX_J'},'Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal','SM04B-GHS-TB')
 R('R383','330R',(380,225),'RC_RX_J','rc_rx'); R('R384','330R',(393,225),'rc_tx','RC_TX_J'); R('R385','100k',(406,225),'V3V3_IO','rc_rx'); C('C390','1uF 16V',(419,225),'V5_AUX',s='0603')
 for k, n in enumerate(('RX','TX')): add('Device:D_TVS',f'D{53+k}','PESD5V0S1BB',(440+25*k,225),{'1':f'RC_{n}_J','2':'GND'},'Diode_SMD:D_SOD-523','PESD5V0S1BB')

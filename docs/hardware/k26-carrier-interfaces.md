@@ -12,7 +12,7 @@ Supports [k26-lane-board.md](k26-lane-board.md), section 1a: build the small unc
 | BMS | ISO1452DWR, isolated full-duplex RS-485. For a two-wire BMS, join Y to A and Z to B in the cable |
 | Isolated supplies | One UCC12050DVER per port, so a fault on one cable stays there. 5 V for CAN, 3.3 V for RS-485 |
 | Power board connector | J60, 2x20 pins, see below |
-| Safety pilot receiver | J64: 5 V, ground, RX, TX. FPGA pins `rc_rx` and `rc_tx` are requested, not assigned |
+| Safety pilot receiver | J64: 5 V, ground, RX, TX, to `rc_rx` (bank 45) and `rc_tx` (bank 43) |
 | Lane number | Resistors set lane 1 (001). `lane_id[2:0]` uses 001, 010 and 100, and an open wire reads 1, so one broken wire never reads as another lane |
 
 J60: pins 1-2 5 V, 3-4 3.3 V, 5 to 19 (odd) `esc_cmd[0..7]`, 21 `esc_refresh`, 23 `PWRGD_PL`, 25 arm status, 27 emergency stop status,
