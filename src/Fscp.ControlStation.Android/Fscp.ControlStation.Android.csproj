@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Fscp.ControlStation.Droid</RootNamespace>
+    <!-- Same id as the earlier MAUI app, so a phone never holds both. -->
+    <ApplicationId>org.fscp.controlstation</ApplicationId>
+    <ApplicationTitle>FSCP Control Station</ApplicationTitle>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <!-- Without this a debug APK installed by hand has no app code in it and closes at once. -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Android" Version="12.2.2" />
+    <!-- Phone sensors, GPS and battery only; no MAUI screens. -->
+    <PackageReference Include="Microsoft.Maui.Essentials" Version="10.0.110" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Fscp.ControlStation.UI/Fscp.ControlStation.UI.csproj" />
+  </ItemGroup>
+</Project>

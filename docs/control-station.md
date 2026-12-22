@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The MAUI application is a read-only engineering workstation for offline FSCP architecture research. It consumes immutable frames from a local deterministic C# simulator. It is not connected to a physical aircraft.
+The control station app (Avalonia, one set of screens for phone, desktop and Raspberry Pi; ADR 0014) is a read-only engineering workstation for offline FSCP architecture research. It consumes immutable frames from a local deterministic C# simulator. It is not connected to a physical aircraft.
 
 ## Shared simulation clock
 
@@ -15,10 +15,10 @@ The simulator advances on a fixed 250 ms logical step. Each step generates deter
 3. Freshness and missing-source classification.
 4. Overall sensor-fabric validity.
 5. Abstract fail-closed governor decision with supervisor and deadline checks.
-6. Read-only immutable frame delivered to MAUI.
+6. Read-only immutable frame delivered to the screens.
 7. Bounded in-memory session recording, frame replay and local JSON export.
 
-The C# implementation mirrors the documented Python architecture contracts for cross-platform MAUI execution. It does not embed the Python runtime. Cross-language golden-vector parity tests are a planned verification task.
+The C# implementation mirrors the documented Python architecture contracts for cross-platform execution in the app. It does not embed the Python runtime. Cross-language golden-vector parity tests are a planned verification task.
 
 ## Fault injection
 

@@ -42,7 +42,7 @@ The roadmap separates the **end-state FSCP product architecture** from the **K26
 - [ ] Add operator-input fault scenarios: stuck, malformed, stale, and implausible/rate-anomalous requests.
 - [ ] Add explicit simulated stability/control partition interface and timing/resource workload (no aircraft control laws).
 - [ ] Add cross-language golden-vector tests comparing Python and C# model outputs.
-- [ ] Build and run the MAUI app on Android and Windows; capture build and runtime evidence.
+- [ ] Build and run the control station app on Android, Windows and Raspberry Pi; capture build and runtime evidence.
 - [x] Test shared-bank contention, bank partitioning, link contention, queue overflow, and critical/background lane isolation.
 - [x] Add a common normalized workload fixture for centralized, distributed, and hybrid candidate topologies.
 - [ ] Add common-time snapshot consistency and explicit cross-source disagreement scenarios.
