@@ -128,7 +128,7 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Hex (6) | 1-4 and 5-6 | 7-8 |
 | Octo / coaxial X8 (8) | 1-8 | none |
 
-**First build: 8 motors** (Terry, 2026-12-22). 4 and 6 stay supported by population.
+**First build: 8 motors** (Terry, 2026-12-22), changed the same day to **coaxial X8 (top and bottom motors on 4 arms)**. 4 and 6 stay supported. Estimated full throttle about 25 A per motor with 17 in props, so about **100 A per 4-motor controller and battery side**; the power board's switches, shunts, copper and trip setting must be checked at 100 A per side. Proposed split (pending FPGA-thread simulation, motor numbering on hold): 4 top motors on ESC A, 4 bottom motors on ESC B, so losing one ESC or pack leaves a motor on every arm.
 
 - An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
 - The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks, over one shared AM32 serial telemetry line (`esc_telem`, pin requested on bank 43; one-way gate buffers block bidirectional DShot replies), that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
