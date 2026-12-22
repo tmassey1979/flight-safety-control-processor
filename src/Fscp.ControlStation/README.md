@@ -11,7 +11,12 @@
 - Recorded simulation frames with source and queue telemetry, scenario state and SHA-256-derived frame fingerprints.
 - Frame-by-frame replay and local JSON session export.
 - Projected wireframe 3D vehicle visualization driven by the same recorded attitude frame.
-- Six original engineering views plus the 3D view.
+- CHIP tab: live cycle-accurate emulator of the FSCP FPGA fabric (`src/Fscp.ChipEmulator`, checked cycle for cycle against `hw/rtl/fscp_core.sv` by `hw/run_sims.sh`). It shows governor decisions and reasons, boundary records, per-source validity, supervisor latches and the AXI register map, with fault buttons and a chip power cycle. It runs time-scaled at 100 µs per clock.
+- Six original engineering views plus the 3D view and the CHIP tab.
+
+## Android launch fixes
+
+The app needs an AppCompat theme (`Maui.MainTheme.NoActionBar` in `MainActivity`), and the CI debug APK must embed its assemblies (`-p:EmbedAssembliesIntoApk=true`). Without these it closes as soon as it opens. The app's target frameworks are narrowed in CI with `-p:FscpAppTargetFrameworks=...` so referenced libraries keep their own target.
 
 ## Model relationship
 

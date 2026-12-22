@@ -36,4 +36,22 @@ run_tb tb_fscp_core_stress +SEED=1 +OPS=3000
 for seed in 2 3 4 5; do
   "$BUILD/obj_tb_fscp_core_stress/Vtb_fscp_core_stress" +SEED=$seed +OPS=3000
 done
+
+# ---- C# chip emulator vs RTL: identical random traces, every cycle compared ----
+echo "== chip emulator equivalence (src/Fscp.ChipEmulator vs fscp_core RTL)"
+command -v dotnet >/dev/null || { echo "dotnet SDK not found: needed for the chip emulator check"; exit 1; }
+dotnet build src/Fscp.ChipEmulator.TraceRunner -c Release -v q -nologo >/dev/null
+run_tb tb_fscp_core_trace +TRACE=/dev/null +OUT=/dev/null >/dev/null
+for seed in 1 2 3 4 5; do
+  python3 -I hw/scripts/gen_core_trace.py "$BUILD/trace$seed.txt" --seed "$seed" --cycles 30000 >/dev/null
+  "$BUILD/obj_tb_fscp_core_trace/Vtb_fscp_core_trace" +TRACE="$BUILD/trace$seed.txt" +OUT="$BUILD/trace$seed.rtl" >/dev/null
+  dotnet src/Fscp.ChipEmulator.TraceRunner/bin/Release/net10.0/Fscp.ChipEmulator.TraceRunner.dll \
+    "$BUILD/trace$seed.txt" "$BUILD/trace$seed.emu" >/dev/null
+  if ! cmp -s "$BUILD/trace$seed.rtl" "$BUILD/trace$seed.emu" || [ ! -s "$BUILD/trace$seed.rtl" ]; then
+    echo "FAIL emulator/RTL mismatch, seed $seed:"; diff "$BUILD/trace$seed.rtl" "$BUILD/trace$seed.emu" | head -20; exit 1
+  fi
+  echo "PASS emulator matches RTL on every cycle (seed $seed, $(wc -l < "$BUILD/trace$seed.rtl") cycles)"
+done
+FSCP_GOVERNOR_VECTORS="$PWD/$BUILD/governor_golden.txt" dotnet test src/Fscp.ChipEmulator.Tests -v q -nologo
+
 echo "== all hardware testbenches passed"
