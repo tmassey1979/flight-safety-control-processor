@@ -6,7 +6,12 @@ namespace Fscp.ControlStation.Services;
 public sealed record DeviceReading(
     double? RollDegrees, double? PitchDegrees, double? HeadingDegrees, DateTimeOffset? OrientationAt,
     double? GpsAltitudeMeters, double? GroundSpeedMetersPerSecond, DateTimeOffset? LocationAt,
-    double? PressureAltitudeMeters, double? BatteryPercent, string Status);
+    double? PressureAltitudeMeters, double? BatteryPercent, string Status)
+{
+    /// <summary>Where the device is, in degrees. Used to choose the ground data to download; not recorded or exported.</summary>
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+}
 
 /// <summary>The host device's own sensors. Only the phone has them; other devices use <see cref="NoDeviceSensors"/>.</summary>
 public interface IDeviceSensors

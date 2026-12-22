@@ -12,7 +12,7 @@ public sealed class PhoneSensorService : IDeviceSensors
 {
     private const double SeaLevelHectopascals = 1013.25;
     private readonly object _gate = new();
-    private double? _roll, _pitch, _heading, _gpsAltitude, _speed, _pressureAltitude;
+    private double? _roll, _pitch, _heading, _gpsAltitude, _speed, _pressureAltitude, _latitude, _longitude;
     private DateTimeOffset? _orientationAt, _locationAt;
     private string _status = "Phone sensors not started";
     private bool _started;
@@ -44,7 +44,7 @@ public sealed class PhoneSensorService : IDeviceSensors
                     // Battery info unavailable on this platform.
                 }
                 return new DeviceReading(_roll, _pitch, _heading, _orientationAt, _gpsAltitude, _speed, _locationAt,
-                    _pressureAltitude, battery, _status);
+                    _pressureAltitude, battery, _status) { Latitude = _latitude, Longitude = _longitude };
             }
         }
     }
@@ -117,6 +117,7 @@ public sealed class PhoneSensorService : IDeviceSensors
         {
             if (location.Altitude is { } altitude) _gpsAltitude = altitude;
             _speed = location.Speed is { } speed && speed >= 0 ? speed : 0;
+            _latitude = location.Latitude; _longitude = location.Longitude;
             _locationAt = DateTimeOffset.UtcNow;
         }
     }

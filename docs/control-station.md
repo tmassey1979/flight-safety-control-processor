@@ -39,6 +39,7 @@ Fault injection affects model inputs and abstract status only. It cannot change 
 - Propulsion: synthetic feedback-only values.
 - Compute: illustrative, explicitly non-hardware utilization status.
 - Chip: live cycle-accurate emulator of the `fscp_core` FPGA fabric (`src/Fscp.ChipEmulator`, checked cycle for cycle against the RTL by `hw/run_sims.sh`). Shows the governor decision and reason, boundary records, per-source validity and queues, supervisor latches, and the AXI4-Lite register map. Fault buttons drop IMU samples, corrupt GNSS integrity, hold the queue drain, stop the heartbeat, and push unknown-source samples. A power cycle clears latched faults. The chip runs time-scaled (100 µs per clock).
+- Ground: USGS ground heights for a flying area, kept for use with no signal (ADR 0015).
 - Mission: read-only example route.
 - Recorder: recent events, deterministic frame replay and local JSON export.
 
@@ -52,4 +53,4 @@ Every frame contains a logical timestamp, sensor queue/validity state, abstract 
 - No aircraft dynamics, aerodynamic model, flight envelope, flight-control law, motor allocation, ESC protocol or actuator output is implemented.
 - Synthetic values and software timing are not hardware timing or flight-safety evidence.
 - The 3D view is a schematic wireframe, not a dimensionally accurate vehicle or physics model.
-- The application has no hardware, network, radio or aircraft connection.
+- The application has no hardware, radio or aircraft connection. Its only network use is the ground data download on the Ground tab.

@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.VisualTree;
 using Fscp.ControlStation.Services;
 using Fscp.FlightLimits;
+using Fscp.Terrain;
 
 namespace Fscp.ControlStation.Views;
 
@@ -20,11 +21,12 @@ public sealed class MainView : UserControl
     private readonly List<(Control View, Action Dismiss)> _overlays = [];
     private TopLevel? _top;
 
-    public MainView(SimulationTelemetryService telemetry, ChipEmulatorService chip, AltitudeLimitStore limits)
+    public MainView(SimulationTelemetryService telemetry, ChipEmulatorService chip, AltitudeLimitStore limits, TerrainStore terrain)
     {
         Background = Ui.PageFill; Foreground = Ui.Primary;
         AddTab("FLIGHT", new FlightDeckPage(telemetry, limits));
         AddTab("WAIVER", new WaiverPage(limits));
+        AddTab("GROUND", new GroundPage(terrain, limits, App.Device.Sensors, new UsgsElevation(new HttpClient())));
         AddTab("3D VIEW", new Aircraft3DPage(telemetry));
         AddTab("SENSORS", new SensorsPage(telemetry));
         AddTab("PROPULSION", new PropulsionPage(telemetry));
