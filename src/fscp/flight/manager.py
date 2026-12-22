@@ -85,6 +85,7 @@ class Envelope:
     cruise_speed: float = 5.0           # m/s, mission and return legs
     max_flight_time: float = 1800.0     # s; a waiver must stay valid this long past arming
     terrain_lookahead: float = 10.0     # s of horizontal travel the terrain ceiling looks ahead
+    single_pack_current_a: float = 110.0  # total battery current limit with one pack left (10 Ah pack: 120 A cont.)
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,8 @@ class FlightManager:
         self.terrain: TerrainMap | None = None
         self.terrain_status = "absent"                 # absent / loaded / refused:<reason>
         self.return_slow = False
+        self.t_cap = vehicle.t_max           # per-motor thrust cap (lowered on single-pack operation)
+        self.packs_ok = 2
 
     # ------------------------------------------------------------------ commands
     def link_up(self, link: int) -> bool:
@@ -369,6 +372,36 @@ class FlightManager:
                     self._set_mode(Mode.FLY, "pilot_takeover")
         self.pending.clear()
 
+    def report_battery_packs(self, packs_ok: int) -> None:
+        """Battery packs still connected (from the INA228 monitors). With one pack left, cap total
+        current at single_pack_current_a and LAND (owner's first build: two 6S 10 Ah packs)."""
+        if packs_ok >= self.packs_ok:
+            return
+        self.packs_ok = packs_ok
+        frac = self._single_pack_cap()
+        self._event(f"battery pack lost ({packs_ok} left): thrust capped at {frac:.0%} "
+                    f"for {self.env.single_pack_current_a:.0f} A total")
+        self._rebuild_mixer()
+        if self.mode in (Mode.FLY, Mode.HOLD_LEVEL, Mode.MISSION, Mode.RETURN):
+            self._set_mode(Mode.LAND, "battery_pack_lost")
+
+    def _single_pack_cap(self) -> float:
+        """Per-motor thrust fraction so that all running motors at the cap draw the limit."""
+        n = max(1, self.motor_count - len(self.disabled))
+        frac = min(1.0, (self.env.single_pack_current_a / (n * self.vp.motor_current_full_a)) ** (2.0 / 3.0))
+        self.t_cap = self.vp.t_max * frac
+        return frac
+
+    def _rebuild_mixer(self) -> bool:
+        if self.packs_ok < 2:
+            self._single_pack_cap()
+        try:
+            self.mixer = Mixer(self.mixer.layout, self.vp.arm, self.vp.k_m, self.t_cap,
+                               self.motor_count, self.disabled, eff=self._eff_now())
+            return True
+        except LayoutError:
+            return False
+
     def _eff_now(self):
         """Configured efficiencies, with a coaxial lower rotor back to 1.0 once the rotor above
         it has stopped (it is no longer in that wake)."""
@@ -385,11 +418,9 @@ class FlightManager:
         if self.mixer is None:
             return
         self.disabled = self.disabled | {index}
-        try:
-            self.mixer = Mixer(self.mixer.layout, self.vp.arm, self.vp.k_m, self.vp.t_max,
-                               self.motor_count, self.disabled, eff=self._eff_now())
+        if self._rebuild_mixer():
             self._event(f"motor {index} failed: mixer reconfigured")
-        except LayoutError:
+        else:
             self._event(f"motor {index} failed: layout cannot reconfigure (S-011 limit)")
         if self.mode in (Mode.FLY, Mode.HOLD_LEVEL, Mode.MISSION, Mode.RETURN):
             self._set_mode(Mode.LAND, f"motor_{index}_failed")

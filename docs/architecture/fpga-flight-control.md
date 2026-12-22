@@ -101,6 +101,12 @@ Final sizing values (8.5 kg, 0.410 m) and a check of the proposed wiring: the to
 
 The top/bottom wiring split is the right one: no single ESC or battery failure removes a whole arm. Surviving a whole-arm loss (a broken arm) is not claimed. The lower-rotor ratio must be measured on a thrust stand. The RTL mixer tables will fold `eff` in, and the efficiency switch on top-motor loss, when they are regenerated (not done yet).
 
+**One battery pack lost** (from the schematic and sizing threads). Each 10 Ah pack is rated for 120 A continuous, and full throttle on one pack could ask for about 200 A. When the INA228 monitors report a single pack, the PL:
+- caps each motor's thrust so that every running motor at the cap draws `single_pack_current_a` (110 A). The current model is 25 A per motor at full thrust, scaling as (thrust fraction)^1.5, which gives a 67 % cap with 8 motors. The cap is recomputed after a motor loss.
+- goes to LAND with reason `battery_pack_lost`.
+
+Simulated: the vehicle lands at a peak of about 58 A and 1 deg of tilt. With one pack and one motor lost, it lands at a peak of about 60 A, touching down at about 1.9 m/s. The current figures are the sizing thread's estimates.
+
 The flat 8-arm preset (`FIRST_BUILD_8`) was updated for the printed frame: 8.9 kg, 0.529 m, inertia estimated from the frame files. Losing any one motor gives about 1 deg of tilt.
 
 **No radar pods on the first flights.** `obstacle_sensors_fitted = False` is a deliberate configuration. Arming logs "NO OBSTACLE SENSORS FITTED", and every status carries the flag, so the app can show it. The obstacle limiter is then off, with no 1 m/s blind cap. If the pods are fitted but go silent, that is still a fault: the 1 m/s cap applies. F-014 applies again once the pods are fitted. Motor speed may have to come back over bidirectional DShot on the `esc_cmd` wires, because the 4-in-1 boards list no telemetry pad. The carrier thread is handling the gate for that.

@@ -780,3 +780,44 @@ class CoaxFirstBuildTests(unittest.TestCase):
         self.assertAlmostEqual(sum(m.spin * 0.018 * t for m, t in zip(mx.motors, real)), 0.1, places=6)
         with self.assertRaises(LayoutError):
             Mixer(Layout.COAX_X8, 0.4, 0.018, 29.4, 8, eff=(1.0,) * 7)
+
+
+class SinglePackTests(unittest.TestCase):
+    """Schematic/sizing threads: with one 10 Ah pack left (120 A continuous), cap total battery
+    current at 110 A and LAND."""
+    def _fly(self, extra=frozenset()):
+        p = FIRST_BUILD_COAX
+        peak = [0.0]
+
+        def script(t, m, v, s):
+            goto((10.0, 0.0, -8.0))(t, m, v, s)
+            if abs(t - 6.0) < DT / 2:
+                m.report_battery_packs(1)
+                if extra:
+                    v.failed = frozenset(extra)
+                    for i in extra:
+                        m.report_motor_failure(i)
+            if t > 6.2:
+                amps = sum(p.motor_current_full_a * (max(c, 0.0) / p.t_max) ** 1.5
+                           for i, c in enumerate(v.s.thrusts) if i not in v.failed)
+                peak[0] = max(peak[0], amps)
+        m, v, s, r = fly(25.0, script, params=p)
+        return m, v, r, peak[0]
+
+    def test_one_pack_lands_under_the_current_limit(self):
+        m, v, r, amps = self._fly()
+        self.assertTrue(any("battery_pack_lost" in e for e in m.events))
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertLess(amps, 110.0)
+        self.assertLess(max(tilt_deg(x.q) for x in r.samples if x.t > 6.0), 5.0)
+
+    def test_one_pack_and_one_motor_still_lands_under_the_limit(self):
+        m, v, r, amps = self._fly({0})
+        self.assertEqual(r.status.mode, Mode.DISARMED)
+        self.assertLess(amps, 110.0)
+
+    def test_cap_math(self):
+        m, v, s = new_flight(FIRST_BUILD_COAX)
+        m.report_battery_packs(1)
+        # 8 motors x 25 A x f^1.5 = 110 A  ->  f = 0.671
+        self.assertAlmostEqual(m.t_cap / FIRST_BUILD_COAX.t_max, (110.0 / 200.0) ** (2 / 3), places=6)

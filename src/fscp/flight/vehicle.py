@@ -31,6 +31,8 @@ class VehicleParams:
     thrust_eff: tuple | None = None
     # What the flight controller is configured to believe for thrust_eff (mixer table input).
     eff_config: tuple | None = None
+    # Battery current per motor at full commanded thrust, A (current ~ (thrust fraction)^1.5).
+    motor_current_full_a: float = 25.0
 
 
 @dataclass
