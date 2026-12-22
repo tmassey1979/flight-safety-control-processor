@@ -121,6 +121,8 @@ Terry wants the board to drive the motors directly, so each of the 8 channels is
 | Hex (6) | 1-4 and 5-6 | 7-8 |
 | Octo / coaxial X8 (8) | 1-8 | none |
 
+**First build: 8 motors** (Terry, 2026-12-22). 4 and 6 stay supported by population.
+
 - An unpopulated channel has no ESC MCU, so its gated DShot line goes nowhere and its pull-down keeps it low. Nothing else changes.
 - The FPGA's validated layout register (FSCP-F-011) states motor count and geometry; the PL also checks, over one shared AM32 serial telemetry line (`esc_telem`, pin requested on bank 43; one-way gate buffers block bidirectional DShot replies), that ESC telemetry arrives from exactly those channels, and refuses to arm if a configured channel is silent or an unconfigured one answers.
 - Unpopulated block B means the quad build also leaves out block B's battery connector and copper load, so it can use a lighter pack and harness.
@@ -138,6 +140,20 @@ A safety pilot needs a radio link (sizing thread finding). Two parts:
 - **RC input to the PL**: CRSF/ExpressLRS receiver on a UART (`rc_rx`, plus optional `rc_tx` for telemetry), read by the PL flight controller as pilot requests through the governor (FSCP-SYS-009, F-013). Pins requested from the FPGA thread (bank 45's last free pin and a bank 43 spare).
 - **Hardware RC kill**: a second, independent receiver channel drives a PWM-to-switch stage in the emergency-cut loop (5.2), so the safety pilot can cut motor power with no FPGA or software involved (FSCP-S-009). **Open, on a decision card to Terry:** what a lost kill-receiver signal does in flight. Drawn default: only an actively received kill command opens the loop in flight; arming requires a healthy receiver.
 - Pins: `rc_rx` SOM240_1_B22 (D11, bank 45), `rc_tx` SOM240_2_B49 (AB11, bank 43).
+
+### 5.6 Pilot radio and video link (Terry, 2026-12-22)
+
+| Function | Pick (stock and power to confirm by the sizing/pricing thread) | Board interface |
+|---|---|---|
+| Pilot radio | ExpressLRS 2.4 GHz: RadioMaster Boxer transmitter, RadioMaster RP3 V2 receiver (CRSF) | `rc_rx`/`rc_tx` to the PL (5.5), 5 V |
+| Hardware kill receiver | separate small ExpressLRS receiver with PWM output, bound to the same transmitter | PWM into the kill stage (5.5); own receiver, shared transmitter |
+| Video | Walksnail Avatar HD 5.8 GHz digital air unit + camera, ground receiver/goggles with HDMI out | switched, filtered supply + one OSD serial line |
+
+- **Video is self-contained and non-critical.** It is not brought into the K26 video path, so flight never depends on it. A camera into the K26 (MIPI on bank 66/GTH and the K26 EV video codec) stays a later option for recording or vision.
+- **Flight-data overlay from the A53, not the PL:** the A53 (non-critical, already holds telemetry) drives the air unit's MSP DisplayPort OSD over a PS MIO UART (MIO 38-43 are free). No PL pins used.
+- **Power:** a load-switched, LC-filtered battery-voltage output, fused at about 2 A, on a locking connector, with the enable on an A53 GPIO. If the chosen air unit does not accept 6S, fit the optional 12 V buck footprint. Budget about 10 W.
+- **RF separation:** 5.8 GHz video, 2.4 GHz control, GNSS at 1.2/1.5 GHz, radar at 60 GHz. Mount the video antenna low or at the rear, at least 20 cm from the GNSS antennas (which go on top), and keep the video unit's cable away from the GNSS front ends.
+- Regulatory: FCC added new foreign-made drone parts, including data/communication links, to its Covered List in Dec 2025. Models authorized before then can still be sold, so buy current, already-authorized models.
 
 ## 6. Board-level
 
