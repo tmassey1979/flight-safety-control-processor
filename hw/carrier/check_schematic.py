@@ -51,12 +51,26 @@ exp|={'U50':{'10':'BATT_INP','9':'BATT_INN','8':'BATT_VBUS',**gnd(1,2,7),'6':'V3
 # Obstacle chains, connector order from k26-carrier-obstacle-sensing.md
 for b,c in enumerate('ab'):
     C=c.upper(); u=40+4*b
-    exp[f'U{u}']={'1':f'obst_can_{c}_tx','2':'GND','3':'V5_AUX','4':f'obst_can_{c}_rx','5':f'V1V8_{C}','6':f'OBST_{C}_L','7':f'OBST_{C}_H','8':f'obst_can_{c}_stby'}
+    exp[f'U{u}']={'1':f'OBST_{C}_TXD','2':'GND','3':'V5_AUX','4':f'obst_can_{c}_rx','5':f'V1V8_{C}','6':f'OBST_{C}_L','7':f'OBST_{C}_H','8':f'obst_can_{c}_stby'}
     exp[f'U{u+1}']={'1':f'OBST_{C}_DVDT','2':f'obst_{c}_pwr_en','3':'V5_BUCK','4':'V5_BUCK','5':f'V5_OBST_{C}','6':'PWR_ALERT_N','7':f'OBST_{C}_ILM','8':'GND','9':'GND'}
     exp[f'U{u+2}']={'1':f'V1V8_{C}','2':'GND','3':f'obst_{c}_chain_en','4':f'OBST_{C}_EN_B','5':f'V1V8_{C}','6':'V3V3_IO'}
     exp[f'J{20+b}']={'1':f'V5_OBST_{C}','2':f'OBST_{C}_H','3':f'OBST_{C}_L','4':'GND','5':'GND','6':f'OBST_{C}_EN'}
 for u,c,o in(('U24','A','B'),('U25','B','A')):
     l=c.lower(); exp[u]={'2':f'GNSS_{c}_RFIN','7':f'GNSS_{c}_VRF','33':f'V3V3_{c}','34':f'V3V3_{c}','36':f'V3V3_{c}','42':f'gnss_{l}_rx','43':f'gnss_{l}_tx','49':f'gnss_{l}_rst_n','53':f'gnss_{l}_pps','26':f'GNSS_{c}_RXD2','27':f'GNSS_{c}_TXD2',**gnd(1,3,12,14,32,37,38,41,48,55)}
+# Isolated links, pins retyped from the ISO1452, UCC12050, ISO1044 (D package) and LM748x data sheets
+iso=set()
+def dcdc(u,v,g,sel): return {'1':'V5_BUCK','3':'V5_BUCK',**gnd(2,4,6,7,8),'13':sel,'14':v,**{str(k):g for k in(9,10,11,12,15,16)}}
+for k,(n,tx,rx,de,vio,u,j) in enumerate([(f'CCDL{i}',f'ccdl{i}_tx',f'ccdl{i}_rx','V1V8_A','V1V8_A',70+2*i,50+i) for i in(0,1)]+[(f'VOTE{i}',f'vote_tx[{i}]',f'vote_rx[{i}]','V1V8_A','V1V8_A',74+2*i,52+i) for i in range(4)]+[('BMS','bms_tx','bms_rx','bms_de','V3V3_IO',86,59)]):
+    v,g=n+'_3V3',n+'_GND'; iso.add(n)
+    exp[f'U{u}']={'1':vio,'2':'GND','3':rx,'4':'GND','5':de,'6':tx,'8':'GND','9':g,'11':n+'_Y','12':n+'_Z','13':n+'_B','14':n+'_A','15':g,'16':v}; exp[f'U{u+1}']=dcdc(u,v,g,g)
+    exp[f'J{j}']={'1':n+'_Y','2':n+'_Z','3':g,'4':n+'_A','5':n+'_B','6':g}
+for i,c in enumerate('ab'):
+    n=f'CAN_{c.upper()}'; v,g=n+'_5V',n+'_GND'; iso.add(n); u=82+2*i
+    exp[f'U{u}']={'1':'V3V3_IO','2':n+'_TXD','3':f'can_{c}_rx','4':'GND','5':n+'_L','6':n+'_H','7':g,'8':v}; exp[f'U{u+1}']=dcdc(u,v,g,v); exp[f'J{57+i}']={'1':n+'_H','2':n+'_L','3':g,'4':g}
+exp|={'U90':{'1':'PACK_N','4':'PACK_F','5':'GND','6':'GND','8':'LANE_12V','9':'LANE_12V'},'U91':{'1':'OR_VCAP','2':'GND','3':'LANE_12V','4':'VBAT_RAW','5':'OR_GATE','6':'LANE_12V'},'Q50':{'1':'LANE_12V','4':'OR_GATE','5':'VBAT_RAW'},
+ 'U92':{'1':'BU_DG','2':'BU_IN','3':'BU_MID','4':'BU_SW','5':'BU_OV','6':'BU_EN','7':'GND','8':'BU_HG','9':'VBAT_RAW','10':'BU_MID','11':'BU_CAP','12':'BU_MID'},'Q51':{'1':'BU_IN','4':'BU_DG','5':'BU_MID'},'Q52':{'1':'VBAT_RAW','4':'BU_HG','5':'BU_MID'},
+ 'J64':{'1':'V5_AUX','2':'GND','3':'RC_RX_J','4':'RC_TX_J'}}
+exp['J60']={**{str(5+2*k):f'esc_cmd[{k}]' for k in range(8)},'21':'esc_refresh','23':'PWRGD_PL','25':'ARM_STAT','27':'ESTOP_STAT','1':'V5_BUCK','3':'V3V3_IO','29':'V1V8_B','31':'batt_scl','33':'batt_sda','35':'batt_alert_n','36':'ESC_TLM',**gnd(6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,38,40)}
 import pathlib
 for r,ps in exp.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
@@ -72,23 +86,23 @@ use={'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_p
 for (c,p),n in tab.items():
     if n in('obst_pod_en[2]','obst_pod_en[5]'): ok(pin.get((f'J{int(c)+1}',p),'unconnected').startswith('unconnected'),f'{n} should be open')
 tab={k:use.get(n,n) for k,n in tab.items() if n not in('obst_pod_en[2]','obst_pod_en[5]')}
-ok(len(tab)==78,f'pin table {len(tab)}')
+ok(len(tab)==102,f'pin table {len(tab)}')
 # 1.8 V banks: a port listed in bank 64 must be on an HPC pin, bank 65 on HPB, everything else on HD pins
 import csv
 sig={(r['connector'][-1],r['pin']):r['signal'] for r in csv.DictReader(open(pathlib.Path(__file__).resolve().parent/'som240_pins.csv'))}
 for m in re.finditer(r'^\| `[^`]+` \| \w+ \| SOM240_(\d)_([A-D])(\d+) \| \w+ \| (\d+) \|',H.read_text(),re.M):
-    q=sig[(m[1],f'{m[2]}{int(m[3]):02d}')]; ok(q.startswith({'64':'HPC','65':'HPB'}.get(m[4],'HD')),f'bank {m[4]} pin {m[2]}{m[3]} is {q}')
+    q=sig[(m[1],f'{m[2]}{int(m[3]):02d}')]; ok(q.startswith({'64':'HPC','65':'HPB','66':'HPA'}.get(m[4],'HD')),f'bank {m[4]} pin {m[2]}{m[3]} is {q}')
 for (c,p),n in tab.items(): ok(pin.get((f'J{int(c)+1}',p))==n,f'SOM240_{c} {p} is {pin.get((f"J{int(c)+1}",p))}, want {n}')
-ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SOM_5V','C60':'VCC_SOM_5V','D60':'VCC_SOM_5V','B13':'V3V3_IO','B14':'V3V3_IO','D01':'GND','D02':'GND','A01':'GND',
+ds={'J2':{'A59':'VCC_SOM_5V','A60':'VCC_SOM_5V','B60':'VCC_SOM_5V','C59':'VCC_SOM_5V','C60':'VCC_SOM_5V','D60':'VCC_SOM_5V','B13':'V3V3_IO','B14':'V3V3_IO','D01':'V1V8_A','D02':'V1V8_A','A01':'GND',
  'B26':'PWROFF_C2M_L','A20':'VCCOEN_PL_M2C','A19':'VCCOEN_PS_M2C','D24':'PWRGD_PS','D25':'PWRGD_PS','D26':'PWRGD_PL','C15':'PS_POR_L','C26':'PS_I2C_SCL_1V8','C27':'PS_I2C_SDA_1V8','B29':'UART1_TXD_1V8','B30':'UART1_RXD_1V8'},
  'J3':{'B59':'V3V3_IO','B60':'V3V3_IO','D59':'V3V3_IO','D60':'V3V3_IO','A44':'V1V8_B','B42':'V1V8_B','C44':'V1V8_A','D42':'V1V8_A'}}
 for r,ps in ds.items():
     for p,n in ps.items(): ok(pin.get((r,p))==n,f'{r}.{p} is {pin.get((r,p))}, want {n}')
 print('SOM pins on VCC_SOM_5V:',sum(1 for r,_ in nets['VCC_SOM_5V'] if r=='J2'),' GND:',sum(1 for r,_ in nets['GND'] if r in('J2','J3')))
 sens=re.compile(r'(imu|air|gnss|mag|batt)_')
-offsheet={'EFUSE_SHDN_N'}|{n for n in tab.values() if not sens.match(n)}
+offsheet={'EFUSE_SHDN_N','rc_tx'}|{n for n in tab.values() if not sens.match(n)}
 hpnet=re.compile(r'(imu_c|flow|obst|batt)_')
-offsheet-={n for n in offsheet if hpnet.match(n)}
+offsheet-={n for n in offsheet if hpnet.match(n) or re.match(r'(ccdl|vote|lane_id|esc_|bms_)',n) or n in('can_a_rx','can_a_tx','can_b_rx','can_b_tx','disc_in[0]','disc_in[1]')}
 for n,s in nets.items():
     if len(s)<2 and not n.startswith('unconnected') and n not in offsheet: ok(False,f'single-pin net {n}: {s}')
 adr={'GND':0,'V3V3_IO':1,'HK_I2C_SDA':2,'HK_I2C_SCL':3}
@@ -110,4 +124,14 @@ for a in(320,480): print('motor shunt at %d A: %.1f mV, %.1f W'%(a,a*.05,a*a*50e
 ok(480*.05<40.96,'shunt range')
 wait=[n for n in hp if n not in tab.values()]; print('HP-bank nets still without a SOM240 pin:',len(wait)); ok(not wait,f'no pin for {wait}')
 for n in hp: ok(len(nets[n])>=2 and any(r=='J3' for r,_ in nets[n]),f'{n} not at the K26')
+# Galvanic barrier: only the isolator, its supply and the 1M bleed may touch both sides, and no part may join two links
+dom=lambda n:next((i for i in iso if n.startswith(i+'_') and not n.endswith('_TXD')),'main') if n and not n.startswith('unconnected') else None
+span=collections.defaultdict(set)
+for (r_,p),n in pin.items():
+    if dom(n): span[r_].add(dom(n))
+bridge={r_ for r_,d in span.items() if len(d)>1}; ok(all(len(d)<3 for d in span.values()),'links joined')
+want={f'U{k}' for k in range(70,88)}|{f'R{302+5*k}' for k in range(6)}|{'R354','R360','R364'}; ok(bridge==want,f'barrier bridged by {bridge^want}')
+ok(('PACK_N' not in {n for (r_,p),n in pin.items() if r_ in {q for q,m in pin if pin[(q,m)]=='GND'}-{'U90'}}),'pack side joined to GND')
+print('backup on %.2f V, off %.2f V, blocked %.2f V'%(1.231*5.32,1.132*5.32,1.231*8.15))
+f=(787+178+40.2); print('later logic input: on %.2f V, off above %.1f V, good %.2f V'%(1.2*f/218.2,1.2*f/40.2,1.2*(499+143)/143))
 print(len(nets),'nets',len(pin),'pins','FAILS',bad)

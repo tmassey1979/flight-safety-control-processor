@@ -10,8 +10,12 @@ Open `k26-carrier.kicad_pro` in KiCad 7 or newer. Status: draft. Not reviewed, s
 | `sensors.kicad_sch` | IMUs, barometers, GNSS, magnetometers, optical flow, board temperature, 1.8 V bank supply | `docs/hardware/k26-carrier-sensors.md` |
 | `pods.kicad_sch` | Two daisy-chain ports for the radar pods: CAN-FD, switched 5 V, enable | `docs/hardware/k26-carrier-obstacle-sensing.md` |
 | `battery.kicad_sch` | Motor battery terminals, shunt, INA228 battery monitor | `docs/hardware/k26-carrier-sensors.md` |
+| `interfaces.kicad_sch` | Isolated CAN-FD A and B, isolated RS-485 for the BMS, power board connector, safety pilot receiver | `docs/hardware/k26-carrier-interfaces.md` |
+| `links.kicad_sch` | Lane links, voter links, lane number. Not fitted on the small vehicle, except the lane number straps | `docs/hardware/k26-carrier-interfaces.md` |
+| `lanepower.kicad_sch` | Isolated converter and backup battery. Not fitted on the small vehicle | `docs/hardware/k26-carrier-interfaces.md` |
 
-Still to draw: CAN and RS-485 interfaces, safe-state gate and arming loop, 8 motor channels.
+Still to draw: the power board (safety gate, arming switch, emergency stop, 8 motor channels). The battery sheet moves there.
+Parts with a red cross in the drawing have pads but are not fitted on the small vehicle.
 
 The sheets are generated, so change `gen_schematic.py` rather than the drawings:
 

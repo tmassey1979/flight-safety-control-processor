@@ -61,6 +61,18 @@ No better-stocked part that fits was found for the first four rows.
 | JK0654219NL | Active, DigiKey 808 |
 | XGL6060-222MEC | In stock at Coilcraft |
 
+### Added for the interfaces and the larger vehicle (2026-12-21)
+
+| Part | Finding |
+|---|---|
+| ISO1452DWR | Low risk. Spirit 5,413, DigiKey 2,240, Mouser 1,379 |
+| ISO1044BDR | Low risk. Mouser 14,397, Spirit 5,105, DigiKey 4,534 (October copy) |
+| UCC12050DVER | Low risk. Spirit 939, DigiKey and Mouser 0, 26 week lead time. Three per small vehicle, buy early |
+| LM74800QDRRRQ1 | Low risk. DigiKey 25,061, Spirit 23,429 |
+| LM74700QDBVRQ1 | Low risk. Spirit 4,346, Mouser 1,309, DigiKey 0 |
+| Molex 43045-0800 (same family as the connectors used) | Avnet 93,735, Newark 16,027, Mouser 12,514. The 4 and 6 pin sizes were not checked |
+| TEP 75-7212WI | Active. Sager 45, TRC 45 (possibly the same stock), DigiKey 7. TEP 75-4812WI not checked |
+
 Listed as active, stock count not read: CSD18563Q5A (26 week lead time), CGA6P1X7S1A476M250AC, SMCJ33CA-13-F, TPD1E05U06DPYR,
 ESD2CAN24DBZRQ1, ECS-2520MV-250-CN-TR.
 

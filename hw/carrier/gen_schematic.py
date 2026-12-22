@@ -64,14 +64,16 @@ SYM['carrier:INA228AIDGSR'] = SYM['carrier:INA226AIDGSR'].replace('INA226AIDGSR'
 SYM['carrier:TPS7A2033PDBVR'] = custom('TPS7A2033PDBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('5','OUT',PO),None,('4','NC','no_connect')])
 SYM['carrier:TPS2553DBVR'] = custom('TPS2553DBVR', [('1','IN',PI),('3','EN',I),('2','GND',PI)], [('6','OUT',PO),('4','~{FAULT}',OC),('5','ILIM',P)])
 
-GLOBAL = {'VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
+GLOBAL = {'PWRGD_PL','VBAT_RAW','VBAT_LOGIC','VCC_SOM_5V','V5_AUX','V3V3_IO','V3V3_A','V3V3_B','HK_I2C_SCL','HK_I2C_SDA','PWROFF_C2M_L',
           'VCCOEN_PL_M2C','V3V3_IO_PG','V5_BUCK','V1V8_A','V1V8_B','PWR_ALERT_N','EFUSE_FLT_N','EFUSE_SHDN_N','V5_AUX_FLT_N','VBAT_MOTOR'}
 NC = 'NC'
-SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], []), 'battery': ([], [])}
+SHEETS = {'power': ([], []), 'som': ([], []), 'io': ([], []), 'sensors': ([], []), 'pods': ([], []), 'battery': ([], []), 'interfaces': ([], []), 'links': ([], []), 'lanepower': ([], [])}
 PARTS, TEXT = SHEETS['power']
+LATER = False; DNP = set()   # parts added while LATER is True have pads but are not fitted on the small vehicle
 def add(sym, ref, val, at, nets, fp='', mpn='', unit=1):
     for q in PARTS: assert q[3] != at, f'{ref} is drawn on top of {q[1]}'   # stacked pins would short their nets
     PARTS.append((sym, ref, val, at, nets, fp, mpn, unit))
+    if LATER: DNP.add(ref)
 RF = {'1206':'Resistor_SMD:R_1206_3216Metric','0402':'Resistor_SMD:R_0402_1005Metric','2512':'Resistor_SMD:R_2512_6332Metric','0612':'Resistor_SMD:R_0612_1632Metric'}
 CF = {'1206':'Capacitor_SMD:C_1206_3216Metric','0402':'Capacitor_SMD:C_0402_1005Metric','0603':'Capacitor_SMD:C_0603_1608Metric','0805':'Capacitor_SMD:C_0805_2012Metric','1210':'Capacitor_SMD:C_1210_3225Metric'}
 def R(ref, val, at, a, b, s='0402', mpn=''): add('Device:R', ref, val, at, {'1':a,'2':b}, RF[s], mpn)
@@ -170,13 +172,13 @@ def pin_table():
     t = (HERE/'../../docs/hardware/k26-custom-carrier-io-table.md').read_text(); d = {}
     for m in re.finditer(r'^\| `([^`]+)` \| \w+ \| (SOM240_\d)_([A-D])(\d+) \|', t, re.M): d[(m[2], f'{m[3]}{int(m[4]):02d}')] = m[1]
     return d
-PL = pin_table(); assert len(PL) == 80
+PL = pin_table(); assert len(PL) == 104
 # The pods are two daisy chains, so four of the table's six pod enables are used: feed power and chain enable per bus.
 POD_EN = {'obst_pod_en[0]':'obst_a_pwr_en','obst_pod_en[1]':'obst_a_chain_en','obst_pod_en[2]':None,
           'obst_pod_en[3]':'obst_b_pwr_en','obst_pod_en[4]':'obst_b_chain_en','obst_pod_en[5]':None}
 PL = {k: POD_EN.get(v, v) for k, v in PL.items() if POD_EN.get(v, v)}
 FIXED = {'GND':'GND','VCC_SOM':'VCC_SOM_5V','VCCO_HDA':'V3V3_IO','VCCO_HDB':'V3V3_IO','VCCO_HDC':'V3V3_IO',
-  'VCCO_HPA':'GND','VCC_BATT':'GND',   # unused HP bank 66 and battery: data sheet says tie to GND
+  'VCCO_HPA':'V1V8_A','VCC_BATT':'GND',   # HPA = bank 66, shares the bank 64 supply; no battery: data sheet says tie to GND
   'VCCO_HPB':'V1V8_B','VCCO_HPC':'V1V8_A',                             # UG1091: HPB = bank 65, HPC = bank 64; one supply each
   'PWROFF_C2M_L':'PWROFF_C2M_L','VCCOEN_PL_M2C':'VCCOEN_PL_M2C','VCCOEN_PS_M2C':'VCCOEN_PS_M2C',
   'MODE0_C2M':'MODE0','MODE2_C2M':'MODE2','MODE3_C2M':'MODE3',           # MODE1 floats high on the SOM pull-up: 0010 = QSPI
@@ -385,9 +387,10 @@ for b, (ch, bank, order) in enumerate((('a',64,'front, left, down'),('b',65,'rea
     A = ch.upper(); y = 20 + 195*b; u = 40 + 4*b; c = 200 + 20*b; r = 200 + 20*b; v = f'V5_OBST_{A}'; w = f'V1V8_{A}'
     TEXT.append((20, y, f'OBSTACLE CHAIN {A}   bank {bank}, CAN-FD at 2 Mbit/s, one cable: carrier to pod to pod to pod ({order}). The last pod closes its 120 ohm jumper'))
     TEXT.append((25, y+12, 'CAN-FD')); TEXT.append((165, y+12, 'SWITCHED 5 V, 2.5 A LIMIT')); TEXT.append((320, y+12, 'CHAIN ENABLE')); TEXT.append((450, y+12, 'CHAIN CONNECTOR'))
-    add('carrier:TCAN1044AVDRQ1',f'U{u}','TCAN1044AVDRQ1',(60,y+35),{'1':f'obst_can_{ch}_tx','4':f'obst_can_{ch}_rx','8':f'obst_can_{ch}_stby','5':w,'3':'V5_AUX','7':f'OBST_{A}_H','6':f'OBST_{A}_L','2':'GND'},'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm','TCAN1044AVDRQ1')
+    add('carrier:TCAN1044AVDRQ1',f'U{u}','TCAN1044AVDRQ1',(60,y+35),{'1':f'OBST_{A}_TXD','4':f'obst_can_{ch}_rx','8':f'obst_can_{ch}_stby','5':w,'3':'V5_AUX','7':f'OBST_{A}_H','6':f'OBST_{A}_L','2':'GND'},'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm','TCAN1044AVDRQ1')
     C(f'C{c}','100nF 25V',(30,y+80),'V5_AUX'); C(f'C{c+1}','1uF 16V',(45,y+80),'V5_AUX',s='0603'); C(f'C{c+2}','100nF 25V',(60,y+80),w)
     R(f'R{r}','60.4R 1%',(75,y+80),f'OBST_{A}_H',f'OBST_{A}_MID','1206'); R(f'R{r+1}','60.4R 1%',(90,y+80),f'OBST_{A}_MID',f'OBST_{A}_L','1206'); C(f'C{c+3}','4.7nF 50V',(105,y+80),f'OBST_{A}_MID')
+    R(f'R{r+6}','0R',(120,y+80),f'obst_can_{ch}_tx',f'OBST_{A}_TXD'); R(f'R{r+7}','10k',(135,y+80),w,f'OBST_{A}_TXD')   # remove the 0R to make this lane listen-only
     add('carrier:TPS259531DSGR',f'U{u+1}','TPS259531DSGR',(205,y+35),{'3':'V5_BUCK','4':'V5_BUCK','2':f'obst_{ch}_pwr_en','1':f'OBST_{A}_DVDT','8':'GND','9':'GND','5':v,'6':'PWR_ALERT_N','7':f'OBST_{A}_ILM'},'Package_SON:WSON-8-1EP_2x2mm_P0.5mm_EP0.9x1.6mm_ThermalVias','TPS259531DSGR')
     C(f'C{c+4}','10uF 10V',(170,y+80),'V5_BUCK',s='0805'); R(f'R{r+2}','100k',(185,y+80),f'obst_{ch}_pwr_en','GND'); C(f'C{c+5}','3.3nF 25V',(200,y+80),f'OBST_{A}_DVDT'); R(f'R{r+3}','806R 1%',(215,y+80),f'OBST_{A}_ILM','GND')
     C(f'C{c+6}','22uF 10V',(230,y+80),v,s='1210'); C(f'C{c+7}','100nF 25V',(245,y+80),v); TP(f'TP{60+b}',(260,y+80),v); add('Device:D_TVS',f'D{22+b}','SMBJ6.0A',(280,y+80),{'1':v,'2':'GND'},'Diode_SMD:D_SMB','SMBJ6.0A')
@@ -410,6 +413,96 @@ R('R231','10R 1%',(230,110),'BATT_KP','BATT_INP'); R('R232','10R 1%',(245,110),'
 R('R233','10R 1%',(275,110),'VBAT_PACK','BATT_VBUS'); C('C241','100nF 100V',(290,110),'BATT_VBUS',s='0805'); C('C242','100nF 25V',(305,110),'V3V3_IO')
 R('R234','2.2k',(320,110),'V1V8_B','batt_scl'); R('R235','2.2k',(335,110),'V1V8_B','batt_sda'); R('R236','10k',(350,110),'V1V8_B','batt_alert_n')
 
+# ==== Isolated links: ISO1452 (RS-485, full duplex) or ISO1044 (CAN), each with its own isolated supply ====
+SYM['carrier:ISO1452DWR'] = custom('ISO1452DWR', [('1','VCC1',PI),('6','D',I),('5','DE',I),('3','R',O),('4','~{RE}',I),('2','GND1',PI),('8','GND1',PI),('7','NC','no_connect')], [('16','VCC2',PI),('11','Y',O),('12','Z',O),('14','A',I),('13','B',I),('9','GND2',PI),('15','GND2',PI),('10','NC','no_connect')])
+SYM['carrier:UCC12050DVER'] = custom('UCC12050DVER', [('3','VINP',PI),('1','EN',I),('4','SYNC',I),('5','~{SYNC_OK}',OC),('2','GNDP',PI),('6','NC',P),('7','NC',P),('8','NC',P)], [('14','VISO',PO),('13','SEL',I),('15','GNDS',PI),('16','GNDS',PI),('9','GNDS',PI),('10','NC',P),('11','NC',P),('12','NC',P)])
+SYM['Interface_CAN_LIN:ISO1044BD'] = stock('Interface_CAN_LIN','ISO1044BD')
+SYM['Connector_Generic:Conn_01x04'] = stock('Connector_Generic','Conn_01x04')
+SYM['Connector_Generic:Conn_02x20_Odd_Even'] = stock('Connector_Generic','Conn_02x20_Odd_Even')
+def isolated_supply(u, c, x, y, n, g, five):
+    """UCC12050: 5 V in, 3.3 V out with SEL at GNDS, 5 V out with SEL at VISO."""
+    add('carrier:UCC12050DVER',f'U{u}','UCC12050DVER',(x,y),{'3':'V5_BUCK','1':'V5_BUCK','4':'GND','5':NC,'2':'GND','6':'GND','7':'GND','8':'GND','14':n,'13':n if five else g,**{k:g for k in ('15','16','9','10','11','12')}},'Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm','UCC12050DVER')
+    C(f'C{c}','10uF 16V X7R',(x-20,y+40),'V5_BUCK',s='1206'); C(f'C{c+1}','100nF 25V',(x-7,y+40),'V5_BUCK'); C(f'C{c+2}','10uF 16V X7R',(x+6,y+40),n,g,s='1206'); C(f'C{c+3}','100nF 25V',(x+19,y+40),n,g)
+def rs485_link(n, u, c, r, j, x, y, tx, rx, de, vio):
+    """n = isolated net prefix. Connector: Y, Z, isolated ground, A, B, isolated ground; the harness crosses the pairs."""
+    v, g = f'{n}_3V3', f'{n}_GND'
+    add('carrier:ISO1452DWR',f'U{u}','ISO1452DWR',(x+35,y),{'1':vio,'6':tx,'5':de,'3':rx,'4':'GND','2':'GND','8':'GND','7':NC,'16':v,'11':f'{n}_Y','12':f'{n}_Z','14':f'{n}_A','13':f'{n}_B','9':g,'15':g,'10':NC},'Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm','ISO1452DWR')
+    isolated_supply(u+1, c, x+125, y, v, g, False)
+    C(f'C{c+4}','100nF 25V',(x+10,y+40),vio); C(f'C{c+5}','100nF 25V',(x+23,y+40),v,g); C(f'C{c+6}','10uF 16V X7R',(x+36,y+40),v,g,s='1206')
+    R(f'R{r}','120R 1%',(x+49,y+40),f'{n}_A',f'{n}_B','1206'); R(f'R{r+1}','10k',(x+62,y+40),vio,tx); R(f'R{r+2}','1M',(x+75,y+40),g,'GND','1206')   # 1M stops the isolated side floating away
+    add('Connector_Generic:Conn_01x06',f'J{j}',n,(x+185,y),{'1':f'{n}_Y','2':f'{n}_Z','3':g,'4':f'{n}_A','5':f'{n}_B','6':g},'Connector_Molex:Molex_Micro-Fit_3.0_43045-0600_2x03_P3.00mm_Horizontal','43045-0600')
+    FL(u,(x+88,y+40),v); FL(u+1,(x+160,y+40),g)
+PARTS, TEXT = SHEETS['links']; LATER = True
+TEXT.append((20, 24, 'LANE LINKS FOR THE LARGER VEHICLE   bank 66. NOT FITTED on the small vehicle: footprints only, except the lane number straps'))
+for k, (n, t, tx, rx) in enumerate((('CCDL0','to the next lane','ccdl0_tx','ccdl0_rx'),('CCDL1','to the other lane','ccdl1_tx','ccdl1_rx'),*((f'VOTE{i}',f'to motor group voter {i}',f'vote_tx[{i}]',f'vote_rx[{i}]') for i in range(4)))):
+    x, y = 20+290*(k%2), 55+110*(k//2)
+    TEXT.append((x, y-20, f'{k+1}. {n}   {t}, isolated RS-485'))
+    rs485_link(n, 70+2*k, 300+10*k, 300+5*k, 50+k, x, y, tx, rx, 'V1V8_A', 'V1V8_A')
+LATER = False
+TEXT.append((20, 365, '7. LANE NUMBER   lane_id[2:0]: lane 1 = 001, lane 2 = 010, lane 3 = 100. An open wire reads 1, so one broken wire never reads as another lane'))
+for k in range(3):
+    R(f'R{330+k}','10k',(30+15*k,390),'V1V8_A',f'LANE_S{k}'); R(f'R{333+k}','1k',(80+15*k,390),f'LANE_S{k}',f'lane_id[{k}]')
+    LATER = k == 0; R(f'R{336+k}','0R',(130+15*k,390),f'LANE_S{k}','GND'); LATER = False    # fitted on 1 and 2 only = lane 1
+LATER = True
+add('Connector_Generic:Conn_01x04','J56','LANE ID',(200,390),{'1':'LANE_S0','2':'LANE_S1','3':'LANE_S2','4':'GND'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
+LATER = False
+
+# ==== CAN, BMS and power board connector ====
+PARTS, TEXT = SHEETS['interfaces']
+for k, (ch, use) in enumerate((('a','bus A'),('b','bus B; remove R356 to make this lane listen-only'))):
+    A = ch.upper(); n = f'CAN_{A}'; v, g = f'{n}_5V', f'{n}_GND'; x, y, u, c, r = 20, 55+110*k, 82+2*k, 360+10*k, 350+6*k
+    TEXT.append((x, y-20, f'{k+1}. ISOLATED CAN-FD {use}'))
+    add('Interface_CAN_LIN:ISO1044BD',f'U{u}','ISO1044BDR',(x+35,y),{'1':'V3V3_IO','2':f'{n}_TXD','3':f'can_{ch}_rx','4':'GND','5':f'{n}_L','6':f'{n}_H','7':g,'8':v},'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm','ISO1044BDR')
+    isolated_supply(u+1, c, x+125, y, v, g, True)
+    C(f'C{c+4}','100nF 25V',(x+10,y+40),'V3V3_IO'); C(f'C{c+5}','100nF 25V',(x+23,y+40),v,g); C(f'C{c+6}','4.7nF 50V',(x+36,y+40),f'{n}_MID',g)
+    R(f'R{r}','0R',(x+49,y+40),f'can_{ch}_tx',f'{n}_TXD'); R(f'R{r+1}','10k',(x+62,y+40),'V3V3_IO',f'{n}_TXD'); R(f'R{r+2}','60.4R 1%',(x+75,y+40),f'{n}_H',f'{n}_MID','1206'); R(f'R{r+3}','60.4R 1%',(x+88,y+40),f'{n}_MID',f'{n}_L','1206'); R(f'R{r+4}','1M',(x+160,y+40),g,'GND','1206')
+    add('Device:D_TVS_Dual_AAC',f'D{50+k}','ESD2CAN24-Q1',(x+185,y+40),{'1':f'{n}_H','2':f'{n}_L','3':g},'Package_TO_SOT_SMD:SOT-23','ESD2CAN24DBZRQ1')
+    add('Connector_Generic:Conn_01x04',f'J{57+k}',n,(x+185,y),{'1':f'{n}_H','2':f'{n}_L','3':g,'4':g},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0400_1x04_P3.00mm_Horizontal','43650-0400')
+    FL(u,(x+205,y+40),v); FL(u+1,(x+218,y+40),g)
+TEXT.append((20, 255, '3. BATTERY MANAGEMENT SYSTEM   isolated RS-485, bank 45. For a two-wire BMS join Y to A and Z to B in the cable'))
+rs485_link('BMS', 86, 380, 362, 59, 20, 275, 'bms_tx', 'bms_rx', 'bms_de', 'V3V3_IO'); R('R365','10k',(195,315),'bms_de','GND')
+TEXT.append((310, 35, '4. POWER BOARD CONNECTOR   motor commands, gate inputs, arm and emergency stop status, battery monitors'))
+B2B = {1:'V5_BUCK',2:'V5_BUCK',3:'V3V3_IO',4:'V3V3_IO',**{5+2*k:f'esc_cmd[{k}]' for k in range(8)},21:'esc_refresh',23:'PWRGD_PL',25:'ARM_STAT',27:'ESTOP_STAT',29:'V1V8_B',31:'batt_scl',33:'batt_sda',35:'batt_alert_n',37:'HK_I2C_SCL',39:'HK_I2C_SDA',36:'ESC_TLM'}
+add('Connector_Generic:Conn_02x20_Odd_Even','J60','POWER BOARD',(350,80),{str(i):B2B.get(i,'GND') for i in range(1,41)},'Connector_PinHeader_2.54mm:PinHeader_2x20_P2.54mm_Vertical','TSW-120-07-G-D')
+for k in range(9): R(f'R{370+k}','10k',(320+13*k,140),'esc_refresh' if k == 8 else f'esc_cmd[{k}]','GND')
+R('R379','1k',(445,140),'ARM_STAT','disc_in[0]'); R('R380','10k',(458,140),'ARM_STAT','GND'); R('R381','1k',(471,140),'ESTOP_STAT','disc_in[1]'); R('R382','10k',(484,140),'ESTOP_STAT','GND')
+TP('TP80',(500,140),'ESC_TLM')
+TEXT.append((310, 200, '5. SAFETY PILOT RECEIVER   CRSF serial. FPGA pins rc_rx and rc_tx are requested, not assigned yet'))
+add('Connector_Generic:Conn_01x04','J64','RC RECEIVER',(350,225),{'1':'V5_AUX','2':'GND','3':'RC_RX_J','4':'RC_TX_J'},'Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal','SM04B-GHS-TB')
+R('R383','330R',(380,225),'RC_RX_J','rc_rx'); R('R384','330R',(393,225),'rc_tx','RC_TX_J'); R('R385','100k',(406,225),'V3V3_IO','rc_rx'); C('C390','1uF 16V',(419,225),'V5_AUX',s='0603')
+for k, n in enumerate(('RX','TX')): add('Device:D_TVS',f'D{53+k}','PESD5V0S1BB',(440+25*k,225),{'1':f'RC_{n}_J','2':'GND'},'Diode_SMD:D_SOD-523','PESD5V0S1BB')
+TEXT.append((310, 165, 'ESC_TLM (motor telemetry) has no FPGA pin yet. Without the power board all inputs read 0: disarmed, stopped'))
+
+# ==== Lane power for the larger vehicle ====
+PARTS, TEXT = SHEETS['lanepower']; LATER = True
+SYM['carrier:TEP75WI'] = custom('TEP75WI', [('4','+Vin',PI),('3','Remote',I),('1','-Vin',PI),('2','Case',P)], [('9','+Vout',PO),('8','+Sense',I),('7','Trim',P),('6','-Sense',I),('5','-Vout',PI)])
+SYM['Power_Management:LM74700'] = stock('Power_Management','LM74700')
+SYM['carrier:LM74800QDRRRQ1'] = custom('LM74800QDRRRQ1', [('2','A',P),('3','VSNS',I),('4','SW',O),('6','EN/UVLO',I),('5','OV',I),('7','GND',PI)], [('1','DGATE',O),('12','C',P),('10','VS',PI),('11','CAP',P),('8','HGATE',O),('9','OUT',P),('13','RTN','no_connect')])
+TEXT.append((20, 24, 'LANE POWER FOR THE LARGER VEHICLE   NOT FITTED on the small vehicle, which uses J1. Output joins VBAT_RAW, so never fit J1 together with this sheet'))
+TEXT.append((20, 35, '1. ISOLATED 12 V CONVERTER   Traco TEP 75 half-brick, 14S pack (28S: TEP 75-7212WI, 130 V clamp)'))
+add('Connector_Generic:Conn_01x02','J61','PACK BUS',(35,65),{'1':'PACK_P','2':'PACK_N'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0200_1x02_P3.00mm_Horizontal','43650-0200')
+add('Device:Fuse','F2','3.15A 250VDC',(60,65),{'1':'PACK_P','2':'PACK_F'},'Fuse:Fuse_Littelfuse-NANO2-462'); add('Device:D_TVS','D52','SMCJ64A',(85,65),{'1':'PACK_F','2':'PACK_N'},'Diode_SMD:D_SMC','SMCJ64A')
+for k in range(2): add('Device:C_Polarized',f'C{400+k}','220uF 100V',(110+15*k,65),{'1':'PACK_F','2':'PACK_N'})
+add('carrier:TEP75WI','U90','TEP 75-4812WI',(175,65),{'4':'PACK_F','3':NC,'1':'PACK_N','2':'GND','9':'LANE_12V','8':'LANE_12V','7':NC,'6':'GND','5':'GND'},'','TEP 75-4812WI')   # Remote open = on
+C('C402','10uF 25V',(225,65),'LANE_12V',s='1210'); C('C403','100nF 25V',(240,65),'LANE_12V'); FL(90,(255,65),'PACK_F'); FL(91,(268,65),'PACK_N')
+TEXT.append((310, 35, '2. IDEAL DIODE   12 V to the lane input'))
+add('Power_Management:LM74700','U91','LM74700QDBVRQ1',(350,65),{'1':'OR_VCAP','2':'GND','3':'LANE_12V','4':'VBAT_RAW','5':'OR_GATE','6':'LANE_12V'},'Package_TO_SOT_SMD:SOT-23-6','LM74700QDBVRQ1')
+fet('Q50','CSD18563Q5A',(400,65),'OR_GATE','VBAT_RAW','LANE_12V','Package_TO_SOT_SMD:TDSON-8-1','CSD18563Q5A'); C('C404','100nF 25V',(430,65),'OR_VCAP','LANE_12V'); C('C405','1uF 50V',(445,65),'VBAT_RAW',s='0805')
+TEXT.append((20, 125, '3. BACKUP BATTERY   2S lithium, takes over only when the 12 V fails. On above 6.5 V, off below 6.0 V, blocked above 10 V'))
+add('Connector_Generic:Conn_01x02','J62','BACKUP 2S',(35,155),{'1':'BU_RAW','2':'GND'},'Connector_AMASS:AMASS_XT30UPB-M_1x02_P5.0mm_Vertical','XT30UPB-M')
+add('Device:Fuse','F3','10A 63V',(60,155),{'1':'BU_RAW','2':'BU_F'}); R('R400','5mR 1% 3W',(80,155),'BU_F','BU_IN','2512','WSLP25125L000FEA')
+fet('Q51','CSD18563Q5A',(105,155),'BU_DG','BU_MID','BU_IN','Package_TO_SOT_SMD:TDSON-8-1','CSD18563Q5A'); fet('Q52','CSD18563Q5A',(140,155),'BU_HG','BU_MID','VBAT_RAW','Package_TO_SOT_SMD:TDSON-8-1','CSD18563Q5A')
+add('carrier:LM74800QDRRRQ1','U92','LM74800QDRRRQ1',(195,155),{'2':'BU_IN','3':'BU_MID','4':'BU_SW','6':'BU_EN','5':'BU_OV','7':'GND','1':'BU_DG','12':'BU_MID','10':'BU_MID','11':'BU_CAP','8':'BU_HG','9':'VBAT_RAW','13':NC},'','LM74800QDRRRQ1')
+R('R401','43.2k 1%',(35,200),'BU_IN','BU_EN'); R('R402','10k 1%',(50,200),'BU_EN','GND'); R('R403','71.5k 1%',(65,200),'BU_SW','BU_OV'); R('R404','10k 1%',(80,200),'BU_OV','GND')
+C('C406','100nF 50V',(95,200),'BU_CAP','BU_MID'); C('C407','100nF 50V',(110,200),'BU_MID'); C('C408','1uF 50V',(125,200),'BU_IN',s='0805')
+add('Connector_Generic:Conn_01x02','J63','BACKUP OFF',(150,200),{'1':'BU_EN','2':'GND'},'Connector_Molex:Molex_Micro-Fit_3.0_43650-0200_1x02_P3.00mm_Horizontal','43650-0200')
+FL(92,(170,200),'BU_IN'); FL(93,(183,200),'BU_MID')
+TEXT.append((195, 200, 'BACKUP OFF: close the switch to stop the backup draining after landing. A broken wire leaves it on'))
+TEXT.append((310, 125, '4. BACKUP MONITOR   INA228 at 0x41 on the FPGA batt_* bus'))
+add('carrier:INA228AIDGSR','U93','INA228AIDGSR',(360,155),{'10':'BU_F','9':'BU_IN','8':'BU_IN','2':'V3V3_IO','1':'GND','6':'V3V3_IO','5':'batt_scl','4':'batt_sda','3':'batt_alert_n','7':'GND'},'Package_SO:VSSOP-10_3x3mm_P0.5mm','INA228AIDGSR'); C('C409','100nF 25V',(410,155),'V3V3_IO')
+TEXT.append((20, 235, 'The logic input on sheet 2 needs new divider values for this mode, so it stays on down to a 6 V backup: R1 787k, R2 178k, R5 143k'))
+LATER = False
+
 def pins(sym, unit=1):
     s = SYM[sym]; out = []
     if f'_{unit}_1"' in s and unit in MULTI.get(sym, ()): s = block(s, re.search(rf'\(symbol "[^"]*_{unit}_1"', s).start())
@@ -417,13 +510,13 @@ def pins(sym, unit=1):
         b = block(s, m.start()); out.append((re.search(r'\(number "([^"]*)"', b)[1], float(m[2]), float(m[3]), int(m[4]), m[1]))
     return out
 
-TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors', 'io': 'K26 carrier: Ethernet and microSD', 'sensors': 'K26 carrier: sensors', 'pods': 'K26 carrier: obstacle pod ports', 'battery': 'K26 carrier: motor battery input and monitor'}
+TITLE = {'power': 'K26 carrier: logic power', 'som': 'K26 carrier: SOM connectors', 'io': 'K26 carrier: Ethernet and microSD', 'sensors': 'K26 carrier: sensors', 'pods': 'K26 carrier: obstacle pod ports', 'battery': 'K26 carrier: motor battery input and monitor', 'interfaces': 'K26 carrier: CAN, BMS and power board', 'links': 'K26 carrier: lane links (later, not fitted)', 'lanepower': 'K26 carrier: lane power (later, not fitted)'}
 GNDCOUNT = [0]
 def build(name):
     PARTS, TEXT = SHEETS[name]; SHEET = uid('sheet-'+name)
     used = [k for k in SYM if k in {p[0] for p in PARTS} | {'power:GND'}]
     o = [f'(kicad_sch (version 20230121) (generator eeschema) (uuid {uid(name+"-file")}) (paper "A2")',
-         f'(title_block (title "{TITLE[name]}") (rev "0.9 DRAFT") (comment 1 "Not reviewed, simulated or built. Battery up to 6S is an assumption.") (comment 2 "Generated by gen_schematic.py"))',
+         f'(title_block (title "{TITLE[name]}") (rev "0.10 DRAFT") (comment 1 "Not reviewed, simulated or built. Designed for 6S and 40 A per motor.") (comment 2 "Generated by gen_schematic.py"))',
          '(lib_symbols ' + ' '.join(SYM[k] for k in used) + ')']
     seen = set(); xs = (lambda v: 215+(v-215)*1.5 if v > 215 else v) if name == 'power' else (lambda v: v)
     for x, y, t in [(xs(a), b, c) for a, b, c in TEXT]: o.append(f'(text "{t}" (at {x} {y} 0) (effects (font (size 2.5 2.5) bold) (justify left bottom)) (uuid {uid(t)}))')
@@ -442,11 +535,11 @@ def build(name):
         if ref in ('J30','J31'): r, v = -7, 13
         if ref == 'R230': lx = 16
         if 'TVS_Dual' in sym: r, v = -7, -4.5
-        if ref in ('U29','U30','U42','U46'): lx = 14; r = -max(ys) - 3   # pins on the top edge
+        if ref in ('U29','U30','U42','U46','U82','U84','U91'): lx = 14; r = -max(ys) - 3   # pins on the top edge
         if sym == 'Power_Management:TPS26630RGE': lx = 18; r, v = -24, 24
         if ref.startswith('TP'): r, v = -7, 8
         hide = ' hide' if ref[0] == '#' or ref.startswith('TP') else ''
-        o.append(f'(symbol (lib_id "{sym}") (at {x} {y} 0) (unit {unit}) (in_bom {"no" if ref[0]=="#" else "yes"}) (on_board yes) (dnp no) (uuid {uid(ref+('' if unit == 1 else f'u{unit}'))}) '
+        o.append(f'(symbol (lib_id "{sym}") (at {x} {y} 0) (unit {unit}) (in_bom {"no" if ref[0]=="#" else "yes"}) (on_board yes) (dnp {"yes" if ref in DNP and ref[0] != "#" else "no"}) (uuid {uid(ref+('' if unit == 1 else f'u{unit}'))}) '
           + p('Reference', ref, r, ' hide' if ref[0]=='#' else '') + p('Value', val, v, hide) + p('Footprint', fp, 0, ' hide') + p('Datasheet', '', 0, ' hide') + (p('MPN', mpn, 0, ' hide') if mpn else '')
           + ' '.join(f'(pin "{a[0]}" (uuid {uid(ref+"."+a[0])}))' for a in ps)
           + f'(instances (project "{PROJ}" (path "/{ROOT}/{SHEET}" (reference "{ref}") (unit {unit})))))')
@@ -479,15 +572,18 @@ def box(name, x, page, y=40):
  (property "Sheetfile" "{name}.kicad_sch" (at {x} {y+31} 0) (effects (font (size 1.27 1.27)) (justify left top)))
  (instances (project "{PROJ}" (path "/{ROOT}" (page "{page}")))))'''
 root = f'''(kicad_sch (version 20230121) (generator eeschema) (uuid {ROOT}) (paper "A4")
-(title_block (title "K26 flight controller carrier") (rev "0.9 DRAFT"))
+(title_block (title "K26 flight controller carrier") (rev "0.10 DRAFT"))
 (lib_symbols )
-(text "Still to come: CAN and RS-485 interfaces, safe-state gate and arming loop, 8 motor channels" (at 40 160 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
+(text "Still to come: power board with safety gate, arming switch and motor channels" (at 40 200 0) (effects (font (size 2 2)) (justify left bottom)) (uuid {uid("t")}))
 {box("power", 40, 2)}
 {box("som", 120, 3)}
 {box("io", 200, 4)}
 {box("sensors", 40, 5, 110)}
 {box("pods", 120, 6, 110)}
 {box("battery", 200, 7, 110)}
+{box("interfaces", 40, 8, 160)}
+{box("links", 120, 9, 160)}
+{box("lanepower", 200, 10, 160)}
 (sheet_instances (path "/" (page "1"))))
 '''
 if __name__ == '__main__':
